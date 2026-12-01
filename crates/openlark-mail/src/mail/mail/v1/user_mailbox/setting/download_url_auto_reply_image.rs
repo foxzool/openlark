@@ -160,4 +160,48 @@ mod tests {
             Some("boxcnOj88GDkmWGm2zsTyCBqoLB".to_string())
         );
     }
+    #[tokio::test]
+    async fn blank_user_mailbox_id_is_rejected() {
+        let server = MockServer::start().await;
+        let err = DownloadUrlAutoReplyImageRequest::new(config(&server), "   ")
+            .file_keys(vec!["key1".to_string()])
+            .execute_with_options(
+                RequestOption::builder()
+                    .user_access_token("test-user-token")
+                    .build(),
+            )
+            .await
+            .expect_err("空白 user_mailbox_id 应在本地拒绝");
+        assert!(err.to_string().contains("user_mailbox_id"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn empty_file_keys_is_rejected() {
+        let server = MockServer::start().await;
+        let err = DownloadUrlAutoReplyImageRequest::new(config(&server), "me")
+            .execute_with_options(
+                RequestOption::builder()
+                    .user_access_token("test-user-token")
+                    .build(),
+            )
+            .await
+            .expect_err("空 file_keys 应在本地拒绝");
+        assert!(err.to_string().contains("file_keys"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn over_20_file_keys_is_rejected() {
+        let server = MockServer::start().await;
+        let keys = (0..21).map(|index| format!("key{index}")).collect();
+        let err = DownloadUrlAutoReplyImageRequest::new(config(&server), "me")
+            .file_keys(keys)
+            .execute_with_options(
+                RequestOption::builder()
+                    .user_access_token("test-user-token")
+                    .build(),
+            )
+            .await
+            .expect_err("超过 20 个 file_keys 应在本地拒绝");
+        assert!(err.to_string().contains("file_keys"), "{err}");
+    }
 }

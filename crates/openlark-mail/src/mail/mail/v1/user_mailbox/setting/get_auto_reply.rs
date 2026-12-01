@@ -153,4 +153,17 @@ mod tests {
             Some("boxcnOj88GDkmWGm2zsTyCBqoLB".to_string())
         );
     }
+    #[tokio::test]
+    async fn blank_user_mailbox_id_is_rejected() {
+        let server = MockServer::start().await;
+        let err = GetAutoReplyRequest::new(config(&server), "   ")
+            .execute_with_options(
+                RequestOption::builder()
+                    .user_access_token("test-user-token")
+                    .build(),
+            )
+            .await
+            .expect_err("空白 user_mailbox_id 应在本地拒绝");
+        assert!(err.to_string().contains("user_mailbox_id"), "{err}");
+    }
 }

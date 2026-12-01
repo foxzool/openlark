@@ -146,4 +146,52 @@ mod tests {
             Some("1707031".to_string())
         );
     }
+    #[tokio::test]
+    async fn blank_user_mailbox_id_is_rejected() {
+        let server = MockServer::start().await;
+        let err = BatchCreateAllowSenderRequest::new(config(&server), "   ")
+            .execute_with_options(
+                RequestOption::builder()
+                    .user_access_token("test-user-token")
+                    .build(),
+            )
+            .await
+            .expect_err("空白 user_mailbox_id 应在本地拒绝");
+        assert!(err.to_string().contains("user_mailbox_id"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn empty_items_is_rejected() {
+        let server = MockServer::start().await;
+        let err = BatchCreateAllowSenderRequest::new(config(&server), "me")
+            .execute_with_options(
+                RequestOption::builder()
+                    .user_access_token("test-user-token")
+                    .build(),
+            )
+            .await
+            .expect_err("空 items 应在本地拒绝");
+        assert!(err.to_string().contains("items"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn over_100_items_is_rejected() {
+        let server = MockServer::start().await;
+        let items = (0..101)
+            .map(|index| UserSenderItem {
+                sender: Some(format!("user{index}@example.com")),
+                sender_type: Some(1),
+            })
+            .collect();
+        let err = BatchCreateAllowSenderRequest::new(config(&server), "me")
+            .items(items)
+            .execute_with_options(
+                RequestOption::builder()
+                    .user_access_token("test-user-token")
+                    .build(),
+            )
+            .await
+            .expect_err("超过 100 项应在本地拒绝");
+        assert!(err.to_string().contains("items"), "{err}");
+    }
 }

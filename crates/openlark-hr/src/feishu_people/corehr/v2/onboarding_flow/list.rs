@@ -109,7 +109,7 @@ impl ListOnboardingFlowRequest {
 mod tests {
     use super::*;
     use serde_json::json;
-    use wiremock::matchers::{header, method, path, query_param};
+    use wiremock::matchers::{header, method, path, query_param, query_param_is_missing};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     fn config(server: &MockServer) -> Config {
@@ -190,6 +190,7 @@ mod tests {
         Mock::given(method("GET"))
             .and(path("/open-apis/corehr/v2/onboarding_flows"))
             .and(query_param("page_size", "1"))
+            .and(query_param_is_missing("page_token"))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({
                 "code": 0,
                 "msg": "success",

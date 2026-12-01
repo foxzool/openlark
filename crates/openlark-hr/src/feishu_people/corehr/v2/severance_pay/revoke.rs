@@ -176,4 +176,48 @@ mod tests {
             .await
             .expect("请求应成功");
     }
+    #[tokio::test]
+    async fn missing_severance_pay_id_is_rejected() {
+        let server = MockServer::start().await;
+        let err = RevokeSeverancePayRequest::new(config(&server))
+            .execute_with_options(
+                RequestOption::builder()
+                    .tenant_access_token("test-tenant-token")
+                    .build(),
+            )
+            .await
+            .expect_err("missing severance_pay_id 应在本地拒绝");
+        assert!(err.to_string().contains("severance_pay_id"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn blank_severance_pay_id_is_rejected() {
+        let server = MockServer::start().await;
+        let err = RevokeSeverancePayRequest::new(config(&server))
+            .severance_pay_id("   ")
+            .execute_with_options(
+                RequestOption::builder()
+                    .tenant_access_token("test-tenant-token")
+                    .build(),
+            )
+            .await
+            .expect_err("空白 severance_pay_id 应在本地拒绝");
+        assert!(err.to_string().contains("severance_pay_id"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn empty_operator_id_is_rejected() {
+        let server = MockServer::start().await;
+        let err = RevokeSeverancePayRequest::new(config(&server))
+            .severance_pay_id("sp1")
+            .operator_id("")
+            .execute_with_options(
+                RequestOption::builder()
+                    .tenant_access_token("test-tenant-token")
+                    .build(),
+            )
+            .await
+            .expect_err("显式空 operator_id 应在本地拒绝");
+        assert!(err.to_string().contains("operator_id"), "{err}");
+    }
 }
