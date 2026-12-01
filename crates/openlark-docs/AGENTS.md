@@ -1,12 +1,12 @@
 # openlark-docs Knowledge Base
 
 **Crate**: Document Services  
-**APIs**: 216 个（排除 old；`validate_apis.py --crate openlark-docs`） | **Status**: 生产就绪  
+**APIs**: 214 个（排除 old；`validate_apis.py --crate openlark-docs`） | **Status**: 生产就绪  
 **Coverage**: 100%
 
 ## OVERVIEW
 
-飞书文档服务模块，提供云文档、多维表格、知识库等完整能力。已实现目录内全部 216 个 API（另有 49 条 CCM old，不计入）。
+飞书文档服务模块，提供云文档、多维表格、知识库等完整能力。已实现目录内全部 214 个 API（另有 49 条 CCM old，不计入）。
 
 ## STRUCTURE
 
@@ -24,7 +24,7 @@ src/
 │   └── bitable/v1/          # 表格、视图、记录
 ├── baike/                    # 知识库 (27 APIs)
 │   └── v1/                  # 词条、分类
-├── minutes/                  # 会议纪要 (10 APIs)
+├── minutes/                  # 会议纪要 (8 APIs)
 └── common/                   # 共享代码
     ├── api_endpoints.rs     # 端点常量
     └── mod.rs

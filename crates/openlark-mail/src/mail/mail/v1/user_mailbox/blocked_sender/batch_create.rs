@@ -80,3 +80,120 @@ impl BatchCreateBlockedSenderRequest {
         Transport::request_typed(request, &self.config, Some(option), "批量创建拦截发件人").await
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{body_json, header, method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn config(server: &MockServer) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn user_option() -> RequestOption {
+        RequestOption::builder()
+            .user_access_token("test-user-token")
+            .build()
+    }
+
+    #[test]
+    fn endpoint_matches_catalog() {
+        assert_eq!(
+            MailApiV1::UserMailboxBlockedSenderBatchCreate("me".to_string()).to_url(),
+            "/open-apis/mail/v1/user_mailboxes/me/blocked_senders/batch_create"
+        );
+    }
+
+    #[test]
+    fn request_body_serializes_items() {
+        let body = BatchCreateBlockedSenderRequestBody {
+            items: vec![UserSenderItem {
+                sender: Some("foo@bar.com".to_string()),
+                sender_type: Some(1),
+            }],
+        };
+        assert_eq!(
+            serde_json::to_value(body).expect("序列化应成功"),
+            json!({"items": [{"sender": "foo@bar.com", "sender_type": 1}]})
+        );
+    }
+
+    #[tokio::test]
+    async fn batch_create_posts_items() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/mail/v1/user_mailboxes/me/blocked_senders/batch_create",
+            ))
+            .and(header("Authorization", "Bearer test-user-token"))
+            .and(body_json(json!({
+                "items": [{"sender": "foo@bar.com", "sender_type": 1}]
+            })))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": {"failed_items": []}
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let response = BatchCreateBlockedSenderRequest::new(config(&server), "me")
+            .items(vec![UserSenderItem {
+                sender: Some("foo@bar.com".to_string()),
+                sender_type: Some(1),
+            }])
+            .execute_with_options(user_option())
+            .await
+            .expect("请求应成功");
+        assert_eq!(response.failed_items, Some(vec![]));
+    }
+
+    #[tokio::test]
+    async fn empty_items_are_rejected() {
+        let server = MockServer::start().await;
+        let err = BatchCreateBlockedSenderRequest::new(config(&server), "me")
+            .execute_with_options(user_option())
+            .await
+            .expect_err("空 items 应在本地拒绝");
+        assert!(err.to_string().contains("items"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn more_than_100_items_are_rejected() {
+        let server = MockServer::start().await;
+        let err = BatchCreateBlockedSenderRequest::new(config(&server), "me")
+            .items(vec![
+                UserSenderItem {
+                    sender: Some("foo@bar.com".to_string()),
+                    sender_type: Some(1),
+                };
+                101
+            ])
+            .execute_with_options(user_option())
+            .await
+            .expect_err("超过 100 项应在本地拒绝");
+        assert!(err.to_string().contains("100"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn blank_user_mailbox_id_is_rejected() {
+        let server = MockServer::start().await;
+        let err = BatchCreateBlockedSenderRequest::new(config(&server), "   ")
+            .items(vec![UserSenderItem {
+                sender: Some("foo@bar.com".to_string()),
+                sender_type: Some(1),
+            }])
+            .execute_with_options(user_option())
+            .await
+            .expect_err("空白 user_mailbox_id 应在本地拒绝");
+        assert!(err.to_string().contains("user_mailbox_id"), "{err}");
+    }
+}

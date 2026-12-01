@@ -95,3 +95,84 @@ impl ListAllowSenderRequest {
         Transport::request_typed(request, &self.config, Some(option), "获取信任发件人列表").await
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{header, method, path, query_param};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn config(server: &MockServer) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn user_option() -> RequestOption {
+        RequestOption::builder()
+            .user_access_token("test-user-token")
+            .build()
+    }
+
+    #[test]
+    fn endpoint_matches_catalog() {
+        assert_eq!(
+            MailApiV1::UserMailboxAllowSenderList("me".to_string()).to_url(),
+            "/open-apis/mail/v1/user_mailboxes/me/allow_senders"
+        );
+    }
+
+    #[tokio::test]
+    async fn list_reads_items_and_paging() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/mail/v1/user_mailboxes/me/allow_senders"))
+            .and(query_param("keyword", "foo"))
+            .and(query_param("page_size", "10"))
+            .and(query_param("page_token", "next"))
+            .and(header("Authorization", "Bearer test-user-token"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "has_more": false,
+                    "page_token": "next2",
+                    "items": [{"sender": "foo@bar.com"}]
+                }
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let response = ListAllowSenderRequest::new(config(&server), "me")
+            .keyword("foo")
+            .page_size(10)
+            .page_token("next")
+            .execute_with_options(user_option())
+            .await
+            .expect("请求应成功");
+        assert_eq!(response.has_more, Some(false));
+        assert_eq!(response.page_token.as_deref(), Some("next2"));
+        assert_eq!(
+            response
+                .items
+                .and_then(|mut items| items.pop())
+                .and_then(|item| item.sender),
+            Some("foo@bar.com".to_string())
+        );
+    }
+
+    #[tokio::test]
+    async fn blank_user_mailbox_id_is_rejected() {
+        let server = MockServer::start().await;
+        let err = ListAllowSenderRequest::new(config(&server), "   ")
+            .execute_with_options(user_option())
+            .await
+            .expect_err("空白 user_mailbox_id 应在本地拒绝");
+        assert!(err.to_string().contains("user_mailbox_id"), "{err}");
+    }
+}

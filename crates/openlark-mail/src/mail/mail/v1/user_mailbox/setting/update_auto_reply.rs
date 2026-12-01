@@ -149,12 +149,9 @@ impl UpdateAutoReplyRequest {
         option: RequestOption,
     ) -> SDKResult<UpdateAutoReplyResponse> {
         validate_required!(self.user_mailbox_id, "user_mailbox_id 不能为空");
-        if self.body.enabled == Some(true)
-            && self.body.content_html.as_deref().is_none_or(str::is_empty)
-        {
-            return Err(openlark_core::error::CoreError::validation_msg(
-                "enabled=true 时 content_html 不能为空",
-            ));
+        if self.body.enabled == Some(true) {
+            let content_html = self.body.content_html.as_deref().unwrap_or_default();
+            validate_required!(content_html, "enabled=true 时 content_html 不能为空");
         }
         let request = ApiRequest::<UpdateAutoReplyResponse>::put(
             MailApiV1::UserMailboxSettingUpdateAutoReply(self.user_mailbox_id).to_url(),
@@ -226,5 +223,65 @@ mod tests {
             .expect("请求应成功");
         assert_eq!(response.enabled, Some(true));
         assert_eq!(response.content_summary.as_deref(), Some("休假中"));
+    }
+    #[tokio::test]
+    async fn enabled_true_rejects_missing_content_html() {
+        let server = MockServer::start().await;
+        let err = UpdateAutoReplyRequest::new(config(&server), "me")
+            .enabled(true)
+            .execute_with_options(
+                RequestOption::builder()
+                    .user_access_token("test-user-token")
+                    .build(),
+            )
+            .await
+            .expect_err("enabled=true 且缺少 content_html 应在本地拒绝");
+        assert!(err.to_string().contains("content_html"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn enabled_true_rejects_whitespace_content_html() {
+        let server = MockServer::start().await;
+        let err = UpdateAutoReplyRequest::new(config(&server), "me")
+            .enabled(true)
+            .content_html("   ")
+            .execute_with_options(
+                RequestOption::builder()
+                    .user_access_token("test-user-token")
+                    .build(),
+            )
+            .await
+            .expect_err("enabled=true 时纯空白 content_html 应在本地拒绝");
+        assert!(err.to_string().contains("content_html"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn enabled_false_allows_missing_content_html() {
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path(
+                "/open-apis/mail/v1/user_mailboxes/me/settings/auto_reply",
+            ))
+            .and(header("Authorization", "Bearer test-user-token"))
+            .and(body_json(json!({"enabled": false})))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": {"enabled": false}
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let response = UpdateAutoReplyRequest::new(config(&server), "me")
+            .enabled(false)
+            .execute_with_options(
+                RequestOption::builder()
+                    .user_access_token("test-user-token")
+                    .build(),
+            )
+            .await
+            .expect("enabled=false 时缺少 content_html 应允许");
+        assert_eq!(response.enabled, Some(false));
     }
 }

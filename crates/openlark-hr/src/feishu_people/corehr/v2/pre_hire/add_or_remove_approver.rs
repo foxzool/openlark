@@ -10,9 +10,7 @@ use openlark_core::config::Config;
 use openlark_core::constants::AccessTokenType;
 use openlark_core::http::Transport;
 use openlark_core::req_option::RequestOption;
-use openlark_core::{
-    SDKResult, validate_allow_empty_list, validate_required, validate_required_list,
-};
+use openlark_core::{SDKResult, validate_allow_empty_list, validate_required};
 use serde::{Deserialize, Serialize};
 
 /// 加签/减签审批人请求。
@@ -125,22 +123,17 @@ impl AddOrRemoveApproverRequest {
         validate_required!(pre_hire_id, "pre_hire_id 不能为空");
         validate_required!(approve_type, "approve_type 不能为空");
         validate_required!(task_id, "task_id 不能为空");
-        validate_required_list!(
+        validate_allow_empty_list!(
             approver_employment_ids,
             10,
-            "approver_employment_ids 不能为空且不能超过 10 项"
+            "approver_employment_ids 不能超过 10 项"
         );
         if let Some(reasons) = &self.add_approver_reasons {
             validate_allow_empty_list!(reasons, 10, "add_approver_reasons 不能超过 10 项");
         }
-        if approve_type == "add_approver"
-            && self
-                .add_approver_reasons
-                .as_ref()
-                .is_none_or(|reasons| reasons.is_empty())
-        {
+        if approve_type == "add_approver" && self.add_approver_reasons.is_none() {
             return Err(openlark_core::error::CoreError::validation_msg(
-                "add_approver_reasons 在加签时不能为空",
+                "add_approver_reasons 在加签时必须提供",
             ));
         }
         let body = AddOrRemoveApproverRequestBody {
@@ -222,5 +215,132 @@ mod tests {
             .await
             .expect("请求应成功");
         assert_eq!(response.success, Some(true));
+    }
+    #[tokio::test]
+    async fn empty_required_lists_are_allowed_and_serialized() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/corehr/v2/pre_hires/ph1/add_or_remove_approver",
+            ))
+            .and(header("Authorization", "Bearer test-tenant-token"))
+            .and(body_json(json!({
+                "approve_type": "add_approver",
+                "task_id": "1",
+                "add_approver_reasons": [],
+                "approver_employment_ids": []
+            })))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": {"success": true}
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let response = AddOrRemoveApproverRequest::new(config(&server))
+            .pre_hire_id("ph1")
+            .approve_type("add_approver")
+            .task_id("1")
+            .add_approver_reasons(vec![])
+            .approver_employment_ids(vec![])
+            .execute_with_options(
+                RequestOption::builder()
+                    .tenant_access_token("test-tenant-token")
+                    .build(),
+            )
+            .await
+            .expect("官方长度下限为 0，空数组应合法");
+        assert_eq!(response.success, Some(true));
+    }
+
+    #[tokio::test]
+    async fn missing_add_approver_reasons_is_rejected_when_adding() {
+        let server = MockServer::start().await;
+        let err = AddOrRemoveApproverRequest::new(config(&server))
+            .pre_hire_id("ph1")
+            .approve_type("add_approver")
+            .task_id("1")
+            .approver_employment_ids(vec![])
+            .execute_with_options(
+                RequestOption::builder()
+                    .tenant_access_token("test-tenant-token")
+                    .build(),
+            )
+            .await
+            .expect_err("加签时 missing add_approver_reasons 应拒绝");
+        assert!(err.to_string().contains("add_approver_reasons"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn missing_add_approver_reasons_is_allowed_when_removing() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/corehr/v2/pre_hires/ph1/add_or_remove_approver",
+            ))
+            .and(header("Authorization", "Bearer test-tenant-token"))
+            .and(body_json(json!({
+                "approve_type": "remove_approver",
+                "task_id": "1",
+                "approver_employment_ids": []
+            })))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": {"success": true}
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let response = AddOrRemoveApproverRequest::new(config(&server))
+            .pre_hire_id("ph1")
+            .approve_type("remove_approver")
+            .task_id("1")
+            .approver_employment_ids(vec![])
+            .execute_with_options(
+                RequestOption::builder()
+                    .tenant_access_token("test-tenant-token")
+                    .build(),
+            )
+            .await
+            .expect("减签时 add_approver_reasons 可省略");
+        assert_eq!(response.success, Some(true));
+    }
+
+    #[tokio::test]
+    async fn list_length_over_10_is_rejected() {
+        let server = MockServer::start().await;
+        let err = AddOrRemoveApproverRequest::new(config(&server))
+            .pre_hire_id("ph1")
+            .approve_type("add_approver")
+            .task_id("1")
+            .add_approver_reasons(vec!["reason".to_string(); 11])
+            .approver_employment_ids(vec![])
+            .execute_with_options(
+                RequestOption::builder()
+                    .tenant_access_token("test-tenant-token")
+                    .build(),
+            )
+            .await
+            .expect_err("add_approver_reasons 超过 10 项应拒绝");
+        assert!(err.to_string().contains("10"), "{err}");
+
+        let err = AddOrRemoveApproverRequest::new(config(&server))
+            .pre_hire_id("ph1")
+            .approve_type("add_approver")
+            .task_id("1")
+            .add_approver_reasons(vec![])
+            .approver_employment_ids(vec!["employment".to_string(); 11])
+            .execute_with_options(
+                RequestOption::builder()
+                    .tenant_access_token("test-tenant-token")
+                    .build(),
+            )
+            .await
+            .expect_err("approver_employment_ids 超过 10 项应拒绝");
+        assert!(err.to_string().contains("10"), "{err}");
     }
 }

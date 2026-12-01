@@ -10,6 +10,7 @@ Seams（公开边界）:
 from __future__ import annotations
 
 import csv
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -157,6 +158,13 @@ VC_SDK_FILES = [
     REPO_ROOT / "crates" / "openlark-meeting" / "src" / "vc" / "vc" / "v1" / "meeting" / "unsubscription.rs",
 ]
 
+USER_MAILBOX_SENDER_LEAF_FILES = [
+    REPO_ROOT / "crates" / "openlark-mail" / "src" / "mail" / "mail" / "v1" / "user_mailbox" / "allow_sender" / "batch_remove.rs",
+    REPO_ROOT / "crates" / "openlark-mail" / "src" / "mail" / "mail" / "v1" / "user_mailbox" / "allow_sender" / "list.rs",
+    REPO_ROOT / "crates" / "openlark-mail" / "src" / "mail" / "mail" / "v1" / "user_mailbox" / "blocked_sender" / "batch_create.rs",
+    REPO_ROOT / "crates" / "openlark-mail" / "src" / "mail" / "mail" / "v1" / "user_mailbox" / "blocked_sender" / "batch_remove.rs",
+]
+
 SORT_KEY_FIELDS = (
     "bizTag",
     "meta.Project",
@@ -210,6 +218,51 @@ class CatalogSync20261130Tests(unittest.TestCase):
         )
         keys = [_sort_key(row) for row in rows]
         self.assertEqual(keys, sorted(keys))
+
+    def test_new_user_mailbox_sender_leaves_have_unit_tests(self) -> None:
+        for path in USER_MAILBOX_SENDER_LEAF_FILES:
+            with self.subTest(path=str(path.relative_to(REPO_ROOT))):
+                self.assertTrue(path.is_file(), f"缺少公开 API leaf: {path}")
+                self.assertIn(
+                    "#[cfg(test)]",
+                    path.read_text(encoding="utf-8"),
+                    "新增公开 API leaf 必须自带单元测试",
+                )
+
+    def test_coverage_documentation_counts_match_catalog(self) -> None:
+        rows = _load_csv_rows()
+        coverage = tomllib.loads((REPO_ROOT / "tools" / "api_coverage.toml").read_text(encoding="utf-8"))
+        crate_counts = {
+            crate: sum(
+                1
+                for row in rows
+                if row.get("meta.Version") != "old" and row.get("bizTag") in set(config["biz_tags"])
+            )
+            for crate, config in coverage["crates"].items()
+        }
+        biz_counts = {
+            biz_tag: sum(
+                1
+                for row in rows
+                if row.get("meta.Version") != "old" and row.get("bizTag") == biz_tag
+            )
+            for biz_tag in {"ccm", "base", "baike", "minutes"}
+        }
+
+        readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        agents = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        docs_agents = (REPO_ROOT / "crates" / "openlark-docs" / "AGENTS.md").read_text(encoding="utf-8")
+
+        for crate in ("openlark-docs", "openlark-platform", "openlark-bot"):
+            with self.subTest(crate=crate):
+                self.assertIn(f"| {crate} | ✅ 完成 | {crate_counts[crate]} |", readme)
+        self.assertIn(f"openlark-docs {crate_counts['openlark-docs']} 个 API", readme)
+        self.assertIn(
+            f"openlark-docs/        # 云文档和表格（{crate_counts['openlark-docs']} APIs，排除 old）",
+            agents,
+        )
+        self.assertIn(f"**APIs**: {crate_counts['openlark-docs']} 个", docs_agents)
+        self.assertIn(f"minutes/                  # 会议纪要 ({biz_counts['minutes']} APIs)", docs_agents)
 
     def test_new_contract_targets_are_resolved(self) -> None:
         identities = {

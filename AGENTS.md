@@ -19,7 +19,7 @@ OpenLark 是为飞书（Feishu/Lark）开放平台构建的企业级 Rust SDK，
 │   ├── lark-websocket-protobuf/ # WebSocket protobuf 协议（预生成源码）
 │   ├── openlark-auth/        # 认证服务
 │   ├── openlark-communication/  # IM 消息和联系人
-│   ├── openlark-docs/        # 云文档和表格（216 APIs，排除 old）
+│   ├── openlark-docs/        # 云文档和表格（214 APIs，排除 old）
 │   ├── openlark-hr/          # HR 和招聘（589 APIs，排除 old）
 │   ├── openlark-workflow/    # 任务和审批
 │   ├── openlark-meeting/     # 视频会议

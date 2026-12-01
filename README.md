@@ -179,11 +179,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 | lark-websocket-protobuf | ✅ 完成 | — | WebSocket protobuf 协议（预生成源码） |
 | openlark-auth | ✅ 完成 | 15 | Token 管理，认证服务 |
 | openlark-hr | ✅ 完成 | 589 | 招聘、CoreHR、考勤、薪酬等 |
-| openlark-docs | ✅ 完成 | 216 | 云文档、多维表格、知识库、会议纪要 |
+| openlark-docs | ✅ 完成 | 214 | 云文档、多维表格、知识库、会议纪要 |
 | openlark-communication | ✅ 完成 | 179 | IM 消息、联系人、群组 |
 | openlark-workflow | ✅ 完成 | 134 | 任务、审批、看板 |
 | openlark-meeting | ✅ 完成 | 108 | 视频会议、日历（会议室均为 old） |
-| openlark-platform | ✅ 完成 | 124 | 平台服务、Transport API |
+| openlark-platform | ✅ 完成 | 126 | 平台服务、Transport API |
 | openlark-mail | ✅ 完成 | 116 | 邮件服务 |
 | openlark-helpdesk | ✅ 完成 | 50 | 帮助台 |
 | openlark-application | ✅ 完成 | 35 | 应用管理 |
@@ -192,7 +192,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 | openlark-analytics | ✅ 完成 | 18 | 数据分析 |
 | openlark-cardkit | ✅ 完成 | 10 | 卡片组件 |
 | openlark-user | ✅ 完成 | 6 | 个人设置 |
-| openlark-bot | ✅ 完成 | 1 | 机器人目录 API |
+| openlark-bot | ✅ 完成 | 4 | 机器人目录 API |
 | openlark-pay | ✅ 完成 | 0 | 目录仅 3 条 old，当前口径为 0 |
 | openlark-webhook | ✅ 完成 | — | 自定义机器人 HTTP 入口，**不在** `api_list_export.csv` |
 
@@ -246,7 +246,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 - ✅ 18 个业务模块全部实现，目录 API **1,654**（排除 old，见上表口径）
 - ✅ openlark-hr 589 个 API（招聘、CoreHR、考勤、薪酬）
 - ✅ openlark-communication 179 个 API
-- ✅ openlark-docs 216 个 API（云文档、多维表格、知识库）
+- ✅ openlark-docs 214 个 API（云文档、多维表格、知识库）
 - ✅ openlark-workflow 134 个 API（任务、审批、看板）
 - ✅ openlark-meeting 108 个 API（视频会议、日历）
 - ✅ 链式调用架构 + Builder 模式统一

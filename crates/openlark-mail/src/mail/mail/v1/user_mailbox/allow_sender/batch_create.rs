@@ -99,42 +99,10 @@ mod tests {
     }
 
     #[test]
-    fn sender_endpoints_match_catalog() {
+    fn endpoint_matches_catalog() {
         assert_eq!(
             MailApiV1::UserMailboxAllowSenderBatchCreate("me".to_string()).to_url(),
             "/open-apis/mail/v1/user_mailboxes/me/allow_senders/batch_create"
-        );
-        assert_eq!(
-            MailApiV1::UserMailboxAllowSenderBatchRemove("me".to_string()).to_url(),
-            "/open-apis/mail/v1/user_mailboxes/me/allow_senders/batch_remove"
-        );
-        assert_eq!(
-            MailApiV1::UserMailboxAllowSenderList("me".to_string()).to_url(),
-            "/open-apis/mail/v1/user_mailboxes/me/allow_senders"
-        );
-        assert_eq!(
-            MailApiV1::UserMailboxBlockedSenderBatchCreate("me".to_string()).to_url(),
-            "/open-apis/mail/v1/user_mailboxes/me/blocked_senders/batch_create"
-        );
-        assert_eq!(
-            MailApiV1::UserMailboxBlockedSenderBatchRemove("me".to_string()).to_url(),
-            "/open-apis/mail/v1/user_mailboxes/me/blocked_senders/batch_remove"
-        );
-        assert_eq!(
-            MailApiV1::UserMailboxBlockedSenderList("me".to_string()).to_url(),
-            "/open-apis/mail/v1/user_mailboxes/me/blocked_senders"
-        );
-        assert_eq!(
-            MailApiV1::UserMailboxSettingDownloadUrlAutoReplyImage("me".to_string()).to_url(),
-            "/open-apis/mail/v1/user_mailboxes/me/settings/auto_reply/images/download_url"
-        );
-        assert_eq!(
-            MailApiV1::UserMailboxSettingGetAutoReply("me".to_string()).to_url(),
-            "/open-apis/mail/v1/user_mailboxes/me/settings/auto_reply"
-        );
-        assert_eq!(
-            MailApiV1::UserMailboxSettingUpdateAutoReply("me".to_string()).to_url(),
-            "/open-apis/mail/v1/user_mailboxes/me/settings/auto_reply"
         );
     }
 
@@ -160,8 +128,8 @@ mod tests {
 
         let response = BatchCreateAllowSenderRequest::new(config(&server), "me")
             .items(vec![UserSenderItem {
-                sender: "foo@bar.com".to_string(),
-                sender_type: 1,
+                sender: Some("foo@bar.com".to_string()),
+                sender_type: Some(1),
             }])
             .execute_with_options(
                 RequestOption::builder()
