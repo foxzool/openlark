@@ -139,7 +139,7 @@ mod tests {
                 "code": 0,
                 "msg": "success",
                 "data": {
-                    "has_more": false,
+                    "has_more": true,
                     "page_token": "next2",
                     "items": [{"sender": "foo@bar.com"}]
                 }
@@ -155,7 +155,7 @@ mod tests {
             .execute_with_options(user_option())
             .await
             .expect("请求应成功");
-        assert_eq!(response.has_more, Some(false));
+        assert_eq!(response.has_more, Some(true));
         assert_eq!(response.page_token.as_deref(), Some("next2"));
         assert_eq!(
             response
@@ -174,5 +174,33 @@ mod tests {
             .await
             .expect_err("空白 user_mailbox_id 应在本地拒绝");
         assert!(err.to_string().contains("user_mailbox_id"), "{err}");
+    }
+    #[tokio::test]
+    async fn list_last_page_has_no_page_token() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/mail/v1/user_mailboxes/me/allow_senders"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "has_more": false,
+                    "items": [{"sender": "foo@bar.com"}]
+                }
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let response = ListAllowSenderRequest::new(config(&server), "me")
+            .execute_with_options(
+                RequestOption::builder()
+                    .user_access_token("test-user-token")
+                    .build(),
+            )
+            .await
+            .expect("请求应成功");
+        assert_eq!(response.has_more, Some(false));
+        assert_eq!(response.page_token, None, "末页不应返回 page_token");
     }
 }

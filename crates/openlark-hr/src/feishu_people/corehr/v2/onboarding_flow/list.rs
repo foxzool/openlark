@@ -49,6 +49,12 @@ pub struct ListOnboardingFlowResponse {
     /// 入职流程信息列表。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flow_list: Option<Vec<OnboardingFlow>>,
+    /// 分页标记，当 has_more 为 true 时返回。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page_token: Option<String>,
+    /// 是否还有更多项。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub has_more: Option<bool>,
 }
 
 impl ApiResponseTrait for ListOnboardingFlowResponse {
@@ -162,5 +168,67 @@ mod tests {
             flow.name.and_then(|name| name.zh_cn),
             Some("默认入职流程".to_string())
         );
+    }
+    #[tokio::test]
+    async fn list_page_token_feeds_next_page() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/corehr/v2/onboarding_flows"))
+            .and(query_param("page_size", "1"))
+            .and(query_param("page_token", "tok2"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "flow_list": [{"id": "flow2"}],
+                    "has_more": false
+                }
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/corehr/v2/onboarding_flows"))
+            .and(query_param("page_size", "1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "flow_list": [{"id": "flow1"}],
+                    "page_token": "tok2",
+                    "has_more": true
+                }
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let option = || {
+            RequestOption::builder()
+                .tenant_access_token("test-tenant-token")
+                .build()
+        };
+        let first = ListOnboardingFlowRequest::new(config(&server))
+            .page_size(1)
+            .execute_with_options(option())
+            .await
+            .expect("第一页请求应成功");
+        assert_eq!(first.has_more, Some(true));
+        let token = first.page_token.expect("第一页应返回新的 page_token");
+        assert_eq!(token, "tok2");
+
+        let second = ListOnboardingFlowRequest::new(config(&server))
+            .page_size(1)
+            .page_token(token)
+            .execute_with_options(option())
+            .await
+            .expect("第二页请求应成功");
+        assert_eq!(second.has_more, Some(false));
+        assert_eq!(second.page_token, None);
+        let flow = second
+            .flow_list
+            .and_then(|mut items| items.pop())
+            .expect("第二页应返回一条流程");
+        assert_eq!(flow.id.as_deref(), Some("flow2"));
     }
 }

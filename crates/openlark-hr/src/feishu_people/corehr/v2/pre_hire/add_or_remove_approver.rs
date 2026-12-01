@@ -119,10 +119,14 @@ impl AddOrRemoveApproverRequest {
         let pre_hire_id = self.pre_hire_id.unwrap_or_default();
         let approve_type = self.approve_type.unwrap_or_default();
         let task_id = self.task_id.unwrap_or_default();
-        let approver_employment_ids = self.approver_employment_ids.unwrap_or_default();
         validate_required!(pre_hire_id, "pre_hire_id 不能为空");
         validate_required!(approve_type, "approve_type 不能为空");
         validate_required!(task_id, "task_id 不能为空");
+        let approver_employment_ids = self.approver_employment_ids.ok_or_else(|| {
+            openlark_core::error::CoreError::validation_msg(
+                "approver_employment_ids 必须提供（显式空数组合法）",
+            )
+        })?;
         validate_allow_empty_list!(
             approver_employment_ids,
             10,
@@ -342,5 +346,22 @@ mod tests {
             .await
             .expect_err("approver_employment_ids 超过 10 项应拒绝");
         assert!(err.to_string().contains("10"), "{err}");
+    }
+    #[tokio::test]
+    async fn missing_approver_employment_ids_is_rejected() {
+        let server = MockServer::start().await;
+        let err = AddOrRemoveApproverRequest::new(config(&server))
+            .pre_hire_id("ph1")
+            .approve_type("add_approver")
+            .task_id("1")
+            .add_approver_reasons(vec![])
+            .execute_with_options(
+                RequestOption::builder()
+                    .tenant_access_token("test-tenant-token")
+                    .build(),
+            )
+            .await
+            .expect_err("必填字段 approver_employment_ids 完全未提供应在本地拒绝");
+        assert!(err.to_string().contains("approver_employment_ids"), "{err}");
     }
 }
