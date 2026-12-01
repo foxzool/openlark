@@ -26,6 +26,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   编辑接口的 `update_data` 允许空数组。目录增加这 3 条，行数 1753 → 1756。
   「搜索 Wiki」的 HTTP 路径保持 `POST /open-apis/wiki/v2/nodes/search`。
 
+- **hr / mail：2026-11-30 新增 CoreHR 与 Mail API（#783）**：
+  CoreHR 增加 `onboarding_flows list`、`pre_hire add_or_remove_approver`、
+  `severance_pays/revoke`；Mail 增加用户级信任/拦截发件人批量增删与列表、
+  自动回复读取/更新以及自动回复图片下载链接，均按官方 token 类型校验。
+  VC `meetings/subscription` 与 `meetings/unsubscription` 已从官方目录移除，
+  按下架 API 政策只删除 catalog 行，公开 SDK leaf 冻结保留。
+  目录行数 1756 → 1766，非 old 行数 1644 → 1654。
+
 
 ## [0.22.0] - 2026-11-12
 

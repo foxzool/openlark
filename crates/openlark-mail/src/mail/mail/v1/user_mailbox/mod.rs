@@ -2,6 +2,10 @@
 
 /// 用户邮箱别名模块。
 pub mod alias;
+/// 用户邮箱信任发件人模块。
+pub mod allow_sender;
+/// 用户邮箱拦截发件人模块。
+pub mod blocked_sender;
 /// event 模块。
 pub mod event;
 /// 文件夹模块。
@@ -16,6 +20,8 @@ pub mod profile;
 pub mod rule;
 /// 搜索邮件模块。
 pub mod search;
+/// 信任/拦截发件人共享模型。
+pub mod sender_models;
 
 use openlark_core::config::Config;
 use std::sync::Arc;
@@ -64,6 +70,42 @@ impl UserMailbox {
     /// 获取规则管理
     pub fn rule(&self) -> rule::Rule {
         rule::Rule::new(self.config.clone(), self.mailbox_id.clone())
+    }
+
+    /// 获取信任发件人管理。
+    pub fn allow_sender(&self) -> allow_sender::AllowSender {
+        allow_sender::AllowSender::new(self.config.clone(), self.mailbox_id.clone())
+    }
+
+    /// 获取拦截发件人管理。
+    pub fn blocked_sender(&self) -> blocked_sender::BlockedSender {
+        blocked_sender::BlockedSender::new(self.config.clone(), self.mailbox_id.clone())
+    }
+
+    /// 创建获取自动回复请求。
+    pub fn get_auto_reply(&self) -> setting::get_auto_reply::GetAutoReplyRequest {
+        setting::get_auto_reply::GetAutoReplyRequest::new(
+            (*self.config).clone(),
+            self.mailbox_id.clone(),
+        )
+    }
+
+    /// 创建更新自动回复请求。
+    pub fn update_auto_reply(&self) -> setting::update_auto_reply::UpdateAutoReplyRequest {
+        setting::update_auto_reply::UpdateAutoReplyRequest::new(
+            (*self.config).clone(),
+            self.mailbox_id.clone(),
+        )
+    }
+
+    /// 创建获取自动回复图片下载链接请求。
+    pub fn download_url_auto_reply_image(
+        &self,
+    ) -> setting::download_url_auto_reply_image::DownloadUrlAutoReplyImageRequest {
+        setting::download_url_auto_reply_image::DownloadUrlAutoReplyImageRequest::new(
+            (*self.config).clone(),
+            self.mailbox_id.clone(),
+        )
     }
 
     /// 创建获取用户邮箱信息请求。

@@ -1,3 +1,4 @@
+pub mod add_or_remove_approver;
 pub mod complete;
 pub mod create;
 pub mod delete;

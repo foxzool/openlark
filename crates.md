@@ -34,18 +34,18 @@
 
 > 数据来源：`api_list_export.csv`。统计口径：按 `bizTag` 分组计数，仅统计 `meta.Version != old` 的行（old 版本不计入“有效 API 数”）。
 >
-> 实现覆盖率用同一口径跑 `python3 tools/validate_apis.py --all-crates`：合计 non-old **1,644** 行（与下表合计一致）。
+> 实现覆盖率用同一口径跑 `python3 tools/validate_apis.py --all-crates`：合计 non-old **1,654** 行（与下表合计一致）。
 
 | bizTag | API 数量（排除 old） | API 总数 | old 数量 |
 |---|---:|---:|---:|
-| `feishu_people` | 272 | 272 | 0 |
+| `feishu_people` | 275 | 275 | 0 |
 | `hire` | 182 | 182 | 0 |
 | `ccm` | 127 | 176 | 49 |
-| `mail` | 107 | 107 | 0 |
+| `mail` | 116 | 116 | 0 |
 | `task` | 80 | 80 | 0 |
 | `im` | 74 | 78 | 4 |
 | `contact` | 71 | 78 | 7 |
-| `vc` | 66 | 66 | 0 |
+| `vc` | 64 | 64 | 0 |
 | `base` | 52 | 52 | 0 |
 | `helpdesk` | 50 | 50 | 0 |
 | `app_engine` | 49 | 49 | 0 |
@@ -85,7 +85,7 @@
 | `verification_information` | 1 | 1 | 0 |
 | `meeting_room` | 0 | 17 | 17 |
 | `pay` | 0 | 3 | 3 |
-| **合计** | 1644 | 1756 | 112 |
+| **合计** | 1654 | 1766 | 112 |
 
 ## 工具用法
 

@@ -3145,8 +3145,13 @@ pub enum FeishuPeopleApiV2 {
     /// `PersonPatch` 变体。
     PersonPatch(String),
 
+    /// 获取入职流程列表。
+    OnboardingFlowList,
+
     /// `PreHireComplete` 变体。
     PreHireComplete,
+    /// 加签/减签审批人。
+    PreHireAddOrRemoveApprover(String),
     /// `PreHireCreate` 变体。
     PreHireCreate,
     /// `PreHireDelete` 变体。
@@ -3177,6 +3182,8 @@ pub enum FeishuPeopleApiV2 {
     SeverancePayEdit,
     /// 搜索被动解除补偿金信息。
     SeverancePayQuery,
+    /// 撤销被动解除补偿金业务单。
+    SeverancePayRevoke,
     /// 发起被动解除补偿金流程。
     SeverancePaySubmit,
 
@@ -3318,8 +3325,14 @@ impl FeishuPeopleApiV2 {
                 format!("/open-apis/corehr/v2/persons/{person_id}")
             }
 
+            FeishuPeopleApiV2::OnboardingFlowList => {
+                "/open-apis/corehr/v2/onboarding_flows".to_string()
+            }
             FeishuPeopleApiV2::PreHireComplete => {
                 "/open-apis/corehr/v2/pre_hires/complete".to_string()
+            }
+            FeishuPeopleApiV2::PreHireAddOrRemoveApprover(pre_hire_id) => {
+                format!("/open-apis/corehr/v2/pre_hires/{pre_hire_id}/add_or_remove_approver")
             }
             FeishuPeopleApiV2::PreHireCreate => "/open-apis/corehr/v2/pre_hires".to_string(),
             FeishuPeopleApiV2::PreHireDelete(pre_hire_id) => {
@@ -3397,6 +3410,9 @@ impl FeishuPeopleApiV2 {
             }
             FeishuPeopleApiV2::SeverancePaySubmit => {
                 "/open-apis/corehr/v2/severance_pays/submit".to_string()
+            }
+            FeishuPeopleApiV2::SeverancePayRevoke => {
+                "/open-apis/corehr/v2/severance_pays/revoke".to_string()
             }
 
             FeishuPeopleApiV2::ProbationEnableDisableAssessment => {
