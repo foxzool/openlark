@@ -106,6 +106,27 @@ pub enum MailApiV1 {
     UserMailboxAliasDelete(String, String),
     /// User Mailbox Alias List 端点。
     UserMailboxAliasList(String),
+    // User Mailbox Allow Sender APIs
+    /// User Mailbox Allow Sender Batch Create 端点。
+    UserMailboxAllowSenderBatchCreate(String),
+    /// User Mailbox Allow Sender Batch Remove 端点。
+    UserMailboxAllowSenderBatchRemove(String),
+    /// User Mailbox Allow Sender List 端点。
+    UserMailboxAllowSenderList(String),
+    // User Mailbox Blocked Sender APIs
+    /// User Mailbox Blocked Sender Batch Create 端点。
+    UserMailboxBlockedSenderBatchCreate(String),
+    /// User Mailbox Blocked Sender Batch Remove 端点。
+    UserMailboxBlockedSenderBatchRemove(String),
+    /// User Mailbox Blocked Sender List 端点。
+    UserMailboxBlockedSenderList(String),
+    // User Mailbox Setting APIs
+    /// User Mailbox Setting Download Url Auto Reply Image 端点。
+    UserMailboxSettingDownloadUrlAutoReplyImage(String),
+    /// User Mailbox Setting Get Auto Reply 端点。
+    UserMailboxSettingGetAutoReply(String),
+    /// User Mailbox Setting Update Auto Reply 端点。
+    UserMailboxSettingUpdateAutoReply(String),
     // User Mailbox Event APIs
     /// User Mailbox Event Subscribe 端点。
     UserMailboxEventSubscribe(String),
@@ -297,6 +318,42 @@ impl MailApiV1 {
             }
             MailApiV1::UserMailboxAliasList(mailbox_id) => {
                 format!("/open-apis/mail/v1/user_mailbox/{mailbox_id}/aliases")
+            }
+            // User Mailbox Allow Sender APIs
+            MailApiV1::UserMailboxAllowSenderBatchCreate(mailbox_id) => {
+                format!("/open-apis/mail/v1/user_mailboxes/{mailbox_id}/allow_senders/batch_create")
+            }
+            MailApiV1::UserMailboxAllowSenderBatchRemove(mailbox_id) => {
+                format!("/open-apis/mail/v1/user_mailboxes/{mailbox_id}/allow_senders/batch_remove")
+            }
+            MailApiV1::UserMailboxAllowSenderList(mailbox_id) => {
+                format!("/open-apis/mail/v1/user_mailboxes/{mailbox_id}/allow_senders")
+            }
+            // User Mailbox Blocked Sender APIs
+            MailApiV1::UserMailboxBlockedSenderBatchCreate(mailbox_id) => {
+                format!(
+                    "/open-apis/mail/v1/user_mailboxes/{mailbox_id}/blocked_senders/batch_create"
+                )
+            }
+            MailApiV1::UserMailboxBlockedSenderBatchRemove(mailbox_id) => {
+                format!(
+                    "/open-apis/mail/v1/user_mailboxes/{mailbox_id}/blocked_senders/batch_remove"
+                )
+            }
+            MailApiV1::UserMailboxBlockedSenderList(mailbox_id) => {
+                format!("/open-apis/mail/v1/user_mailboxes/{mailbox_id}/blocked_senders")
+            }
+            // User Mailbox Setting APIs
+            MailApiV1::UserMailboxSettingDownloadUrlAutoReplyImage(mailbox_id) => {
+                format!(
+                    "/open-apis/mail/v1/user_mailboxes/{mailbox_id}/settings/auto_reply/images/download_url"
+                )
+            }
+            MailApiV1::UserMailboxSettingGetAutoReply(mailbox_id) => {
+                format!("/open-apis/mail/v1/user_mailboxes/{mailbox_id}/settings/auto_reply")
+            }
+            MailApiV1::UserMailboxSettingUpdateAutoReply(mailbox_id) => {
+                format!("/open-apis/mail/v1/user_mailboxes/{mailbox_id}/settings/auto_reply")
             }
             // User Mailbox Event APIs
             MailApiV1::UserMailboxEventSubscribe(mailbox_id) => {

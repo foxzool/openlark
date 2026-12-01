@@ -1,12 +1,12 @@
 # openlark-hr Knowledge Base
 
 **Crate**: HR Services  
-**APIs**: 586 个（排除 old；`validate_apis.py --crate openlark-hr`） | **Status**: 生产就绪
+**APIs**: 589 个（排除 old；`validate_apis.py --crate openlark-hr`） | **Status**: 生产就绪
 **Coverage**: 招聘 + CoreHR + 考勤 + 薪酬
 
 ## OVERVIEW
 
-飞书人力资源模块，涵盖招聘管理、CoreHR、考勤、薪酬等完整 HR 能力。目录 API 数量最多的业务模块（586 个）。
+飞书人力资源模块，涵盖招聘管理、CoreHR、考勤、薪酬等完整 HR 能力。目录 API 数量最多的业务模块（589 个）。
 
 ## STRUCTURE
 
@@ -15,7 +15,7 @@ src/
 ├── lib.rs                    # 模块入口
 ├── hire/                     # 招聘管理 (182 APIs)
 │   └── v1/                  # Offer/候选人/面试/职位
-├── feishu_people/            # 人员 / CoreHR (269 APIs)
+├── feishu_people/            # 人员 / CoreHR (275 APIs)
 ├── attendance/               # 考勤管理 (39 APIs)
 ├── okr/                      # OKR (37 APIs)
 ├── compensation_management/  # 薪酬方案 (21 APIs)

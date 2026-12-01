@@ -42,6 +42,8 @@ pub mod job_level;
 pub mod location;
 /// offboarding 子模块。
 pub mod offboarding;
+/// onboarding_flow 子模块。
+pub mod onboarding_flow;
 /// pathway 子模块。
 pub mod pathway;
 /// person 子模块。
