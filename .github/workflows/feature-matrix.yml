@@ -1,13 +1,19 @@
 name: Feature Matrix Testing
 
 on:
-  pull_request:
-    branches: [main]
   push:
     branches: [main]
   schedule:
     # Run feature matrix testing every 3 days at 00:00 UTC
     - cron: '0 0 */3 * *'
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    types: [labeled]
+
+concurrency:
+  group: feature-matrix-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -18,8 +24,9 @@ env:
   CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
 
 jobs:
-  # Test core feature combinations
+  # Test core feature combinations. labeled 事件只在 ci-full 时真正编译。
   feature-combinations:
+    if: github.event_name != 'pull_request' || github.event.label.name == 'ci-full'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -96,6 +103,7 @@ jobs:
 
   # Advanced feature matrix testing using cargo-hack
   feature-matrix-regression:
+    if: github.event_name != 'pull_request' || github.event.label.name == 'ci-full'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

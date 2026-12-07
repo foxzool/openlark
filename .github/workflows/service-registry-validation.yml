@@ -5,9 +5,15 @@ on:
     paths:
       - 'crates/openlark-client/src/**/*.rs'
   push:
+    branches: [main]
     paths:
       - 'crates/openlark-client/src/**/*.rs'
   workflow_dispatch:
+
+# 关键路径才触发。push 仅 main，避免 PR 提交再叠加一遍分支 push 编译。
+concurrency:
+  group: service-registry-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

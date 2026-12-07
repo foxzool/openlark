@@ -2,7 +2,16 @@ name: CI
 
 on:
   pull_request:
+    # labeled 让 ci-full 能重新触发被跳过的重型 job；普通 opened/synchronize 仍跑核心门禁。
+    types: [opened, synchronize, reopened, labeled]
   push:
+    branches: [main]
+
+# 同一 ref 的新提交取消进行中的 CI。PR 只由 pull_request 触发，不再叠加分支 push，
+# 避免同一次提交跑两遍完整 Rust 编译。
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -182,7 +191,10 @@ jobs:
         run: cargo clippy --workspace --all-targets --no-default-features -- -D warnings
 
   # Feature combination testing for issue #47
+  # 全量组合会在一次 PR 上再编译几十套 Rust target。普通 PR 只保留 workspace
+  # all-features 测试与 clippy；合入 main 或带 ci-full 标签时跑完整组合。
   feature-combinations:
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-full')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -298,8 +310,10 @@ jobs:
       - name: Check MSRV build
         run: cargo check --workspace --all-features --locked
 
-  # 安全审计检查
+  # 安全审计检查。普通 PR 不重复 cargo deny；合入 main 或 ci-full 时跑。
+  # 独立的 Security Audit workflow 同样只在 main、schedule 和 ci-full 上跑。
   security-audit:
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-full')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
