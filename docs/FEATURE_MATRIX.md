@@ -90,7 +90,7 @@ python3 -m unittest tools.tests.test_feature_matrix -v
 ## 相关文件
 
 - [ci.yml](../.github/workflows/ci.yml) - CI 配置，包含 feature 组合测试
-- [feature-matrix.yml](../.github/workflows/feature-matrix.yml) - 高级 feature 矩阵测试
+- [feature-matrix.yml](../.github/workflows/feature-matrix.yml) - 高级 feature 矩阵测试。普通 PR 不触发；合入 `main`、每 3 天的 schedule、`workflow_dispatch`，或 PR 打上 `ci-full` 标签时运行。`ci.yml` 里的 feature 组合同样只在合入 `main` 或 `ci-full` 时跑。普通 PR 仍跑 workspace `--all-features` 测试和 clippy。
 - [Cargo.toml](../Cargo.toml) - Feature 定义
 - [src/lib.rs](../src/lib.rs) - 根 crate 的组合契约测试
 - [justfile](../justfile) - 本地 feature 回归入口

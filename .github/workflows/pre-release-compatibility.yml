@@ -25,6 +25,11 @@ on:
       - 'tools/release_quality_status.py'
       - 'src/lib.rs'
 
+# 已是关键路径过滤。同一 ref 的新提交取消进行中的兼容性检查。
+concurrency:
+  group: pre-release-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   CARGO_TERM_COLOR: always
   CARGO_TOOLCHAIN: stable
