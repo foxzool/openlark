@@ -218,3 +218,56 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_user_daily_shift_query_remaining() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            QueryRequest::new(
+                config,
+                "employee_id".into(),
+                vec!["u45".into()],
+                20190820,
+                20190817,
+            )
+            .execute()
+            .await
+            .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/attendance/v1/user_daily_shifts/query"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "user_daily_shifts": [] }
+            })))
+            .mount(&server)
+            .await;
+
+        QueryRequest::new(
+            offline_mock_config(server.uri()),
+            "employee_id".into(),
+            vec!["u45".into()],
+            20190817,
+            20190820,
+        )
+        .execute_with_options(openlark_core::req_option::RequestOption::default())
+        .await
+        .expect("query");
+    }
+}

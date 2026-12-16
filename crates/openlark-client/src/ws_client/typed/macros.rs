@@ -111,3 +111,30 @@ macro_rules! typed_events {
         }
     };
 }
+
+#[cfg(test)]
+mod offline_forty_fifth_unit {
+    use super::*;
+    use crate::ws_client::EventHandler;
+
+    #[test]
+    fn offline_typed_adapter_handle_from_value() {
+        let adapter = TypedEventAdapter::new(
+            |event: String| {
+                assert_eq!(event, "ok");
+                Ok(())
+            },
+            "demo.event",
+        );
+        adapter
+            .handle_from_value(&serde_json::json!("ok"), b"\"ok\"")
+            .expect("value");
+        assert!(
+            adapter
+                .handle_from_value(&serde_json::json!(1), b"1")
+                .is_err()
+        );
+        adapter.handle(b"\"ok\"").expect("bytes");
+        assert!(adapter.handle(b"1").is_err());
+    }
+}

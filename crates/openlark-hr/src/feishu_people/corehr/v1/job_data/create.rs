@@ -332,3 +332,47 @@ mod offline_seventeenth_unit {
         assert_eq!(CreateResponse::data_format(), ResponseFormat::Data);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_job_data_create_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v1/job_datas"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "job_data_id": "jd45" }
+            })))
+            .mount(&server)
+            .await;
+
+        CreateRequest::new(offline_mock_config(server.uri()))
+            .employee_id("emp45".into())
+            .employee_type_id("type45".into())
+            .department_id("dep45".into())
+            .employment_id("job45".into())
+            .effective_time("2020-05-01 00:00:00".into())
+            .assignment_start_reason("onboarding".into())
+            .job_id("job45".into())
+            .custom_fields(vec![super::super::models::CustomField {
+                field_api_name: "custom_field".into(),
+                value: serde_json::json!("v"),
+            }])
+            .execute()
+            .await
+            .expect("create");
+    }
+}

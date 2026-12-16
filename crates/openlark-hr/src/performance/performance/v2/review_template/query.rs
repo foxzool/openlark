@@ -333,3 +333,43 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_performance_query_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/performance/v2/review_templates/query"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "review_templates": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+
+        QueryRequest::new(offline_mock_config(server.uri()))
+            .page_token("page45".into())
+            .page_size(10)
+            .execute()
+            .await
+            .expect("query");
+        QueryRequest::new(offline_mock_config(server.uri()))
+            .page_token("page45".into())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

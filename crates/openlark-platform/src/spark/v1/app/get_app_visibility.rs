@@ -37,3 +37,49 @@ impl GetSparkAppVisibilityRequest {
         Transport::request_typed(req, &self.config, Some(option), "获取妙搭应用可用范围").await
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> std::sync::Arc<Config> {
+        std::sync::Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(base)
+                .enable_token_cache(false)
+                .build(),
+        )
+    }
+
+    #[tokio::test]
+    async fn offline_spark_visibility_remaining() {
+        let blank = std::sync::Arc::new(Config::builder().app_id("ci").app_secret("ci").build());
+        assert!(
+            GetSparkAppVisibilityRequest::new(blank, " ")
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/spark/v1/apps/app45/access-scope"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "visible": true }
+            })))
+            .mount(&server)
+            .await;
+        GetSparkAppVisibilityRequest::new(offline_mock_config(server.uri()), "app45")
+            .execute()
+            .await
+            .expect("visibility");
+        GetSparkAppVisibilityRequest::new(offline_mock_config(server.uri()), "app45")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

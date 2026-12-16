@@ -1626,3 +1626,168 @@ mod tests {
         assert!(!filtered.is_empty());
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fifth_unit {
+    #[cfg(any(feature = "ccm-core", feature = "bitable"))]
+    use super::*;
+
+    #[cfg(feature = "ccm-core")]
+    fn mock_config(server: &wiremock::MockServer) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[cfg(feature = "ccm-core")]
+    #[tokio::test]
+    async fn offline_docs_chain_remaining() {
+        use wiremock::matchers::{method, path, query_param};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let folder = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/drive/v1/files"))
+            .and(query_param("type", "folder"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "files": [], "has_more": false }
+            })))
+            .mount(&folder)
+            .await;
+        DocsClient::new(mock_config(&folder))
+            .list_folder_children_all("folder45", Some("folder"))
+            .await
+            .expect("folder type");
+
+        let missing = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path(
+                "/open-apis/sheets/v2/spreadsheets/sht45/values_batch_get",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&missing)
+            .await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/sheets/v2/spreadsheets/sht45/values_batch_update",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&missing)
+            .await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/sheets/v2/spreadsheets/sht45/values_append",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&missing)
+            .await;
+        let client = DocsClient::new(mock_config(&missing));
+        assert!(
+            client
+                .read_multiple_ranges("sht45", vec!["sheet!A1".into()])
+                .await
+                .is_err()
+        );
+        assert!(client.write_multiple_ranges("sht45", vec![]).await.is_err());
+        assert!(
+            client
+                .append_sheet_range(
+                    "sht45",
+                    SheetRange::from_range_expr("sheet", "A1").expect("range"),
+                    vec![vec![serde_json::json!("a")]],
+                )
+                .await
+                .is_err()
+        );
+
+        let wiki = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/wiki/v2/spaces/space45/nodes"))
+            .and(query_param("page_token", "page2"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": {
+                    "items": [{ "space_id": "space45", "node_token": "n2", "title": "二" }],
+                    "has_more": false
+                }
+            })))
+            .mount(&wiki)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/wiki/v2/spaces/space45/nodes"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": {
+                    "items": [{ "space_id": "space45", "node_token": "n1", "title": "一" }],
+                    "has_more": true,
+                    "page_token": "page2"
+                }
+            })))
+            .mount(&wiki)
+            .await;
+        let nodes = DocsClient::new(mock_config(&wiki))
+            .list_wiki_space_nodes_all("space45", Some("parent45"))
+            .await
+            .expect("wiki pages");
+        assert_eq!(nodes.len(), 2);
+
+        let sheets = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/sheets/v3/spreadsheets/sht45/sheets/query"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "sheets": [] }
+            })))
+            .mount(&sheets)
+            .await;
+        assert!(
+            DocsClient::new(mock_config(&sheets))
+                .list_sheet_infos("sht45")
+                .await
+                .is_err()
+        );
+    }
+
+    #[cfg(feature = "bitable")]
+    #[tokio::test]
+    async fn offline_docs_bitable_query_remaining() {
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/bitable/v1/apps/app45/tables/tbl45/records/search",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "items": [], "has_more": false, "total": 0 }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let rows = DocsClient::new(config)
+            .query_bitable_records(
+                BitableRecordQuery::new("app45", "tbl45")
+                    .field_names(vec!["名称".into()])
+                    .where_equals("名称", "A"),
+            )
+            .await
+            .expect("query");
+        assert!(rows.is_empty());
+    }
+}

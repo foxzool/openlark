@@ -302,3 +302,45 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_location_patch_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/corehr/v2/locations/loc45"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+
+        PatchRequestBuilder::new(offline_mock_config(server.uri()), "loc45".into())
+            .body(PatchBody {
+                effective_time: "2020-05-02".into(),
+                ..PatchBody::default()
+            })
+            .execute()
+            .await
+            .expect("patch");
+        PatchRequestBuilder::new(offline_mock_config(server.uri()), "loc45".into())
+            .effective_time("2020-05-02")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

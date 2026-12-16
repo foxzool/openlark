@@ -156,3 +156,48 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_okr_period_patch_remaining() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            PatchRequest::new(config, "period45".into(), 9)
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/okr/v1/periods/period45"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "period_id": "period45", "status": 2, "updated_at": 0 }
+            })))
+            .mount(&server)
+            .await;
+
+        PatchRequest::new(offline_mock_config(server.uri()), "period45".into(), 2)
+            .execute()
+            .await
+            .expect("patch");
+        PatchRequest::new(offline_mock_config(server.uri()), "period45".into(), 3)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

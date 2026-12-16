@@ -166,3 +166,50 @@ mod tests {
         assert!(err.to_string().contains("name"), "实际: {err}");
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    use super::super::models::TalentCombinedBasicInfo;
+
+    fn body(name: &str) -> CombinedCreateRequestBody {
+        CombinedCreateRequestBody::new(TalentCombinedBasicInfo {
+            name: Some(name.into()),
+            ..Default::default()
+        })
+    }
+
+    #[tokio::test]
+    async fn offline_talent_combined_create_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/hire/v1/talents/combined_create"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "talent_id": "t45" }
+            })))
+            .mount(&server)
+            .await;
+
+        CombinedCreateRequest::new(offline_mock_config(server.uri()), body("旧"))
+            .request_body(body("新45"))
+            .execute()
+            .await
+            .expect("create");
+        CombinedCreateRequest::new(offline_mock_config(server.uri()), body("新45"))
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

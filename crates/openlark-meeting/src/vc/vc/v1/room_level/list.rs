@@ -63,3 +63,42 @@ mod tests {
         let _ = request;
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_room_level_list_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/vc/v1/room_levels"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [] }
+            })))
+            .mount(&server)
+            .await;
+
+        ListRoomLevelRequest::new(offline_mock_config(server.uri()))
+            .query_param("page_size", "10")
+            .execute()
+            .await
+            .expect("list");
+        ListRoomLevelRequest::new(offline_mock_config(server.uri()))
+            .query_param("page_token", "page45")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

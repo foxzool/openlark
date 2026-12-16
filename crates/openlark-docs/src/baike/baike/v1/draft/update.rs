@@ -341,3 +341,76 @@ mod offline_twenty_eighth_unit {
             .expect("options");
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    use crate::baike::baike::v1::models::DisplayStatus;
+
+    fn term(key: &str) -> Term {
+        Term {
+            key: key.into(),
+            display_status: DisplayStatus {
+                allow_highlight: true,
+                allow_search: true,
+            },
+        }
+    }
+
+    fn req() -> UpdateDraftReq {
+        UpdateDraftReq {
+            main_keys: vec![term("词条")],
+            description: Some("释义".into()),
+            ..Default::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_baike_draft_update_remaining() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        let mut too_many = req();
+        too_many.main_keys.push(term("别名"));
+        assert!(
+            UpdateDraftRequest::new(config.clone(), "d45", too_many)
+                .execute()
+                .await
+                .is_err()
+        );
+        let mut blank_alias = req();
+        blank_alias.aliases = Some(vec![term(" ")]);
+        assert!(
+            UpdateDraftRequest::new(config, "d45", blank_alias)
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path("/open-apis/baike/v1/drafts/d45"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+
+        let mut with_alias = req();
+        with_alias.aliases = Some(vec![term("别名")]);
+        UpdateDraftRequest::new(offline_mock_config(server.uri()), "d45", with_alias)
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("alias");
+    }
+}

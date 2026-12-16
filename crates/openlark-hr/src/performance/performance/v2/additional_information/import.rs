@@ -234,3 +234,50 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_additional_information_import_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/performance/v2/additional_informations/import"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "import_record_id": "imp45", "additional_informations": [] }
+            })))
+            .mount(&server)
+            .await;
+
+        ImportRequest::new(
+            offline_mock_config(server.uri()),
+            "sem45".into(),
+            "token45".into(),
+        )
+        .user_id_type("open_id".into())
+        .execute()
+        .await
+        .expect("import");
+        ImportRequest::new(
+            offline_mock_config(server.uri()),
+            "sem45".into(),
+            "token45".into(),
+        )
+        .user_id_type("user_id".into())
+        .execute_with_options(openlark_core::req_option::RequestOption::default())
+        .await
+        .expect("options");
+    }
+}

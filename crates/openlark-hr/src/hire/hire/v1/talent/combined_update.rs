@@ -152,3 +152,53 @@ mod tests {
         assert!(err.to_string().contains("人才 ID"), "实际: {err}");
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    use crate::hire::hire::v1::talent::models::TalentCombinedBasicInfo;
+
+    fn body(talent_id: &str) -> CombinedUpdateRequestBody {
+        CombinedUpdateRequestBody::new(
+            talent_id.to_string(),
+            TalentCombinedBasicInfo {
+                name: Some("张三".into()),
+                ..Default::default()
+            },
+        )
+    }
+
+    #[tokio::test]
+    async fn offline_talent_combined_update_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/hire/v1/talents/combined_update"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "result": true }
+            })))
+            .mount(&server)
+            .await;
+
+        CombinedUpdateRequest::new(offline_mock_config(server.uri()), body("old"))
+            .request_body(body("talent45"))
+            .execute()
+            .await
+            .expect("update");
+        CombinedUpdateRequest::new(offline_mock_config(server.uri()), body("talent45"))
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

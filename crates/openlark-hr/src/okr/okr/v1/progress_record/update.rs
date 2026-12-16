@@ -224,3 +224,75 @@ mod tests {
         assert!(value.get("description").is_none());
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    use super::super::create::{
+        ContentBlockElement, ContentParagraph, ContentParagraphElement, ContentTextRun,
+    };
+
+    fn content() -> ContentBlock {
+        ContentBlock {
+            blocks: vec![ContentBlockElement {
+                block_element_type: Some("paragraph".into()),
+                paragraph: Some(ContentParagraph {
+                    style: None,
+                    elements: vec![ContentParagraphElement {
+                        paragraph_element_type: Some("textRun".into()),
+                        text_run: Some(ContentTextRun {
+                            text: Some("进展45".into()),
+                            style: None,
+                        }),
+                        docs_link: None,
+                        person: None,
+                    }],
+                }),
+                gallery: None,
+            }],
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_okr_progress_update_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path("/open-apis/okr/v1/progress_records/progress45"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "progress_id": "progress45", "modify_time": "1", "content": { "blocks": [] } }
+            })))
+            .mount(&server)
+            .await;
+
+        UpdateRequest::new(
+            offline_mock_config(server.uri()),
+            "progress45".into(),
+            content(),
+        )
+        .user_id_type("open_id".into())
+        .execute()
+        .await
+        .expect("update");
+        UpdateRequest::new(
+            offline_mock_config(server.uri()),
+            "progress45".into(),
+            content(),
+        )
+        .user_id_type("user_id".into())
+        .execute_with_options(openlark_core::req_option::RequestOption::default())
+        .await
+        .expect("options");
+    }
+}
