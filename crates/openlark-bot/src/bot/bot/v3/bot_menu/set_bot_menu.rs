@@ -317,3 +317,17 @@ mod offline_forty_fourth_unit {
             .expect("set");
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn bot_menu_rejects_missing_menu() {
+        let err = SetBotMenuRequest::new(Config::default())
+            .execute()
+            .await
+            .expect_err("missing menu");
+        assert!(err.to_string().contains("bot_menu"));
+    }
+}

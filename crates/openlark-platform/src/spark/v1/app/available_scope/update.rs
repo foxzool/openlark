@@ -134,3 +134,45 @@ mod tests {
         let _ = resp;
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn available_scope_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path("/open-apis/spark/v1/available_scope"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = std::sync::Arc::new(cfg(server.uri()));
+        let _ = UpdateMiaodaAvailableScopeRequest::new(config)
+            .execute_with_options(
+                UpdateMiaodaAvailableScopeBody {
+                    available_scope: AvailableScopeMode::DenyAll,
+                    department_ids: None,
+                    user_ids: None,
+                },
+                RequestOption::builder()
+                    .user_access_token("user-token")
+                    .build(),
+            )
+            .await;
+    }
+}

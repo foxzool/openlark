@@ -381,3 +381,48 @@ mod tests {
         assert!(result.is_err());
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn archive_create_user_id_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/compensation/v1/archives"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = CreateRequest::new(cfg(server.uri()))
+            .unique_id("uid48".into())
+            .user_id("ou_1".into())
+            .effective_time("2024-01-01".into())
+            .currency_id("cur48".into())
+            .plan_id("plan48".into())
+            .plan_tid("tid48".into())
+            .change_reason_id("reason48".into())
+            .item_value_lists(vec![ArchiveItemValue {
+                item_id: "item48".into(),
+                item_value: "100".into(),
+                item_value_regular: None,
+            }])
+            .user_id_type("open_id".into())
+            .execute()
+            .await;
+    }
+}

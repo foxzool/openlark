@@ -324,3 +324,28 @@ mod tests {
         assert!(err.contains("already registered"));
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+    use crate::ws_client::{EventDispatcherHandler, EventHandler};
+
+    struct Noop;
+    impl EventHandler for Noop {
+        fn handle(&self, _payload: &[u8]) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn typed_handler_and_duplicate_closures_run() {
+        assert!(Noop.handle(b"{}").is_ok());
+        let handler = EventDispatcherHandler::builder()
+            .register_task_task_updated_v1(|_event: TaskTaskUpdatedV1| Ok(()))
+            .expect("register")
+            .build();
+        handler
+            .do_without_validation(r#"{"schema":"2.0","header":{"event_id":"tk1","event_type":"task.task.updated_v1","token":"t","app_id":"cli_x","tenant_key":"tk"},"event":{"task_id":"task_1"}}"#.as_bytes())
+            .expect("dispatch");
+    }
+}

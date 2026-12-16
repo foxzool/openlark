@@ -218,3 +218,20 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn referral_withdraw_rejects_blank_order() {
+        let err = WithdrawRequest::new(Config::default())
+            .account_id("acc48")
+            .withdraw_bonus_type(vec![1])
+            .external_order_id(" ")
+            .execute()
+            .await
+            .expect_err("blank order");
+        assert!(err.to_string().contains("external_order_id"));
+    }
+}

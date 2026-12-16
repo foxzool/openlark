@@ -386,3 +386,17 @@ mod offline_forty_seventh_unit {
             .ok();
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn archive_query_reports_empty_and_oversize_user_list() {
+        let empty = QueryRequest::new(Config::default(), vec![]).execute().await;
+        assert!(empty.unwrap_err().to_string().contains("user_id_list"));
+        let many = (0..101).map(|i| format!("u{i}")).collect();
+        let over = QueryRequest::new(Config::default(), many).execute().await;
+        assert!(over.unwrap_err().to_string().contains("user_id_list"));
+    }
+}

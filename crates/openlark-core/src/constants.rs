@@ -308,3 +308,16 @@ mod tests {
         assert_eq!(CONTENT_TYPE_JSON, "application/json");
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+
+    #[test]
+    fn app_type_as_str_and_display() {
+        assert_eq!(AppType::SelfBuild.as_str(), "self_build");
+        assert_eq!(AppType::Marketplace.as_str(), "marketplace");
+        assert_eq!(AppType::SelfBuild.to_string(), "self_build");
+        assert_eq!(AppType::Marketplace.to_string(), "marketplace");
+    }
+}

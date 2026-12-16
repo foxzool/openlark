@@ -260,3 +260,17 @@ mod tests {
         assert!(result.is_err());
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn site_user_create_rejects_blank_website() {
+        let err = CreateRequest::new(Config::default())
+            .execute()
+            .await
+            .expect_err("blank website");
+        assert!(err.to_string().contains("website_id"));
+    }
+}

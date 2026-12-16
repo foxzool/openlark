@@ -195,3 +195,45 @@ mod tests {
         assert_eq!(request.receive_id_type, Some(ReceiveIdType::OpenId));
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    use crate::im::v1::message::models::ReceiveIdType;
+
+    #[tokio::test]
+    async fn thread_forward_rejects_missing_type_and_sends_uuid() {
+        let missing = ForwardThreadRequest::new(Config::default())
+            .thread_id("th48")
+            .execute(ForwardThreadBody::new("ou_1"))
+            .await;
+        assert!(missing.unwrap_err().to_string().contains("receive_id_type"));
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/im/v1/threads/th48/forward"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = ForwardThreadRequest::new(cfg(server.uri()))
+            .thread_id("th48")
+            .receive_id_type(ReceiveIdType::OpenId)
+            .uuid("uuid48")
+            .execute(ForwardThreadBody::new("ou_1"))
+            .await;
+    }
+}

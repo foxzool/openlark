@@ -3343,3 +3343,28 @@ mod tests {
         assert_eq!(without_key.user_key, None);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+    use crate::ws_client::{EventDispatcherHandler, EventHandler};
+
+    struct Noop;
+    impl EventHandler for Noop {
+        fn handle(&self, _payload: &[u8]) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn typed_handler_and_duplicate_closures_run() {
+        assert!(Noop.handle(b"{}").is_ok());
+        let handler = EventDispatcherHandler::builder()
+            .register_vc_bot_meeting_activity_v1(|_event: VcBotMeetingActivityV1| Ok(()))
+            .expect("register")
+            .build();
+        handler
+            .do_without_validation(r#"{"schema":"2.0","header":{"event_id":"evt_1","event_type":"vc.bot.meeting_activity_v1","token":"t","app_id":"cli_x","tenant_key":"tk"},"event":{"meeting_activity_items":[]}}"#.as_bytes())
+            .expect("dispatch");
+    }
+}

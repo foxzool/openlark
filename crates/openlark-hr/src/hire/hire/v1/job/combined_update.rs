@@ -966,3 +966,64 @@ mod offline_next_unit {
         assert!(missing.is_err());
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    use crate::hire::hire::v1::job::combined_create::JobManager;
+
+    #[tokio::test]
+    async fn combined_update_rejects_blank_managers_and_executes() {
+        let body = CombinedUpdateRequestBody::new(
+            JobManager {
+                id: None,
+                recruiter_id: " ".into(),
+                hiring_manager_id_list: vec!["hm48".into()],
+                assistant_id_list: None,
+            },
+            true,
+            "type48",
+        );
+        let err = CombinedUpdateRequest::new(Config::default(), body)
+            .job_id("job48")
+            .execute()
+            .await
+            .expect_err("blank recruiter");
+        assert!(err.to_string().contains("recruiter_id"));
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/hire/v1/jobs/job48/combined_update"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let body = CombinedUpdateRequestBody::new(
+            JobManager {
+                id: None,
+                recruiter_id: "rec48".into(),
+                hiring_manager_id_list: vec!["hm48".into()],
+                assistant_id_list: None,
+            },
+            true,
+            "type48",
+        );
+        let _ = CombinedUpdateRequest::new(cfg(server.uri()), body)
+            .job_id("job48")
+            .execute()
+            .await;
+    }
+}

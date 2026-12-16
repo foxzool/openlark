@@ -281,3 +281,18 @@ mod offline_forty_second_unit {
             .expect("options");
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn user_flow_batch_create_rejects_empty_records() {
+        let err = BatchCreateUserFlowRequest::new(Config::default())
+            .employee_type("employee_id".into())
+            .execute()
+            .await
+            .expect_err("empty records");
+        assert!(err.to_string().contains("打卡流水") || err.to_string().contains("不能为空"));
+    }
+}

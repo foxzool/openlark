@@ -321,3 +321,20 @@ mod offline_forty_fourth_unit {
         .expect("options");
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn daily_shift_temp_rejects_empty_shifts() {
+        let err = BatchCreateTempRequest::new(Config::default(), "employee_id".into(), vec![])
+            .execute()
+            .await
+            .expect_err("empty shifts");
+        assert!(
+            err.to_string().contains("user_tmp_daily_shifts")
+                || err.to_string().contains("不能为空")
+        );
+    }
+}

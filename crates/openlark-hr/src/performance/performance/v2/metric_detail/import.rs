@@ -375,3 +375,17 @@ mod offline_forty_seventh_unit {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn metric_import_reports_empty_metrics() {
+        let err = ImportRequest::new(Config::default(), "sem48".into(), "tk48".into())
+            .execute()
+            .await
+            .expect_err("empty metrics");
+        assert!(err.to_string().contains("imported_metrics"));
+    }
+}

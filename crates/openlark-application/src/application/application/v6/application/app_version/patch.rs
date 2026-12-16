@@ -184,3 +184,29 @@ mod tests {
         assert_eq!(sent["status"], 1);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn app_version_patch_reject_reason_and_missing_fields() {
+        let config = std::sync::Arc::new(Config::default());
+        let missing_user = PatchApplicationAppVersionRequest::new(config.clone(), "cli48", "ver48")
+            .reject_reason("no")
+            .execute()
+            .await;
+        assert!(
+            missing_user
+                .unwrap_err()
+                .to_string()
+                .contains("user_id_type")
+        );
+        let missing_op = PatchApplicationAppVersionRequest::new(config, "cli48", "ver48")
+            .user_id_type("open_id")
+            .reject_reason("no")
+            .execute()
+            .await;
+        assert!(missing_op.unwrap_err().to_string().contains("operator_id"));
+    }
+}

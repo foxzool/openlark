@@ -138,3 +138,45 @@ mod tests {
         assert!(query.contains("page_size=50"));
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn system_status_list_page_token_and_empty_success() {
+        assert!(SystemStatusListResponse::empty_success().is_some());
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/personal_settings/v1/system_statuses"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "alerts": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = std::sync::Arc::new(cfg(server.uri()));
+        let _ = SystemStatusListRequest::new(config)
+            .page_size(10)
+            .page_token("next")
+            .execute_with_options(
+                RequestOption::builder()
+                    .tenant_access_token("tenant-token")
+                    .build(),
+            )
+            .await;
+    }
+}

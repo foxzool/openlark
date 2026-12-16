@@ -337,3 +337,17 @@ mod offline_forty_fourth_unit {
             .expect("options");
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn stage_task_rejects_empty_users() {
+        let err = FindByUserListRequest::new(Config::default(), "sem48".into())
+            .execute()
+            .await
+            .expect_err("empty users");
+        assert!(err.to_string().contains("user_id_lists"));
+    }
+}

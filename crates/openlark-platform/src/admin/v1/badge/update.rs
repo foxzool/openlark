@@ -218,3 +218,49 @@ mod tests {
         assert_eq!(body["explanation"], "更新后的描述");
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn badge_update_i18n_fields() {
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path("/open-apis/admin/v1/badges/badge48"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = UpdateBadgeRequestBuilder::new(cfg(server.uri()))
+            .badge_id("badge48")
+            .name("badge")
+            .detail_image("img1")
+            .show_image("img2")
+            .i18n_name(BadgeI18nText {
+                zh_cn: Some("名".into()),
+                en_us: None,
+                ja_jp: None,
+            })
+            .i18n_explanation(BadgeI18nText {
+                zh_cn: Some("描".into()),
+                en_us: None,
+                ja_jp: None,
+            })
+            .execute()
+            .await;
+    }
+}

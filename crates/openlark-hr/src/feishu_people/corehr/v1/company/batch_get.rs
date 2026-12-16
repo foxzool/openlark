@@ -181,3 +181,17 @@ mod offline_forty_fourth_unit {
             .expect("options");
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn company_batch_get_rejects_empty_ids() {
+        let err = BatchGetRequest::new(Config::default())
+            .execute()
+            .await
+            .expect_err("empty");
+        assert!(err.to_string().contains("公司 ID"));
+    }
+}

@@ -617,3 +617,20 @@ mod offline_twenty_seventh_unit {
             .expect("options");
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn performance_v1_review_data_rejects_empty_users() {
+        let err = QueryRequest::new(Config::default())
+            .start_time("1".into())
+            .end_time("2".into())
+            .stage_types(vec!["leader_review".into()])
+            .execute()
+            .await
+            .expect_err("empty users");
+        assert!(err.to_string().contains("reviewee_user_id_list"));
+    }
+}

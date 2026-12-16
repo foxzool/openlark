@@ -111,3 +111,31 @@ mod tests {
         let _ = client;
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn webhook_client_with_client_secret_and_send() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/hook48"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "ok"
+            })))
+            .mount(&server)
+            .await;
+        let client = WebhookClient::with_client(reqwest::Client::new());
+        #[cfg(feature = "signature")]
+        let client = client.with_secret("secret".into());
+        let _ = client
+            .send(
+                &format!("{}/hook48", server.uri()),
+                serde_json::json!({"msg_type": "text", "content": {"text": "hi"}}),
+            )
+            .await;
+    }
+}

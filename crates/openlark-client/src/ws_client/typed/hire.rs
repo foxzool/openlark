@@ -1220,3 +1220,28 @@ mod tests {
         assert!(err.contains("already registered"));
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+    use crate::ws_client::{EventDispatcherHandler, EventHandler};
+
+    struct Noop;
+    impl EventHandler for Noop {
+        fn handle(&self, _payload: &[u8]) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn typed_handler_and_duplicate_closures_run() {
+        assert!(Noop.handle(b"{}").is_ok());
+        let handler = EventDispatcherHandler::builder()
+            .register_hire_talent_deleted_v1(|_event: HireTalentDeletedV1| Ok(()))
+            .expect("register")
+            .build();
+        handler
+            .do_without_validation(r#"{"schema":"2.0","header":{"event_id":"h11","event_type":"hire.talent.deleted_v1","token":"t","app_id":"cli_x","tenant_key":"tk"},"event":{"talent_id":"tal_1"}}"#.as_bytes())
+            .expect("dispatch");
+    }
+}

@@ -163,3 +163,19 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn okr_rejects_null_body() {
+        let config = std::sync::Arc::new(Config::default());
+        let err = Request::new(config)
+            .key_result_id("kr48")
+            .execute(serde_json::Value::Null)
+            .await
+            .expect_err("null body");
+        assert!(err.to_string().contains("请求体"));
+    }
+}

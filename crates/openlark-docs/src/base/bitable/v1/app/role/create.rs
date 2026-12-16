@@ -248,3 +248,36 @@ mod offline_twenty_eighth_unit {
             .expect("options");
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn role_create_rejects_oversize_table_and_block_roles() {
+        let err = CreateAppRoleRequest::new(Config::default())
+            .app_token("app48".into())
+            .role_name("role48".into())
+            .table_roles((0..101).map(|_| TableRole::new(1)).collect())
+            .execute()
+            .await
+            .expect_err("table roles");
+        assert!(err.to_string().contains("table_roles"));
+        let err = CreateAppRoleRequest::new(Config::default())
+            .app_token("app48".into())
+            .role_name("role48".into())
+            .table_roles(vec![TableRole::new(1)])
+            .block_roles(
+                (0..101)
+                    .map(|i| BlockRole {
+                        block_id: format!("blk{i}"),
+                        block_perm: 1,
+                    })
+                    .collect(),
+            )
+            .execute()
+            .await
+            .expect_err("block roles");
+        assert!(err.to_string().contains("block_roles"));
+    }
+}

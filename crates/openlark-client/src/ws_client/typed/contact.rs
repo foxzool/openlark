@@ -1518,3 +1518,28 @@ mod tests {
         assert!(err.contains("already registered"));
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+    use crate::ws_client::{EventDispatcherHandler, EventHandler};
+
+    struct Noop;
+    impl EventHandler for Noop {
+        fn handle(&self, _payload: &[u8]) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn typed_handler_and_duplicate_closures_run() {
+        assert!(Noop.handle(b"{}").is_ok());
+        let handler = EventDispatcherHandler::builder()
+            .register_contact_user_created_v3(|_event: ContactUserCreatedV3| Ok(()))
+            .expect("register")
+            .build();
+        handler
+            .do_without_validation(r#"{"schema":"2.0","header":{"event_id":"c1","event_type":"contact.user.created_v3","token":"t","app_id":"cli_x","tenant_key":"tk"},"event":{"object":{"open_id":"on_new"}}}"#.as_bytes())
+            .expect("dispatch");
+    }
+}

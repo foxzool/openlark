@@ -1228,3 +1228,73 @@ mod offline_fifth_unit {
             .expect("resubmit bare");
     }
 }
+
+#[cfg(all(test, feature = "v2"))]
+mod offline_forty_eighth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn helpers_cover_unset_optional_fields() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/task/v2/tasks"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "has_more": false, "items": [] }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/approval/v4/tasks/query"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "tasks": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/approval/v4/tasks/resubmit"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let service = WorkflowService::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let _ = service
+            .list_tasks_all(WorkflowTaskListQuery {
+                tasklist_guid: None,
+                section_guid: None,
+                filter: None,
+                sort: None,
+                user_type: None,
+                page_size: Some(10),
+            })
+            .await;
+        let _ = service
+            .query_approval_tasks(ApprovalTaskQuery::new("ou_1", "1"))
+            .await;
+        let _ = service
+            .resubmit_task(ApprovalTaskAction::new("code", "inst", "ou_1", "task_1"))
+            .await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/task/v2/tasks/task_1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "task": { "guid": "task_1" } }
+            })))
+            .mount(&server)
+            .await;
+        let _ = service
+            .mutate_task("task_1", WorkflowTaskMutation::new())
+            .await;
+    }
+}

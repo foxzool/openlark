@@ -666,3 +666,71 @@ mod offline_next_unit {
         assert!(err.is_err());
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn combined_create_rejects_blank_recruiter_and_executes() {
+        let managers = JobManager {
+            id: None,
+            recruiter_id: " ".into(),
+            hiring_manager_id_list: vec!["hm48".into()],
+            assistant_id_list: None,
+        };
+        let body = CombinedCreateRequestBody::new(
+            "title48",
+            managers,
+            "proc48",
+            1,
+            "dep48",
+            true,
+            "type48",
+            "recruit48",
+        );
+        let err = CombinedCreateRequest::new(Config::default(), body)
+            .execute()
+            .await
+            .expect_err("blank recruiter");
+        assert!(err.to_string().contains("recruiter_id"));
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/hire/v1/jobs/combined_create"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let body = CombinedCreateRequestBody::new(
+            "title48",
+            JobManager {
+                id: None,
+                recruiter_id: "rec48".into(),
+                hiring_manager_id_list: vec!["hm48".into()],
+                assistant_id_list: None,
+            },
+            "proc48",
+            1,
+            "dep48",
+            true,
+            "type48",
+            "recruit48",
+        );
+        let _ = CombinedCreateRequest::new(cfg(server.uri()), body)
+            .execute()
+            .await;
+    }
+}

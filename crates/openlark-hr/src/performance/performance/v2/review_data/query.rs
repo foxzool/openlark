@@ -830,3 +830,19 @@ mod offline_forty_seventh_unit {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn review_data_query_reports_missing_ids() {
+        let sem = QueryRequest::new(Config::default()).execute().await;
+        assert!(sem.unwrap_err().to_string().contains("semester_ids"));
+        let users = QueryRequest::new(Config::default())
+            .semester_ids(vec!["sem48".into()])
+            .execute()
+            .await;
+        assert!(users.unwrap_err().to_string().contains("reviewee_user_ids"));
+    }
+}

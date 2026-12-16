@@ -249,3 +249,42 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn to_be_resigned_id_types() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path(
+                "/open-apis/directory/v1/employees/emp48/to_be_resigned",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = EmployeeToBeResignedRequestBuilder::new(cfg(server.uri()), "emp48")
+            .resign_date("2024-01-01")
+            .resign_reason("1")
+            .resign_type("1")
+            .employee_id_type("open_id")
+            .department_id_type("department_id")
+            .execute()
+            .await;
+    }
+}

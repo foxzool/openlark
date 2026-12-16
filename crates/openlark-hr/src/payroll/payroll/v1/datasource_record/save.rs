@@ -278,3 +278,17 @@ mod offline_forty_seventh_unit {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn datasource_record_save_reports_empty_records() {
+        let err = SaveRequest::new(Config::default(), "src48".into(), vec![])
+            .execute()
+            .await
+            .expect_err("empty records");
+        assert!(err.to_string().contains("records"));
+    }
+}

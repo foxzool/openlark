@@ -228,3 +228,17 @@ mod offline_forty_third_unit {
             .expect("options");
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn user_flow_batch_del_rejects_empty_ids() {
+        let err = BatchDelUserFlowRequest::new(Config::default())
+            .execute()
+            .await
+            .expect_err("empty ids");
+        assert!(err.to_string().contains("打卡流水") || err.to_string().contains("不能为空"));
+    }
+}

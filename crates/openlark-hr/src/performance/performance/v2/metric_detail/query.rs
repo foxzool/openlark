@@ -328,3 +328,17 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn metric_detail_query_rejects_empty_users() {
+        let err = QueryRequest::new(Config::default(), "sem48".into())
+            .execute()
+            .await
+            .expect_err("empty users");
+        assert!(err.to_string().contains("reviewee_user_ids"));
+    }
+}

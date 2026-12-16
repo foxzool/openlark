@@ -216,3 +216,17 @@ mod tests {
         assert_eq!(received[0].url.path(), "/open-apis/okr/v1/periods");
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn period_create_rejects_blank_rule() {
+        let err = CreateRequest::new(Config::default(), " ".into(), "2024-01".into())
+            .execute()
+            .await
+            .expect_err("blank rule");
+        assert!(err.to_string().contains("周期规则"));
+    }
+}

@@ -693,3 +693,20 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+
+    use openlark_core::api::ApiRequest;
+
+    #[test]
+    fn old_doc_endpoints_build_requests() {
+        let _: ApiRequest<serde_json::Value> = CcmDocApiOld::Create.to_request();
+        let _: ApiRequest<serde_json::Value> = CcmDocApiOld::Meta("doc48".into()).to_request();
+        let _: ApiRequest<serde_json::Value> =
+            CcmDocApiOld::BatchUpdate("doc48".into()).to_request();
+        let _: ApiRequest<serde_json::Value> = CcmDocsApiOld::SearchObject.to_request();
+        let _: ApiRequest<serde_json::Value> = CcmDocsApiOld::Meta.to_request();
+    }
+}

@@ -161,3 +161,24 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn feedback_patch_user_id_type_and_missing_fields() {
+        let config = std::sync::Arc::new(Config::default());
+        let missing_status = PatchApplicationFeedbackRequest::new(config.clone(), "cli48", "fb48")
+            .user_id_type("open_id")
+            .execute()
+            .await;
+        assert!(missing_status.unwrap_err().to_string().contains("status"));
+        let missing_op = PatchApplicationFeedbackRequest::new(config, "cli48", "fb48")
+            .user_id_type("open_id")
+            .status(1)
+            .execute()
+            .await;
+        assert!(missing_op.unwrap_err().to_string().contains("operator_id"));
+    }
+}
