@@ -192,3 +192,18 @@ mod tests {
         assert!(provider.is_noop());
     }
 }
+
+#[cfg(test)]
+mod offline_forty_sixth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn offline_token_provider_default_methods() {
+        let provider = NoOpTokenProvider;
+        assert!(provider.get_app_token().await.is_err());
+        assert!(provider.get_user_token().await.is_err());
+        assert!(provider.get_tenant_token(Some("tenant46")).await.is_err());
+        assert!(provider.get_tenant_token(Some("")).await.is_err());
+        assert!(provider.get_tenant_token(None).await.is_err());
+    }
+}

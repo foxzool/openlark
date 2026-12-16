@@ -272,3 +272,34 @@ mod tests {
         assert_eq!(req.secret.unwrap(), "my-secret");
     }
 }
+
+#[cfg(test)]
+mod offline_forty_sixth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_webhook_send_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/hook46"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "ok"
+            })))
+            .mount(&server)
+            .await;
+        SendWebhookMessageRequest::new(format!("{}/hook46", server.uri()))
+            .text("hello".to_string())
+            .execute()
+            .await
+            .expect("send");
+        assert!(
+            SendWebhookMessageRequest::new("http://127.0.0.1:1/hook46".to_string())
+                .text("hello".to_string())
+                .execute()
+                .await
+                .is_err()
+        );
+    }
+}

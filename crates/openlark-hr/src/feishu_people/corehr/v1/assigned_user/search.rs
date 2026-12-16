@@ -282,3 +282,68 @@ mod tests {
         assert!(err.to_string().contains("role_id"), "实际: {err}");
     }
 }
+
+#[cfg(test)]
+mod offline_forty_sixth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn ready(base: String) -> SearchRequest {
+        SearchRequest::new(offline_mock_config(base))
+            .role_id("100".into())
+            .search_method("1".into())
+            .page_size("100".into())
+    }
+
+    #[tokio::test]
+    async fn offline_assigned_user_search_remaining() {
+        let plain = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(ready_plain(plain.clone()).execute().await.is_err());
+        assert!(
+            ready_plain(plain)
+                .management_scope_list(vec![ManagementScopeItem {
+                    management_dimension: String::new(),
+                    obj_id: "dep".into(),
+                }])
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v1/assigned_users/search"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+
+        ready(server.uri())
+            .management_scope_list(vec![ManagementScopeItem {
+                management_dimension: "department".into(),
+                obj_id: "dep46".into(),
+            }])
+            .page_token("page46".into())
+            .execute()
+            .await
+            .expect("search");
+    }
+
+    fn ready_plain(config: Config) -> SearchRequest {
+        SearchRequest::new(config)
+            .role_id("100".into())
+            .search_method("1".into())
+            .page_size("100".into())
+    }
+}

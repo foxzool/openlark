@@ -303,3 +303,60 @@ mod tests {
         assert!(result.is_err());
     }
 }
+
+#[cfg(test)]
+mod offline_forty_sixth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_payment_activity_list_remaining() {
+        let plain = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            ListRequest::new(plain.clone())
+                .pay_period_start_date("2024-01-01".into())
+                .pay_period_end_date("2024-01-31".into())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ListRequest::new(plain)
+                .pay_period_start_date("2024-01-01".into())
+                .pay_period_end_date("2024-01-31".into())
+                .page_size(0)
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/payroll/v1/payment_activitys"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "payment_activitys": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+
+        ListRequest::new(offline_mock_config(server.uri()))
+            .pay_period_start_date("2024-01-01".into())
+            .pay_period_end_date("2024-01-31".into())
+            .page_size(20)
+            .page_token("page46".into())
+            .statuses(vec![100, 200])
+            .execute()
+            .await
+            .expect("list");
+    }
+}

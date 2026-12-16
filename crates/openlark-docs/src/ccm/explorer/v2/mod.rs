@@ -667,3 +667,86 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_sixth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_explorer_v2_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/drive/explorer/v2/root_folder/meta"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "data": {
+                    "folder_token": "root46",
+                    "title": "我的空间",
+                    "folder_type": "root",
+                    "create_time": 1,
+                    "update_time": 2,
+                    "owner": null
+                }}
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/drive/v1/files"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": {
+                    "files": [{ "token": "file46", "name": "Alpha", "type": "folder", "created_time": "1", "modified_time": "2" }],
+                    "has_more": false
+                }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/drive/explorer/v2/folder/folder46"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "data": { "folder_token": "new46", "title": "子目录", "create_time": 1 } }
+            })))
+            .mount(&server)
+            .await;
+
+        let config = offline_mock_config(server.uri());
+        GetRootFolderMetaRequest::new(config.clone())
+            .execute()
+            .await
+            .expect("root");
+        GetFolderChildrenRequest::new(
+            config.clone(),
+            "folder46",
+            Some(GetFolderChildrenParams {
+                page_size: Some(20),
+                page_token: None,
+                doc_type: Some("folder".into()),
+            }),
+        )
+        .execute()
+        .await
+        .expect("children");
+        CreateFolderRequest::new(
+            config,
+            "folder46",
+            CreateFolderParams {
+                title: "子目录".into(),
+            },
+        )
+        .execute()
+        .await
+        .expect("folder");
+    }
+}

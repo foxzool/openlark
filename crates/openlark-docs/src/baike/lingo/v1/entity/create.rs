@@ -254,3 +254,53 @@ mod tests {
         assert_eq!(body["description"], "词条描述");
     }
 }
+
+#[cfg(test)]
+mod offline_forty_sixth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    use crate::baike::lingo::v1::models::{DisplayStatus, Term};
+
+    fn body() -> EntityInput {
+        EntityInput {
+            main_keys: vec![Term {
+                key: "词条46".into(),
+                display_status: DisplayStatus {
+                    allow_highlight: true,
+                    allow_search: true,
+                },
+            }],
+            description: Some("释义".into()),
+            ..Default::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_lingo_entity_create_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/lingo/v1/entities"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "entity": null }
+            })))
+            .mount(&server)
+            .await;
+
+        CreateEntityRequest::new(offline_mock_config(server.uri()), body())
+            .repo_id("repo46")
+            .execute()
+            .await
+            .expect("create");
+    }
+}

@@ -253,3 +253,55 @@ mod tests {
         assert!(err.to_string().contains("item_list"), "实际: {err}");
     }
 }
+
+#[cfg(test)]
+mod offline_forty_sixth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_security_group_query_remaining() {
+        let plain = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(QueryRequest::new(plain).execute().await.is_err());
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v1/security_groups/query"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "hrbp_list": [] }
+            })))
+            .mount(&server)
+            .await;
+
+        QueryRequest::new(offline_mock_config(server.uri()))
+            .department_id_type("department_id".into())
+            .item_list(vec![BpRoleOrganization {
+                role_key: "hrbp".into(),
+                department_id: "dep46".into(),
+                work_location_id: None,
+            }])
+            .execute()
+            .await
+            .expect("query");
+        QueryRequest::new(offline_mock_config(server.uri()))
+            .department_id_type("open_department_id".into())
+            .item_list(vec![BpRoleOrganization {
+                role_key: "hrbp".into(),
+                department_id: "dep46".into(),
+                work_location_id: None,
+            }])
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

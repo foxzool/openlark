@@ -251,3 +251,48 @@ mod tests {
         assert_eq!(response.data.refresh_token, Some("ur-token".to_string()));
     }
 }
+
+#[cfg(test)]
+mod offline_forty_sixth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_access_token_v1_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/authen/v1/access_token"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "access_token": "u-46", "token_type": "Bearer", "expires_in": 7200, "refresh_token": "ur-46" }
+            })))
+            .mount(&server)
+            .await;
+
+        let option = RequestOption::builder()
+            .app_access_token("app_token")
+            .build();
+        UserAccessTokenV1RequestBuilder::new(offline_mock_config(server.uri()))
+            .code("login46")
+            .grant_type("authorization_code")
+            .execute_with_options(option.clone())
+            .await
+            .expect("grant");
+        UserAccessTokenV1RequestBuilder::new(offline_mock_config(server.uri()))
+            .code("login46")
+            .grant_type("authorization_code")
+            .execute()
+            .await
+            .ok();
+        let _ = option;
+    }
+}
