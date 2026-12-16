@@ -1305,7 +1305,7 @@ mod tests {
         assert!(find_sheet_info(&sheets, "缺失").is_none());
     }
 
-    #[cfg(all(feature = "bitable"))]
+    #[cfg(feature = "bitable")]
     #[test]
     fn test_bitable_record_query_without_filters() {
         let query = BitableRecordQuery::new("app_token", "table_id");
