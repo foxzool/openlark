@@ -63,3 +63,20 @@ impl BotService {
         crate::bot::bot::v4::bot::search::SearchBotRequest::new(self.config.clone())
     }
 }
+
+#[cfg(test)]
+mod offline_forty_first_unit {
+    use super::*;
+
+    #[test]
+    fn offline_bot_service_accessors() {
+        let service = BotService::new(Config::builder().app_id("ci").app_secret("ci").build());
+        #[cfg(feature = "v3")]
+        {
+            let _ = service.get_bot_menu();
+            let _ = service.delete_bot_menu();
+        }
+        #[cfg(feature = "v4")]
+        let _ = service.search_bot();
+    }
+}

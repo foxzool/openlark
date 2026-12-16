@@ -141,3 +141,46 @@ mod tests {
         assert_eq!(GetEntityResp::data_format(), ResponseFormat::Data);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_first_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_lingo_entity_get() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/lingo/v1/entities/ent1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "entity": null }
+            })))
+            .mount(&server)
+            .await;
+
+        GetEntityRequest::new(offline_mock_config(server.uri()), "ent1")
+            .provider("sys")
+            .outer_id("outer")
+            .user_id_type(UserIdType::OpenId)
+            .execute()
+            .await
+            .expect("get");
+        GetEntityRequest::new(offline_mock_config(server.uri()), "ent1")
+            .provider("sys2")
+            .outer_id("outer2")
+            .user_id_type(UserIdType::UserId)
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

@@ -274,3 +274,51 @@ mod tests {
         assert!(result.is_err());
     }
 }
+
+#[cfg(test)]
+mod offline_forty_first_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_job_manager_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/hire/v1/jobs/job1/managers/batch_update"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "job_manager": { "id": "job1" } }
+            })))
+            .mount(&server)
+            .await;
+
+        let body = BatchUpdateRequestBody::new(vec![2]).assistant_id_list(vec!["a1".into()]);
+        BatchUpdateRequest::new(
+            offline_mock_config(server.uri()),
+            BatchUpdateRequestBody::new(vec![1]),
+        )
+        .job_id("job1")
+        .request_body(body)
+        .execute()
+        .await
+        .expect("update");
+        BatchUpdateRequest::new(
+            offline_mock_config(server.uri()),
+            BatchUpdateRequestBody::new(vec![1]),
+        )
+        .job_id("job1")
+        .request_body(BatchUpdateRequestBody::new(vec![2]).assistant_id_list(vec!["a2".into()]))
+        .execute_with_options(openlark_core::req_option::RequestOption::default())
+        .await
+        .expect("options");
+    }
+}

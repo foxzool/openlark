@@ -48,3 +48,24 @@ impl ApplicationService {
         crate::workplace::workplace::v1::WorkplaceV1::new(self._config.clone())
     }
 }
+
+#[cfg(test)]
+mod offline_forty_first_unit {
+    use super::*;
+
+    #[test]
+    fn offline_application_service_accessors() {
+        let service =
+            ApplicationService::new(Config::builder().app_id("ci").app_secret("ci").build());
+        #[cfg(feature = "v1")]
+        let _ = service.v1();
+        #[cfg(feature = "v5")]
+        let _ = service.v5();
+        #[cfg(feature = "v6")]
+        let _ = service.v6();
+        #[cfg(feature = "v7")]
+        let _ = service.v7();
+        #[cfg(feature = "workplace")]
+        let _ = service.workplace();
+    }
+}

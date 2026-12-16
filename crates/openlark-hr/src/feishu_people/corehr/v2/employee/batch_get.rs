@@ -310,3 +310,45 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_first_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_employee_batch_get_remaining() {
+        let body = BatchGetRequest::new(vec!["e1".into()]).add_employee_id("e2".into());
+        assert_eq!(body.employee_ids.len(), 2);
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v2/employees/batch_get"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [] }
+            })))
+            .mount(&server)
+            .await;
+
+        BatchGetRequestBuilder::new(offline_mock_config(server.uri()), vec!["e1".into()])
+            .add_employee_id("e2".into())
+            .execute()
+            .await
+            .expect("batch");
+        BatchGetRequestBuilder::new(offline_mock_config(server.uri()), vec!["e1".into()])
+            .add_employee_id("e3".into())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

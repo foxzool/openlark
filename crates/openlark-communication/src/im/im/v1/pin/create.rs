@@ -81,3 +81,62 @@ mod tests {
         assert_eq!(request.config.app_id(), "");
     }
 }
+
+#[cfg(test)]
+mod offline_forty_first_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_plain_config() -> Config {
+        Config::builder().app_id("ci").app_secret("ci").build()
+    }
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn pin_body() -> CreatePinBody {
+        CreatePinBody {
+            message_id: "om".into(),
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_pin_create() {
+        assert!(
+            CreatePinRequest::new(offline_plain_config())
+                .execute(CreatePinBody {
+                    message_id: " ".into()
+                })
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/im/v1/pins"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "pin": { "message_id": "om", "chat_id": "oc", "operator_id": "ou", "operator_id_type": "open_id", "create_time": "1" } }
+            })))
+            .mount(&server)
+            .await;
+
+        CreatePinRequest::new(offline_mock_config(server.uri()))
+            .execute(pin_body())
+            .await
+            .expect("pin");
+        CreatePinRequest::new(offline_mock_config(server.uri()))
+            .execute_with_options(
+                pin_body(),
+                openlark_core::req_option::RequestOption::default(),
+            )
+            .await
+            .expect("options");
+    }
+}

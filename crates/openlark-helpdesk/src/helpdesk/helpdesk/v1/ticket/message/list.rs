@@ -177,3 +177,42 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_first_unit {
+    use super::*;
+    use std::sync::Arc;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_arc_mock(base: String) -> Arc<Config> {
+        Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(base)
+                .enable_token_cache(false)
+                .build(),
+        )
+    }
+
+    #[tokio::test]
+    async fn offline_helpdesk_leaf() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/helpdesk/v1/tickets/tk_001/messages"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [] }
+            })))
+            .mount(&server)
+            .await;
+
+        ListTicketMessageRequestBuilder::new(offline_arc_mock(server.uri()), "tk_001".into())
+            .execute()
+            .await
+            .expect("builder");
+        list_ticket_messages(offline_arc_mock(server.uri()).as_ref(), "tk_001".into())
+            .await
+            .expect("helper");
+    }
+}

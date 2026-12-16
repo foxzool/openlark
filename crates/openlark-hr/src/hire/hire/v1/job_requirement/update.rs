@@ -512,3 +512,56 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_first_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_job_requirement_update_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path("/open-apis/hire/v1/job_requirements/jr_41"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "job_requirement_id": "jr_41", "success": true }
+            })))
+            .mount(&server)
+            .await;
+
+        let body = UpdateRequestBody::new("需求", 2, 3)
+            .customized_data_list(vec![JobRequirementCustomizedData {
+                object_id: Some("obj".into()),
+                value: Some("v".into()),
+            }])
+            .update_option(JobRequirementUpdateOption {
+                need_update_related_job: Some(true),
+            });
+        UpdateRequest::new(offline_mock_config(server.uri()))
+            .job_requirement_id("jr_41")
+            .request_body(body)
+            .execute()
+            .await
+            .expect("update");
+        UpdateRequest::new(offline_mock_config(server.uri()))
+            .job_requirement_id("jr_41")
+            .request_body(
+                UpdateRequestBody::new("需求", 2, 3)
+                    .customized_data_list(vec![JobRequirementCustomizedData::default()])
+                    .update_option(JobRequirementUpdateOption::default()),
+            )
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

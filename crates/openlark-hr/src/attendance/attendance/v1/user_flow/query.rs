@@ -217,3 +217,50 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_first_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_user_flow_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/attendance/v1/user_flows/query"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "flow_list": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+
+        QueryUserFlowRequest::new(offline_mock_config(server.uri()))
+            .employee_type("employee_id".into())
+            .user_ids(vec!["u1".into()])
+            .check_time_from("1".into())
+            .check_time_to("2".into())
+            .include_terminated_user(true)
+            .execute()
+            .await
+            .expect("query");
+        QueryUserFlowRequest::new(offline_mock_config(server.uri()))
+            .employee_type("employee_id".into())
+            .user_ids(vec!["u1".into()])
+            .check_time_from("1".into())
+            .check_time_to("2".into())
+            .include_terminated_user(false)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

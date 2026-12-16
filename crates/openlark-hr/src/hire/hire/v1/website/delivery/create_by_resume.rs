@@ -588,3 +588,68 @@ mod tests {
         assert!(err.to_string().contains("name"), "实际: {err}");
     }
 }
+
+#[cfg(test)]
+mod offline_forty_first_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn resume() -> WebsiteDeliveryResume {
+        WebsiteDeliveryResume {
+            basic_info: WebsiteDeliveryBasicInfo {
+                name: Some("张三".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_website_delivery_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/hire/v1/websites/web1/deliveries/create_by_resume",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "delivery": { "id": "d1" } }
+            })))
+            .mount(&server)
+            .await;
+
+        CreateByResumeRequest::new(
+            offline_mock_config(server.uri()),
+            "post1",
+            resume(),
+            "user1",
+        )
+        .website_id("web1")
+        .application_preferred_city_code_list(vec!["CT_1".into()])
+        .channel_id("ch1")
+        .execute()
+        .await
+        .expect("delivery");
+        CreateByResumeRequest::new(
+            offline_mock_config(server.uri()),
+            "post1",
+            resume(),
+            "user1",
+        )
+        .website_id("web1")
+        .application_preferred_city_code_list(vec!["CT_2".into()])
+        .channel_id("ch2")
+        .execute_with_options(openlark_core::req_option::RequestOption::default())
+        .await
+        .expect("options");
+    }
+}

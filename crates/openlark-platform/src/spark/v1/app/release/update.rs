@@ -334,3 +334,96 @@ mod tests {
         assert_eq!(resp.node.as_deref(), Some("build"));
     }
 }
+
+#[cfg(test)]
+mod offline_forty_first_unit {
+    use super::*;
+    use std::sync::Arc;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_arc_mock(base: String) -> Arc<Config> {
+        Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(base)
+                .enable_token_cache(false)
+                .build(),
+        )
+    }
+
+    fn long(n: usize) -> String {
+        "a".repeat(n)
+    }
+
+    #[tokio::test]
+    async fn offline_spark_release_remaining() {
+        assert!(
+            UpdateSparkAppReleaseBody {
+                node_task_id: "evt".into(),
+                action: Some(SparkReleaseNodeAction::Approve),
+                result: Some(SparkReleaseNodeResult {
+                    approval_url: Some(format!("https://example.com/{}", long(2048))),
+                    ..SparkReleaseNodeResult::default()
+                }),
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            UpdateSparkAppReleaseBody {
+                node_task_id: "evt".into(),
+                action: Some(SparkReleaseNodeAction::Approve),
+                result: Some(SparkReleaseNodeResult {
+                    operator: Some(long(129)),
+                    ..SparkReleaseNodeResult::default()
+                }),
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            UpdateSparkAppReleaseBody {
+                node_task_id: "evt".into(),
+                action: Some(SparkReleaseNodeAction::Reject),
+                result: Some(SparkReleaseNodeResult {
+                    message: Some(long(1025)),
+                    ..SparkReleaseNodeResult::default()
+                }),
+            }
+            .validate()
+            .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path("/open-apis/spark/v1/apps/app_1/releases/rel_1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "app_id": "app_1", "release_id": "rel_1" }
+            })))
+            .mount(&server)
+            .await;
+
+        let body = UpdateSparkAppReleaseBody {
+            node_task_id: "evt_1".into(),
+            action: Some(SparkReleaseNodeAction::Approve),
+            result: Some(SparkReleaseNodeResult {
+                approval_url: Some("https://audit.example.com/t".into()),
+                operator: Some("ou".into()),
+                message: Some("ok".into()),
+            }),
+        };
+        let tenant = RequestOption::builder()
+            .tenant_access_token("tenant-token")
+            .build();
+        UpdateSparkAppReleaseRequest::new(offline_arc_mock(server.uri()), "app_1", "rel_1")
+            .execute(body.clone())
+            .await
+            .ok();
+        UpdateSparkAppReleaseRequest::new(offline_arc_mock(server.uri()), "app_1", "rel_1")
+            .execute_with_options(body, tenant)
+            .await
+            .expect("release");
+    }
+}
