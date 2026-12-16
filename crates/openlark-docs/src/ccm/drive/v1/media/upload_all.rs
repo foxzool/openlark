@@ -353,3 +353,48 @@ mod tests {
         assert!(err.to_string().contains("一致"));
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_third_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_media_upload_all() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/drive/v1/medias/upload_all"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "file_token": "ft_1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let file = vec![1u8, 2, 3];
+        let resp = UploadAllMediaRequest::new(
+            config.clone(),
+            "a.png",
+            "docx_image",
+            "doc_token",
+            file.len(),
+            file.clone(),
+        )
+        .checksum("1")
+        .extra("meta")
+        .execute()
+        .await
+        .expect("upload");
+        assert_eq!(resp.file_token, "ft_1");
+        UploadAllMediaRequest::new(config, "a.png", "docx_image", "doc_token", file.len(), file)
+            .checksum("1")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

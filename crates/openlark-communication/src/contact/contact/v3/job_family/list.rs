@@ -140,3 +140,39 @@ mod tests {
         assert_eq!(request.page_size, Some(20));
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_third_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_job_family_list() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(r"^/open-apis/contact/v3/job_families"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ListJobFamiliesRequest::new(config.clone())
+            .page_size(10)
+            .page_token("tok")
+            .name("序列")
+            .execute()
+            .await
+            .expect("list");
+        ListJobFamiliesRequest::new(config)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

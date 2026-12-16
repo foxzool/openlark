@@ -130,3 +130,40 @@ mod tests {
         let _ = request;
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_third_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_seat_assignment_list() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(r"^/open-apis/apaas/v1/seat_assignments"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "items": [], "has_more": false, "page": 1, "page_size": 10 }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        SeatAssignmentListRequestBuilder::new(config.clone())
+            .page(1)
+            .page_size(10)
+            .execute()
+            .await
+            .expect("list");
+        SeatAssignmentListRequestBuilder::new(config)
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

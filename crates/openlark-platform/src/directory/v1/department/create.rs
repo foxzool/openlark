@@ -310,3 +310,53 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_third_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_directory_department_create() {
+        let mut missing_name = DepartmentCreateRequestBuilder::new(Config::default(), "研发");
+        missing_name.department.name = None;
+        let unchanged = missing_name.name_i18n(HashMap::new());
+        assert!(unchanged.department.name.is_none());
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"^/open-apis/directory/v1/departments"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "department_id": "dept_001",
+                    "name": "Engineering",
+                    "created_at": 1700000000
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let mut i18n = HashMap::new();
+        i18n.insert("zh_cn".to_string(), "研发".to_string());
+        DepartmentCreateRequestBuilder::new(config.clone(), "Engineering")
+            .name_i18n(i18n)
+            .custom_department_id("eng")
+            .leaders(vec![DepartmentLeader {
+                leader_type: 1,
+                leader_id: "u_001".to_string(),
+            }])
+            .employee_id_type("open_id")
+            .department_id_type("department_id")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("create");
+    }
+}
