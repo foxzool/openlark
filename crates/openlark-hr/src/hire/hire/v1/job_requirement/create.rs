@@ -511,3 +511,72 @@ mod tests {
         assert!(result.is_err());
     }
 }
+
+#[cfg(test)]
+mod offline_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_all_setters_and_options() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/hire/v1/job_requirements"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "job_requirement": { "id": "jr_1" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let body = CreateRequestBody::new("R1", "需求", 1, 2)
+            .recruitment_type_id("rt")
+            .employee_type_id("et")
+            .max_level_id("max")
+            .min_level_id("min")
+            .sequence_id("seq")
+            .category(1)
+            .department_id("dep")
+            .recruiter_id_list(vec!["u1".into()])
+            .jr_hiring_manager_id_list(vec!["u2".into()])
+            .direct_leader_id_list(vec!["u3".into()])
+            .start_time("1")
+            .deadline("2")
+            .priority(1)
+            .required_degree(7)
+            .max_salary("30")
+            .min_salary("20")
+            .address_id("addr")
+            .description("desc")
+            .customized_data_list(vec![JobRequirementCustomizedData::default()])
+            .process_type(1)
+            .job_type_id("jt")
+            .job_id_list(vec!["job".into()])
+            .employment_job_id("ej")
+            .position_id("pos");
+        CreateRequest::new(config, body.clone())
+            .request_body(body.clone())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("create requirement");
+        CreateRequest::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+            body,
+        )
+        .execute()
+        .await
+        .expect("create execute");
+        assert_eq!(CreateResponse::data_format(), ResponseFormat::Data);
+    }
+}

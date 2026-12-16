@@ -980,3 +980,331 @@ mod tests {
         assert_eq!(SetCellStyleResponse::data_format(), ResponseFormat::Data);
     }
 }
+
+#[cfg(test)]
+mod offline_fifth_unit {
+    use super::*;
+
+    #[test]
+    fn offline_remaining_validators_and_serializers() {
+        assert!(
+            ReadMultipleRangesRequest {
+                spreadsheet_token: String::new(),
+                ranges: vec!["A1".into()],
+                include_format: None,
+            }
+            .validate()
+            .is_err()
+        );
+        let missing_dim: ReadSingleRangeResponse =
+            serde_json::from_str(r#"{"valueRange":{"majorDimension":"COLUMNS","values":[["1"]]}}"#)
+                .expect("major dimension");
+        assert_eq!(
+            missing_dim
+                .value_range
+                .as_ref()
+                .and_then(|v| v.major_dimension.as_deref()),
+            Some("COLUMNS")
+        );
+        let empty_multi: ReadMultipleRangesResponse =
+            serde_json::from_str(r#"{"valueRanges":[{}]}"#).expect("empty ranges");
+        assert!(empty_multi.value_ranges.is_none());
+        assert!(
+            WriteSingleRangeRequest {
+                spreadsheet_token: "t".into(),
+                range: "A1".into(),
+                values: vec![vec![serde_json::json!("x"); 1001]],
+                value_input_option: None,
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            WriteSingleRangeRequest {
+                spreadsheet_token: "t".into(),
+                range: "A1".into(),
+                values: vec![vec![serde_json::json!("x"); 1001]; 1001],
+                value_input_option: None,
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            WriteSingleRangeRequest {
+                spreadsheet_token: "t".into(),
+                range: "A1".into(),
+                values: vec![vec![serde_json::json!("ok")]],
+                value_input_option: None,
+            }
+            .validate()
+            .is_ok()
+        );
+        assert!(
+            WriteMultipleRangesRequest {
+                spreadsheet_token: String::new(),
+                data: vec![WriteData {
+                    range: "A1".into(),
+                    values: vec![vec![serde_json::json!(1)]],
+                }],
+                value_input_option: None,
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            WriteMultipleRangesRequest {
+                spreadsheet_token: "t".into(),
+                data: (0..11)
+                    .map(|_| WriteData {
+                        range: "A1".into(),
+                        values: vec![vec![serde_json::json!(1)]],
+                    })
+                    .collect(),
+                value_input_option: None,
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            WriteMultipleRangesRequest {
+                spreadsheet_token: "t".into(),
+                data: vec![WriteData {
+                    range: String::new(),
+                    values: vec![vec![serde_json::json!(1)]],
+                }],
+                value_input_option: None,
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            WriteMultipleRangesRequest {
+                spreadsheet_token: "t".into(),
+                data: vec![WriteData {
+                    range: "A1".into(),
+                    values: vec![],
+                }],
+                value_input_option: None,
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            WriteMultipleRangesRequest {
+                spreadsheet_token: "t".into(),
+                data: vec![WriteData {
+                    range: "A1".into(),
+                    values: vec![vec![serde_json::json!(1); 1001]],
+                }],
+                value_input_option: None,
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            WriteMultipleRangesRequest {
+                spreadsheet_token: "t".into(),
+                data: vec![WriteData {
+                    range: "A1".into(),
+                    values: vec![vec![serde_json::json!(1); 1001]; 1001],
+                }],
+                value_input_option: None,
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            WriteMultipleRangesRequest {
+                spreadsheet_token: "t".into(),
+                data: vec![WriteData {
+                    range: "A1".into(),
+                    values: vec![vec![serde_json::json!(1)]],
+                }],
+                value_input_option: None,
+            }
+            .validate()
+            .is_ok()
+        );
+        assert!(
+            AppendDataRequest {
+                spreadsheet_token: String::new(),
+                range: "A1".into(),
+                values: vec![vec![serde_json::json!(1)]],
+                value_input_option: None,
+                insert_data_option: None,
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            AppendDataRequest {
+                spreadsheet_token: "t".into(),
+                range: "A1".into(),
+                values: vec![],
+                value_input_option: None,
+                insert_data_option: None,
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            AppendDataRequest {
+                spreadsheet_token: "t".into(),
+                range: "A1".into(),
+                values: vec![vec![serde_json::json!(1); 1001]],
+                value_input_option: None,
+                insert_data_option: None,
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            AppendDataRequest {
+                spreadsheet_token: "t".into(),
+                range: "A1".into(),
+                values: vec![vec![serde_json::json!(1); 1001]; 1001],
+                value_input_option: None,
+                insert_data_option: None,
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            AppendDataRequest {
+                spreadsheet_token: "t".into(),
+                range: "A1".into(),
+                values: vec![vec![serde_json::json!(1)]],
+                value_input_option: None,
+                insert_data_option: None,
+            }
+            .validate()
+            .is_ok()
+        );
+        let dim = |start, end, dimension: &str| InsertDimensionRequest {
+            spreadsheet_token: "t".into(),
+            dimension: dimension.into(),
+            start_index: start,
+            end_index: end,
+            inherit_style_before: None,
+        };
+        assert!(dim(0, 1, "ROWS").validate().is_ok());
+        assert!(
+            InsertDimensionRequest {
+                spreadsheet_token: String::new(),
+                dimension: "ROWS".into(),
+                start_index: 0,
+                end_index: 1,
+                inherit_style_before: None,
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(dim(-1, 1, "ROWS").validate().is_err());
+        assert!(dim(2, 1, "COLUMNS").validate().is_err());
+        assert!(dim(0, 5001, "ROWS").validate().is_err());
+        let del = |start, end, dimension: &str, token: &str| DeleteDimensionRequest {
+            spreadsheet_token: token.into(),
+            dimension: dimension.into(),
+            start_index: start,
+            end_index: end,
+        };
+        assert!(del(0, 1, "ROWS", "t").validate().is_ok());
+        assert!(del(0, 1, "ROWS", "").validate().is_err());
+        assert!(del(0, 1, "BAD", "t").validate().is_err());
+        assert!(del(-1, 1, "COLUMNS", "t").validate().is_err());
+        assert!(del(3, 1, "ROWS", "t").validate().is_err());
+        assert!(del(0, 5001, "ROWS", "t").validate().is_err());
+        assert!(
+            BatchUpdateSheetRequest {
+                spreadsheet_token: String::new(),
+                requests: vec![BatchUpdateRequest {
+                    request_type: "add".into(),
+                    params: serde_json::json!({}),
+                }],
+                include_format: None,
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            BatchUpdateSheetRequest {
+                spreadsheet_token: "t".into(),
+                requests: vec![],
+                include_format: None,
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            BatchUpdateSheetRequest {
+                spreadsheet_token: "t".into(),
+                requests: (0..101)
+                    .map(|_| BatchUpdateRequest {
+                        request_type: "add".into(),
+                        params: serde_json::json!({}),
+                    })
+                    .collect(),
+                include_format: None,
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            BatchUpdateSheetRequest {
+                spreadsheet_token: "t".into(),
+                requests: vec![BatchUpdateRequest {
+                    request_type: "add".into(),
+                    params: serde_json::json!({}),
+                }],
+                include_format: None,
+            }
+            .validate()
+            .is_ok()
+        );
+        assert!(
+            GetSheetMetaRequest {
+                spreadsheet_token: String::new(),
+                include_format: None,
+                include_data_validation: None,
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            GetSheetMetaRequest {
+                spreadsheet_token: "t".into(),
+                include_format: Some(true),
+                include_data_validation: Some(false),
+            }
+            .validate()
+            .is_ok()
+        );
+        assert!(
+            SetCellStyleRequest {
+                spreadsheet_token: "t".into(),
+                range: String::new(),
+                style: CellStyle::default(),
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            SetCellStyleRequest {
+                spreadsheet_token: "t".into(),
+                range: "A1".into(),
+                style: CellStyle::default(),
+            }
+            .validate()
+            .is_ok()
+        );
+        let encoded = serde_json::to_value(ValueRange {
+            range: Some("A1".into()),
+            major_dimension: Some("ROWS".into()),
+            values: Some(vec![vec![serde_json::json!(1)]]),
+        })
+        .expect("encode value range");
+        assert_eq!(encoded["range"], "A1");
+        let empty = serde_json::to_value(ValueRange::default()).expect("empty range");
+        assert!(empty.as_object().is_some_and(|m| m.is_empty()));
+    }
+}

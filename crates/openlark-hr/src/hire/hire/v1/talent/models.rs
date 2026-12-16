@@ -850,3 +850,54 @@ mod tests {
         assert_eq!(list_response.talent_list[0].talent_id, "talent_3");
     }
 }
+
+#[cfg(test)]
+mod offline_fifth_unit {
+    use super::*;
+
+    #[test]
+    fn offline_combined_body_setters() {
+        let basic = TalentCombinedBasicInfo {
+            name: Some("张三".into()),
+            ..TalentCombinedBasicInfo::default()
+        };
+        let created = CombinedCreateRequestBody::new(basic.clone())
+            .init_source_id("init")
+            .resume_source_id("resume")
+            .folder_id_list(vec!["folder".into()])
+            .creator_id("creator")
+            .creator_account_type(1)
+            .resume_attachment_id("att")
+            .education_list(vec![TalentCombinedEducationInfo::default()])
+            .career_list(vec![TalentCombinedCareerInfo::default()])
+            .project_list(vec![TalentCombinedProjectInfo::default()])
+            .works_list(vec![TalentCombinedWorkInfo::default()])
+            .award_list(vec![TalentCombinedAwardInfo::default()])
+            .language_list(vec![TalentCombinedLanguageInfo::default()])
+            .sns_list(vec![TalentCombinedSnsInfo::default()])
+            .preferred_city_code_list(vec!["110000".into()])
+            .self_evaluation(TalentSelfEvaluation::default())
+            .customized_data(vec![TalentCustomizedDataObjectValue::default()]);
+        assert_eq!(created.creator_id.as_deref(), Some("creator"));
+        assert_eq!(created.education_list.as_ref().map(Vec::len), Some(1));
+        let updated = CombinedUpdateRequestBody::new("talent_1", basic)
+            .init_source_id("init")
+            .resume_source_id("resume")
+            .folder_id_list(vec!["folder".into()])
+            .operator_id("op")
+            .operator_account_type(2)
+            .resume_attachment_id("att")
+            .education_list(vec![TalentCombinedEducationInfo::default()])
+            .career_list(vec![TalentCombinedCareerInfo::default()])
+            .project_list(vec![TalentCombinedProjectInfo::default()])
+            .works_list(vec![TalentCombinedWorkInfo::default()])
+            .award_list(vec![TalentCombinedAwardInfo::default()])
+            .language_list(vec![TalentCombinedLanguageInfo::default()])
+            .sns_list(vec![TalentCombinedSnsInfo::default()])
+            .preferred_city_code_list(vec!["110000".into()])
+            .self_evaluation(TalentSelfEvaluation::default())
+            .customized_data(vec![TalentCustomizedDataObjectValue::default()]);
+        assert_eq!(updated.operator_id.as_deref(), Some("op"));
+        assert_eq!(updated.talent_id, "talent_1");
+    }
+}

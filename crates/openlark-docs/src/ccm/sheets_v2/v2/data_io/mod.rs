@@ -434,3 +434,451 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_fifth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(uri: &str) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(uri)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mount(
+        server: &MockServer,
+        method_name: &str,
+        path_name: &str,
+        data: serde_json::Value,
+    ) {
+        Mock::given(method(method_name))
+            .and(path(path_name))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": data
+            })))
+            .mount(server)
+            .await;
+    }
+
+    #[tokio::test]
+    async fn offline_data_io_execute_and_validation() {
+        let server = MockServer::start().await;
+        mount(
+            &server,
+            "GET",
+            "/open-apis/sheets/v2/spreadsheets/token001/values/A1:B2",
+            json!({
+                "spreadsheetToken": "token001",
+                "valueRange": {
+                    "range": "A1:B2",
+                    "majorDimension": "ROWS",
+                    "values": [["1", "2"]]
+                }
+            }),
+        )
+        .await;
+        mount(
+            &server,
+            "GET",
+            "/open-apis/sheets/v2/spreadsheets/token001/values_batch_get",
+            json!({
+                "spreadsheetToken": "token001",
+                "valueRanges": [{
+                    "range": "A1:B1",
+                    "majorDimension": "ROWS",
+                    "values": [["1"]]
+                }]
+            }),
+        )
+        .await;
+        mount(
+            &server,
+            "PUT",
+            "/open-apis/sheets/v2/spreadsheets/token001/values",
+            json!({ "updated_range": "A1:B2" }),
+        )
+        .await;
+        mount(
+            &server,
+            "POST",
+            "/open-apis/sheets/v2/spreadsheets/token001/values_batch_update",
+            json!({ "spreadsheet_token": "token001" }),
+        )
+        .await;
+        mount(
+            &server,
+            "POST",
+            "/open-apis/sheets/v2/spreadsheets/token001/values_append",
+            json!({ "updated_range": "A1" }),
+        )
+        .await;
+        mount(
+            &server,
+            "POST",
+            "/open-apis/sheets/v2/spreadsheets/token001/values_prepend",
+            json!({ "updated_range": "A1" }),
+        )
+        .await;
+        mount(
+            &server,
+            "POST",
+            "/open-apis/sheets/v2/spreadsheets/token001/values_image",
+            json!({ "updated_range": "A1" }),
+        )
+        .await;
+
+        let config = cfg(&server.uri());
+        let api = DataIOApi::new(config.clone());
+        assert_eq!(api.config().app_id(), "ci_app_id");
+
+        read_single_range(
+            &config,
+            "token001",
+            ReadSingleRangeParams {
+                value_range: "A1:B2".into(),
+                value_render_option: Some("FormattedValue".into()),
+                date_render_option: Some("FormattedString".into()),
+            },
+        )
+        .await
+        .expect("read single");
+        read_single_range_with_options(
+            &config,
+            "token001",
+            ReadSingleRangeParams {
+                value_range: "A1:B2".into(),
+                value_render_option: None,
+                date_render_option: None,
+            },
+            RequestOption::default(),
+        )
+        .await
+        .expect("read single options");
+        read_multiple_ranges(
+            &config,
+            "token001",
+            ReadMultipleRangesParams {
+                ranges: vec!["A1:B1".into()],
+                value_render_option: Some("ToString".into()),
+                date_render_option: Some("FormattedString".into()),
+            },
+        )
+        .await
+        .expect("read multi");
+        read_multiple_ranges_with_options(
+            &config,
+            "token001",
+            ReadMultipleRangesParams {
+                ranges: vec!["A1:B1".into()],
+                value_render_option: None,
+                date_render_option: None,
+            },
+            RequestOption::default(),
+        )
+        .await
+        .expect("read multi options");
+        write_single_range(
+            &config,
+            "token001",
+            WriteSingleRangeParams {
+                range: "A1:B2".into(),
+                major_dimension: Some("ROWS".into()),
+                values: vec![vec![json!("1")]],
+            },
+        )
+        .await
+        .expect("write");
+        write_single_range_with_options(
+            &config,
+            "token001",
+            WriteSingleRangeParams {
+                range: "A1:B2".into(),
+                major_dimension: None,
+                values: vec![vec![json!("1")]],
+            },
+            RequestOption::default(),
+        )
+        .await
+        .expect("write options");
+        batch_write_ranges(
+            &config,
+            "token001",
+            BatchWriteRangesParams {
+                data: vec![BatchWriteData {
+                    data_range: "A1".into(),
+                    major_dimension: "ROWS".into(),
+                    values: vec![vec![json!("1")]],
+                }],
+                include_style: Some(false),
+            },
+        )
+        .await
+        .expect("batch");
+        batch_write_ranges_with_options(
+            &config,
+            "token001",
+            BatchWriteRangesParams {
+                data: vec![BatchWriteData {
+                    data_range: "A1".into(),
+                    major_dimension: "ROWS".into(),
+                    values: vec![vec![json!("1")]],
+                }],
+                include_style: None,
+            },
+            RequestOption::default(),
+        )
+        .await
+        .expect("batch options");
+        append_values(
+            &config,
+            "token001",
+            AppendValuesParams {
+                range: "A1".into(),
+                major_dimension: Some("ROWS".into()),
+                values: vec![vec![json!("1")]],
+            },
+        )
+        .await
+        .expect("append");
+        append_values_with_options(
+            &config,
+            "token001",
+            AppendValuesParams {
+                range: "A1".into(),
+                major_dimension: None,
+                values: vec![vec![json!("1")]],
+            },
+            RequestOption::default(),
+        )
+        .await
+        .expect("append options");
+        insert_values(
+            &config,
+            "token001",
+            InsertValuesParams {
+                range: "A1".into(),
+                major_dimension: Some("ROWS".into()),
+                values: vec![vec![json!("1")]],
+            },
+        )
+        .await
+        .expect("insert");
+        insert_values_with_options(
+            &config,
+            "token001",
+            InsertValuesParams {
+                range: "A1".into(),
+                major_dimension: None,
+                values: vec![vec![json!("1")]],
+            },
+            RequestOption::default(),
+        )
+        .await
+        .expect("insert options");
+        values_image(
+            &config,
+            "token001",
+            ValuesImageParams {
+                range: "A1".into(),
+                major_dimension: Some("ROWS".into()),
+                values: vec![ImageValue {
+                    image_key: "img".into(),
+                    alternative_text: Some("图".into()),
+                }],
+            },
+        )
+        .await
+        .expect("image");
+        values_image_with_options(
+            &config,
+            "token001",
+            ValuesImageParams {
+                range: "A1".into(),
+                major_dimension: None,
+                values: vec![ImageValue {
+                    image_key: "img".into(),
+                    alternative_text: None,
+                }],
+            },
+            RequestOption::default(),
+        )
+        .await
+        .expect("image options");
+
+        let blank = cfg("http://127.0.0.1:9");
+        assert!(
+            read_single_range(
+                &blank,
+                " ",
+                ReadSingleRangeParams {
+                    value_range: "A1".into(),
+                    value_render_option: None,
+                    date_render_option: None,
+                },
+            )
+            .await
+            .is_err()
+        );
+        assert!(
+            read_single_range(
+                &blank,
+                "token001",
+                ReadSingleRangeParams {
+                    value_range: " ".into(),
+                    value_render_option: None,
+                    date_render_option: None,
+                },
+            )
+            .await
+            .is_err()
+        );
+        assert!(
+            read_multiple_ranges(
+                &blank,
+                "token001",
+                ReadMultipleRangesParams {
+                    ranges: vec![],
+                    value_render_option: None,
+                    date_render_option: None,
+                },
+            )
+            .await
+            .is_err()
+        );
+        assert!(
+            write_single_range(
+                &blank,
+                " ",
+                WriteSingleRangeParams {
+                    range: "A1".into(),
+                    major_dimension: None,
+                    values: vec![],
+                },
+            )
+            .await
+            .is_err()
+        );
+        assert!(
+            batch_write_ranges(
+                &blank,
+                "token001",
+                BatchWriteRangesParams {
+                    data: vec![],
+                    include_style: None,
+                },
+            )
+            .await
+            .is_err()
+        );
+        assert!(
+            append_values(
+                &blank,
+                "token001",
+                AppendValuesParams {
+                    range: " ".into(),
+                    major_dimension: None,
+                    values: vec![],
+                },
+            )
+            .await
+            .is_err()
+        );
+        assert!(
+            insert_values(
+                &blank,
+                "token001",
+                InsertValuesParams {
+                    range: String::new(),
+                    major_dimension: None,
+                    values: vec![],
+                },
+            )
+            .await
+            .is_err()
+        );
+        assert!(
+            values_image(
+                &blank,
+                "token001",
+                ValuesImageParams {
+                    range: " ".into(),
+                    major_dimension: None,
+                    values: vec![],
+                },
+            )
+            .await
+            .is_err()
+        );
+
+        assert_eq!(ReadSingleRangeResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(
+            ReadMultipleRangesResponse::data_format(),
+            ResponseFormat::Data
+        );
+        assert_eq!(
+            WriteSingleRangeResponse::data_format(),
+            ResponseFormat::Data
+        );
+        assert_eq!(
+            BatchWriteRangesResponse::data_format(),
+            ResponseFormat::Data
+        );
+        assert_eq!(AppendValuesResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(InsertValuesResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(ValuesImageResponse::data_format(), ResponseFormat::Data);
+
+        let wrapped: ReadSingleRangeResponse = serde_json::from_value(json!({
+            "data": {
+                "spreadsheet_token": "t",
+                "value_range": "A1",
+                "major_dimension": "ROWS",
+                "values": [["1"]]
+            }
+        }))
+        .expect("wrapped single");
+        assert!(wrapped.data.is_some());
+        let snake: ReadSingleRangeResponse = serde_json::from_value(json!({
+            "spreadsheet_token": "t",
+            "value_range": {
+                "range": "A1",
+                "major_dimension": "COLUMNS",
+                "values": [["1"], "skip"]
+            }
+        }))
+        .expect("snake single");
+        assert_eq!(
+            snake.data.as_ref().map(|d| d.major_dimension.as_str()),
+            Some("COLUMNS")
+        );
+        let empty_single: ReadSingleRangeResponse =
+            serde_json::from_value(json!({})).expect("empty single");
+        assert!(empty_single.data.is_none());
+        let wrapped_multi: ReadMultipleRangesResponse = serde_json::from_value(json!({
+            "data": { "spreadsheet_token": "t", "value_ranges": [] }
+        }))
+        .expect("wrapped multi");
+        assert!(wrapped_multi.data.is_some());
+        let snake_multi: ReadMultipleRangesResponse = serde_json::from_value(json!({
+            "spreadsheet_token": "t",
+            "value_ranges": [{
+                "range": "A1",
+                "major_dimension": "ROWS",
+                "values": [["1"]]
+            }]
+        }))
+        .expect("snake multi");
+        assert_eq!(
+            snake_multi.data.as_ref().map(|d| d.value_ranges.len()),
+            Some(1)
+        );
+        let empty_multi: ReadMultipleRangesResponse =
+            serde_json::from_value(json!({ "valueRanges": [] })).expect("empty multi");
+        assert!(empty_multi.data.is_none());
+    }
+}

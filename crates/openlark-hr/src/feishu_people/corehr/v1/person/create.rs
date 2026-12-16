@@ -401,3 +401,78 @@ mod tests {
         assert!(result.is_err());
     }
 }
+
+#[cfg(test)]
+mod offline_fifth_unit {
+    use super::*;
+    use crate::feishu_people::corehr::v1::person::models::{
+        Address, BankAccount, Dependent, Education, Email, EmergencyContact, EnumValue, NationalId,
+        ObjectFieldData, PersonalProfile, Phone, WorkExperience,
+    };
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_all_setters_and_options() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v1/persons"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let name = PersonName {
+            local_first_name: Some("四".into()),
+            ..PersonName::default()
+        };
+        CreateRequest::new(config)
+            .name_list(vec![name.clone()])
+            .name(name)
+            .gender(EnumValue::default())
+            .date_of_birth("1990-01-01".into())
+            .nationality_id("cn".into())
+            .race(EnumValue::default())
+            .marital_status(EnumValue::default())
+            .phone_list(vec![Phone::default()])
+            .address_list(vec![Address::default()])
+            .email_list(vec![Email::default()])
+            .work_experience_list(vec![WorkExperience::default()])
+            .education_list(vec![Education::default()])
+            .bank_account_list(vec![BankAccount::default()])
+            .national_id_list(vec![NationalId::default()])
+            .dependent_list(vec![Dependent::default()])
+            .emergency_contact_list(vec![EmergencyContact::default()])
+            .date_entered_workforce("2012-01-01".into())
+            .profile_image_id("img".into())
+            .custom_fields(vec![ObjectFieldData::default()])
+            .resident_tax_id_list(vec!["tax".into()])
+            .age(30)
+            .personal_profile(vec![PersonalProfile::default()])
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("create person");
+        CreateRequest::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        )
+        .name_list(vec![PersonName {
+            local_first_name: Some("四".into()),
+            ..PersonName::default()
+        }])
+        .execute()
+        .await
+        .expect("create execute");
+        assert_eq!(CreateResponse::data_format(), ResponseFormat::Data);
+    }
+}

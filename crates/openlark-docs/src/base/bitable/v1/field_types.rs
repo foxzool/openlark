@@ -251,7 +251,7 @@ pub type RecordFields = std::collections::HashMap<String, RecordFieldValue>;
 ///
 /// 由于 HashMap 需要特殊处理才能与 serde 兼容
 /// reserved：RecordFields serde 辅助，待接入结构体（见 #267 清理）
-#[expect(dead_code)]
+#[cfg_attr(not(test), expect(dead_code))]
 pub fn serialize_record_fields<S>(fields: &RecordFields, serializer: S) -> Result<S::Ok, S::Error>
 where
     S: serde::Serializer,
@@ -265,7 +265,7 @@ where
 }
 
 /// 记录数据反序列化辅助函数
-#[expect(dead_code)]
+#[cfg_attr(not(test), expect(dead_code))]
 pub fn deserialize_record_fields<'de, D>(deserializer: D) -> Result<RecordFields, D::Error>
 where
     D: serde::Deserializer<'de>,
@@ -640,5 +640,75 @@ mod tests {
             let decoded: RecordFieldValue = serde_json::from_value(encoded).expect("decode");
             assert_eq!(decoded, value);
         }
+    }
+}
+
+#[cfg(test)]
+mod offline_fifth_unit {
+    use super::*;
+    use serde::{Deserialize, Serialize};
+
+    #[derive(Debug, Serialize, Deserialize)]
+    struct FieldWrap {
+        #[serde(
+            serialize_with = "serialize_record_fields",
+            deserialize_with = "deserialize_record_fields"
+        )]
+        fields: RecordFields,
+    }
+
+    #[test]
+    fn offline_remaining_builders_and_record_helpers() {
+        let attachment = AttachmentInfo {
+            file_token: "tok".into(),
+            file_name: "a.txt".into(),
+            file_size: 3,
+            file_type: "text/plain".into(),
+            file_url: "https://example.com/a.txt".into(),
+            upload_time: None,
+            uploader_id: None,
+        };
+        let mention = MentionInfo {
+            user_id: "ou".into(),
+            name: Some("张".into()),
+            timestamp: Some(1),
+        };
+        let link = LinkInfo {
+            record_id: "rec".into(),
+            table_name: Some("表".into()),
+            field_name: Some("名".into()),
+        };
+        let fields = RecordFieldsBuilder::new()
+            .add_attachments("附件组", vec![attachment])
+            .add_multi_select("多选", vec!["a".into(), "b".into()])
+            .add_progress("进度", 40, "进行中")
+            .add_progress_with_text("进度文案", 80, "完成", "八成")
+            .add_rating("评分", 4.5)
+            .add_email("邮箱", "a@example.com")
+            .add_phone("电话", "13000000000")
+            .add_url("链接", "https://example.com")
+            .add_rich_text(
+                "富文本",
+                vec![TextSegment {
+                    text: "hi".into(),
+                    style: None,
+                }],
+            )
+            .add_mention("提及", mention.clone())
+            .add_mentions("提及组", vec![mention])
+            .add_links("级联", vec![link])
+            .build();
+        assert!(fields.contains_key("附件组"));
+        assert!(matches!(
+            fields.get("评分"),
+            Some(RecordFieldValue::Rating(v)) if (*v - 4.5).abs() < f64::EPSILON
+        ));
+        let wrap = FieldWrap {
+            fields: fields.clone(),
+        };
+        let encoded = serde_json::to_value(&wrap).expect("serialize helpers");
+        let decoded: FieldWrap = serde_json::from_value(encoded).expect("deserialize helpers");
+        assert_eq!(decoded.fields.len(), fields.len());
+        assert!(serde_json::from_str::<FieldWrap>(r#"{"fields":[]}"#).is_err());
     }
 }

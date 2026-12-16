@@ -1000,3 +1000,231 @@ mod tests {
         );
     }
 }
+
+#[cfg(all(test, feature = "v2"))]
+mod offline_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(uri: &str) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(uri)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn ok(server: &MockServer, method_name: &str, path_name: &str, data: serde_json::Value) {
+        Mock::given(method(method_name))
+            .and(path(path_name))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": data
+            })))
+            .mount(server)
+            .await;
+    }
+
+    #[tokio::test]
+    async fn offline_service_helpers_execute() {
+        let server = MockServer::start().await;
+        ok(
+            &server,
+            "POST",
+            "/open-apis/task/v2/tasks",
+            serde_json::json!({
+                "task_guid": "task_1", "summary": "标题", "status": "todo",
+                "created_at": "1", "updated_at": "1"
+            }),
+        )
+        .await;
+        ok(
+            &server,
+            "PATCH",
+            "/open-apis/task/v2/tasks/task_1",
+            serde_json::json!({
+                "task_guid": "task_1", "summary": "新标题", "status": "todo", "updated_at": "2"
+            }),
+        )
+        .await;
+        ok(
+            &server,
+            "POST",
+            "/open-apis/task/v2/tasks/task_1/complete",
+            serde_json::json!({
+                "task_guid": "task_1", "status": "done", "completed_at": "3"
+            }),
+        )
+        .await;
+        ok(
+            &server,
+            "POST",
+            "/open-apis/task/v2/tasks/task_1/uncomplete",
+            serde_json::json!({
+                "task_guid": "task_1", "status": "todo", "updated_at": "4"
+            }),
+        )
+        .await;
+        ok(
+            &server,
+            "GET",
+            "/open-apis/approval/v4/tasks/query",
+            serde_json::json!({
+                "tasks": [{"status": "PENDING", "process_code": "inst"}],
+                "has_more": false
+            }),
+        )
+        .await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/task/v2/tasks"))
+            .and(wiremock::matchers::query_param("page_token", "page_2"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": {
+                    "has_more": false,
+                    "items": [{"task_guid": "task_2", "summary": "第二页", "status": "todo", "created_at": "1", "updated_at": "1"}]
+                }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/task/v2/tasks"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": {
+                    "has_more": true,
+                    "page_token": "page_2",
+                    "items": [{"task_guid": "task_1", "summary": "第一页", "status": "todo", "created_at": "1", "updated_at": "1"}]
+                }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/approval/v4/tasks/query"))
+            .and(wiremock::matchers::query_param("page_token", "q2"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "tasks": [{"status": "APPROVED", "process_code": "other"}], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        for path_name in [
+            "/open-apis/approval/v4/tasks/approve",
+            "/open-apis/approval/v4/tasks/reject",
+            "/open-apis/approval/v4/tasks/resubmit",
+        ] {
+            ok(&server, "POST", path_name, serde_json::json!({})).await;
+        }
+        let service = WorkflowService::new(cfg(&server.uri()));
+        let created = service
+            .create_task(
+                WorkflowTaskCreate::new("标题")
+                    .description("描述")
+                    .start("1")
+                    .due("2")
+                    .priority(1)
+                    .assignee("ou_1")
+                    .tasklist_guid("list")
+                    .section_guid("sec")
+                    .followers(vec!["ou_2".into()])
+                    .remind_time("3"),
+            )
+            .await
+            .expect("create");
+        assert_eq!(created.task_guid, "task_1");
+        service
+            .mutate_task(
+                "task_1",
+                WorkflowTaskMutation::new()
+                    .summary("新标题")
+                    .description("描述")
+                    .due("2"),
+            )
+            .await
+            .expect("mutate");
+        service.complete_task("task_1").await.expect("complete");
+        service.reopen_task("task_1").await.expect("reopen");
+        let items = service
+            .query_approval_tasks(
+                ApprovalTaskQuery::new("ou_1", "1")
+                    .user_id_type("open_id")
+                    .status("PENDING")
+                    .instance_code("inst")
+                    .page_size(10),
+            )
+            .await
+            .expect("query");
+        assert_eq!(items.len(), 1);
+        let action = || {
+            ApprovalTaskAction::new("code", "inst", "ou_1", "task_1")
+                .user_id_type("open_id")
+                .comment("ok")
+                .form("[]")
+        };
+        service.approve_task(action()).await.expect("approve");
+        service.reject_task(action()).await.expect("reject");
+        service.resubmit_task(action()).await.expect("resubmit");
+        let listed = service
+            .list_tasks_all(
+                WorkflowTaskListQuery::for_tasklist("list")
+                    .section_guid("sec")
+                    .filter("status = incomplete")
+                    .sort(serde_json::json!([{"field": "due", "order": "asc"}]))
+                    .user_type("open_id")
+                    .page_size(50),
+            )
+            .await
+            .expect("list");
+        assert_eq!(listed.len(), 2);
+        #[cfg(feature = "v1")]
+        let _ = service.v1();
+        let _ = service.v2();
+        service
+            .mutate_task("task_1", WorkflowTaskMutation::new().summary("新标题"))
+            .await
+            .expect("mutate summary only");
+        service
+            .create_task(WorkflowTaskCreate::new("标题"))
+            .await
+            .expect("create bare");
+        let page_server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/approval/v4/tasks/query"))
+            .and(wiremock::matchers::query_param("page_token", "q2"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "tasks": [{"status": "APPROVED", "process_code": "other"}], "has_more": false }
+            })))
+            .mount(&page_server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/approval/v4/tasks/query"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": {
+                    "tasks": [{"status": "PENDING", "process_code": "inst"}],
+                    "has_more": true,
+                    "page_token": "q2"
+                }
+            })))
+            .mount(&page_server)
+            .await;
+        let paged = WorkflowService::new(cfg(&page_server.uri()))
+            .query_approval_tasks(
+                ApprovalTaskQuery::new("ou_1", "1")
+                    .user_id_type("open_id")
+                    .page_size(1),
+            )
+            .await
+            .expect("query page");
+        assert_eq!(paged.len(), 2);
+        let bare = || ApprovalTaskAction::new("code", "inst", "ou_1", "task_1");
+        service.approve_task(bare()).await.expect("approve bare");
+        service.reject_task(bare()).await.expect("reject bare");
+        service
+            .resubmit_task(bare().form("[]"))
+            .await
+            .expect("resubmit bare");
+    }
+}
