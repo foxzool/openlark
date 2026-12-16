@@ -165,3 +165,60 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_fourteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_patch_section_setters_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/task/v2/sections/sec_1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "section_guid": "sec_1", "summary": "分组", "updated_at": "1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        UpdateSectionRequest::new(config.clone(), "sec_1".into())
+            .name("分组")
+            .insert_before("sec_0")
+            .insert_after("sec_2")
+            .update_fields(vec!["name".into()])
+            .user_id_type("open_id")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("patch options");
+        UpdateSectionRequest::new(config, "sec_1".into())
+            .name("分组")
+            .execute()
+            .await
+            .expect("patch execute");
+        let blank = Arc::new(Config::builder().app_id("a").app_secret("b").build());
+        assert!(
+            UpdateSectionRequest::new(blank.clone(), " ".into())
+                .name("分组")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            UpdateSectionRequest::new(blank, "sec_1".into())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert_eq!(UpdateSectionResponse::data_format(), ResponseFormat::Data);
+    }
+}

@@ -136,3 +136,56 @@ mod tests {
         assert_eq!(json["resource_type"], "task");
     }
 }
+
+#[cfg(test)]
+mod offline_fourteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_create_comment_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/task/v2/comments"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "comment": { "id": "c1", "content": "评论" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        CreateCommentRequest::new(config.clone(), "task_1".into())
+            .content("评论")
+            .reply_to_comment_id("c0")
+            .resource_type("task")
+            .resource_id("task_1")
+            .user_id_type("open_id")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("create options");
+        CreateCommentRequest::new(config, "task_1".into())
+            .content("评论")
+            .execute()
+            .await
+            .expect("create execute");
+        assert!(
+            CreateCommentRequest::new(
+                Arc::new(Config::builder().app_id("a").app_secret("b").build()),
+                "task_1".into(),
+            )
+            .content(" ")
+            .execute()
+            .await
+            .is_err()
+        );
+        assert_eq!(CreateCommentResponse::data_format(), ResponseFormat::Data);
+    }
+}

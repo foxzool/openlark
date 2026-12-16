@@ -169,3 +169,54 @@ mod tests {
         assert!(request3.file_type.is_empty());
     }
 }
+
+#[cfg(test)]
+mod offline_fourteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_patch_subscription_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path(
+                "/open-apis/drive/v1/files/file_token/subscriptions/sub_1",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "subscription_id": "sub_1", "is_subcribe": true, "file_type": "docx" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        patch_subscription(
+            PatchSubscriptionRequest::new("file_token", "sub_1", true, "docx"),
+            &config,
+            Some(openlark_core::req_option::RequestOption::default()),
+        )
+        .await
+        .expect("patch subscription");
+        patch_subscription(
+            PatchSubscriptionRequest::new("file_token", "sub_1", false, "doc"),
+            &config,
+            None,
+        )
+        .await
+        .expect("patch subscription plain");
+        let blank = Config::builder().app_id("a").app_secret("b").build();
+        for request in [
+            PatchSubscriptionRequest::new(" ", "sub_1", true, "docx"),
+            PatchSubscriptionRequest::new("file_token", " ", true, "docx"),
+            PatchSubscriptionRequest::new("file_token", "sub_1", true, " "),
+            PatchSubscriptionRequest::new("file_token", "sub_1", true, "sheet"),
+        ] {
+            assert!(patch_subscription(request, &blank, None).await.is_err());
+        }
+    }
+}
