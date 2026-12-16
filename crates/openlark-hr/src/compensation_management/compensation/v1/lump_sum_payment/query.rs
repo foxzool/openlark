@@ -517,3 +517,56 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_sixth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_lump_sum_query_all_filters() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/compensation/v1/lump_sum_payment/query"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "records": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        QueryRequest::new(config)
+            .ids(vec!["id".into()])
+            .unique_ids(vec!["u".into()])
+            .user_ids(vec!["ou".into()])
+            .item_ids(vec!["item".into()])
+            .create_time_gte("2023-01-01 00:00:00".into())
+            .create_time_lte("2023-12-31 23:59:59".into())
+            .modify_time_gte("2023-01-01 00:00:00".into())
+            .modify_time_lte("2023-12-31 23:59:59".into())
+            .company_ids(vec!["c".into()])
+            .service_company_ids(vec!["s".into()])
+            .department_ids(vec!["d".into()])
+            .job_family_ids(vec!["f".into()])
+            .job_level_ids(vec!["l".into()])
+            .work_location_ids(vec!["w".into()])
+            .employee_type_ids(vec!["e".into()])
+            .onboard_date_gte("2020-01-01".into())
+            .onboard_date_lte("2024-01-01".into())
+            .offboard_date_gte("2024-01-02".into())
+            .offboard_date_lte("2024-12-31".into())
+            .page_size(10)
+            .page_token("tok".into())
+            .user_id_type("open_id".into())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("query");
+        assert_eq!(QueryResponse::data_format(), ResponseFormat::Data);
+    }
+}

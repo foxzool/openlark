@@ -214,3 +214,54 @@ mod tests {
         assert!(result.is_err());
     }
 }
+
+#[cfg(test)]
+mod offline_sixth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_employment_patch_setters_and_options() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/corehr/v1/employments/emp_1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "result": true }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let patched = PatchRequest::new(config.clone())
+            .employment_id("emp_1".into())
+            .department_id("dep".into())
+            .position_id("pos".into())
+            .start_date("2024-01-01".into())
+            .end_date("2025-01-01".into())
+            .status(1)
+            .employment_type(1)
+            .probation_start_date("2024-01-01".into())
+            .probation_end_date("2024-04-01".into())
+            .probation_duration(3)
+            .work_location("上海".into())
+            .custom_fields(vec![CustomField {
+                field_api_name: "custom".into(),
+                field_value: serde_json::json!("v"),
+            }])
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("patch");
+        assert!(patched.result);
+        PatchRequest::new(config)
+            .employment_id("emp_1".into())
+            .execute()
+            .await
+            .expect("patch execute");
+        assert_eq!(PatchResponse::data_format(), ResponseFormat::Data);
+    }
+}

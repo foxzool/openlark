@@ -347,3 +347,89 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_sixth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_create_subtask_setters_and_options() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/task/v2/tasks/parent_1/subtasks"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": {
+                    "task_guid": "sub_1",
+                    "summary": "子任务",
+                    "status": "todo",
+                    "parent_task_guid": "parent_1",
+                    "created_at": "1",
+                    "updated_at": "1"
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let created = CreateSubtaskRequest::new(config.clone(), "parent_1")
+            .summary("子任务")
+            .description("描述")
+            .start(TaskTimePoint {
+                timestamp: Some("1".into()),
+                is_all_day: Some(false),
+            })
+            .due(TaskTimePoint {
+                timestamp: Some("2".into()),
+                is_all_day: Some(false),
+            })
+            .completed_at("3")
+            .client_token("token-12345")
+            .extra("{}")
+            .origin(serde_json::json!({"platform_i18n_name": "x"}))
+            .members(vec![TaskMember {
+                id: "ou".into(),
+                r#type: Some("user".into()),
+                role: Some("assignee".into()),
+                name: None,
+            }])
+            .repeat_rule("FREQ=DAILY")
+            .custom_complete(serde_json::json!({}))
+            .tasklists(vec![TaskInTasklistInfo {
+                tasklist_guid: "list".into(),
+                section_guid: Some("sec".into()),
+            }])
+            .reminders(vec![serde_json::json!({"relative_fire_minute": 30})])
+            .mode(2)
+            .is_milestone(false)
+            .custom_fields(vec![serde_json::json!({"guid": "f"})])
+            .docx_source(serde_json::json!({}))
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("create subtask");
+        assert_eq!(created.task_guid, "sub_1");
+        CreateSubtaskRequest::new(config, "parent_1")
+            .summary("子任务")
+            .execute()
+            .await
+            .expect("create execute");
+        assert!(
+            CreateSubtaskRequest::new(
+                Arc::new(Config::builder().app_id("a").app_secret("b").build()),
+                "parent_1",
+            )
+            .execute()
+            .await
+            .is_err()
+        );
+        assert_eq!(CreateSubtaskResponse::data_format(), ResponseFormat::Data);
+    }
+}

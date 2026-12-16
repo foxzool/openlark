@@ -273,3 +273,160 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_sixth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn spec() -> FilterSpec {
+        FilterSpec {
+            filter_specs: vec![FilterCondition {
+                column_index: 0,
+                operator: "equal".into(),
+                compare_values: vec![serde_json::json!("1")],
+            }],
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_filter_execute_and_validation() {
+        let server = MockServer::start().await;
+        for path_name in [
+            "/open-apis/sheets/v3/spreadsheets/token001/filterViews",
+            "/open-apis/sheets/v3/spreadsheets/token001/filterViews/query",
+        ] {
+            Mock::given(method("POST"))
+                .and(path(path_name))
+                .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(&server)
+                .await;
+        }
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let api = FilterApi::new(config.clone());
+        assert_eq!(api.config().app_id(), "ci_app_id");
+        get_filter(
+            &config,
+            "token001",
+            GetFilterParams {
+                range: "Sheet1!A1:C10".into(),
+            },
+        )
+        .await
+        .expect("get");
+        get_filter_with_options(
+            &config,
+            "token001",
+            GetFilterParams {
+                range: "Sheet1!A1:C10".into(),
+            },
+            RequestOption::default(),
+        )
+        .await
+        .expect("get options");
+        update_filter(
+            &config,
+            "token001",
+            UpdateFilterParams {
+                filter_id: "f1".into(),
+                filter_spec: spec(),
+            },
+        )
+        .await
+        .expect("update");
+        update_filter_with_options(
+            &config,
+            "token001",
+            UpdateFilterParams {
+                filter_id: "f1".into(),
+                filter_spec: spec(),
+            },
+            RequestOption::default(),
+        )
+        .await
+        .expect("update options");
+        delete_filter(
+            &config,
+            "token001",
+            DeleteFilterParams {
+                filter_id: "f1".into(),
+            },
+        )
+        .await
+        .expect("delete");
+        delete_filter_with_options(
+            &config,
+            "token001",
+            DeleteFilterParams {
+                filter_id: "f1".into(),
+            },
+            RequestOption::default(),
+        )
+        .await
+        .expect("delete options");
+        create_filter_with_options(
+            &config,
+            "token001",
+            CreateFilterParams {
+                range: "Sheet1!A1:C10".into(),
+                filter_spec: spec(),
+            },
+            RequestOption::default(),
+        )
+        .await
+        .expect("create options");
+        let blank = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            create_filter(
+                &blank,
+                " ",
+                CreateFilterParams {
+                    range: "A1".into(),
+                    filter_spec: spec(),
+                },
+            )
+            .await
+            .is_err()
+        );
+        assert!(
+            get_filter(&blank, "token001", GetFilterParams { range: " ".into() },)
+                .await
+                .is_err()
+        );
+        assert!(
+            update_filter(
+                &blank,
+                "token001",
+                UpdateFilterParams {
+                    filter_id: " ".into(),
+                    filter_spec: spec(),
+                },
+            )
+            .await
+            .is_err()
+        );
+        assert!(
+            delete_filter(
+                &blank,
+                " ",
+                DeleteFilterParams {
+                    filter_id: "f1".into(),
+                },
+            )
+            .await
+            .is_err()
+        );
+        assert_eq!(CreateFilterResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(GetFilterResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(UpdateFilterResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(DeleteFilterResponse::data_format(), ResponseFormat::Data);
+    }
+}
