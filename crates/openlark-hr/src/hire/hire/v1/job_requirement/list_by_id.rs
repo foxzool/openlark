@@ -233,3 +233,50 @@ mod tests {
         assert!(result.is_err());
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_seventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_job_requirement_list_by_id() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        let too_many = (0..101).map(|i| i.to_string()).collect::<Vec<_>>();
+        assert!(
+            ListByIdRequest::new(
+                config.clone(),
+                ListByIdRequestBody::new().id_list(too_many.clone()),
+            )
+            .execute()
+            .await
+            .is_err()
+        );
+        assert!(
+            ListByIdRequest::new(config, ListByIdRequestBody::new().short_code_list(too_many),)
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/hire/v1/job_requirements/search"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ListByIdRequest::new(config.clone(), ListByIdRequestBody::new())
+            .request_body(ListByIdRequestBody::new().id_list(vec!["id1".to_string()]))
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

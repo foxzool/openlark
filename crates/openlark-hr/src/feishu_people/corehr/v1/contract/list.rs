@@ -146,3 +146,43 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_seventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_contract_list() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/corehr/v1/contracts"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ListRequest::new(config.clone())
+            .page_size(10)
+            .page_token("tok".to_string())
+            .employee_ids(vec!["e1".to_string()])
+            .statuses(vec![1])
+            .execute()
+            .await
+            .expect("list");
+        ListRequest::new(config)
+            .page_token("tok".to_string())
+            .employee_ids(vec!["e1".to_string()])
+            .statuses(vec![1])
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

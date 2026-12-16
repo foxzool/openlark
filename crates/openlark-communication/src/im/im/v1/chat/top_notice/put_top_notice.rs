@@ -98,3 +98,48 @@ mod tests {
         assert_eq!(request2.chat_id, "oc_222");
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_seventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_put_top_notice() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            PutTopNoticeRequest::new(config)
+                .execute(serde_json::json!({ "chat_top_notice": [] }))
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/im/v1/chats/oc_1/top_notice/put_top_notice",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let body = serde_json::json!({ "chat_top_notice": [{ "action_type": "1" }] });
+        PutTopNoticeRequest::new(config.clone())
+            .chat_id("oc_1")
+            .execute(body.clone())
+            .await
+            .expect("top");
+        PutTopNoticeRequest::new(config)
+            .chat_id("oc_1")
+            .execute_with_options(body, openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

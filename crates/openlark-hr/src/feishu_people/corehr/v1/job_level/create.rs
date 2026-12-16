@@ -172,3 +172,45 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_seventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_job_level_create() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v1/job_levels"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "job_level_id": "lv1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        CreateRequest::new(config.clone())
+            .name("lv".to_string())
+            .level_order(1)
+            .level(2)
+            .description("desc".to_string())
+            .job_family_id("fam".to_string())
+            .execute()
+            .await
+            .expect("create");
+        CreateRequest::new(config)
+            .name("lv".to_string())
+            .level(3)
+            .description("desc".to_string())
+            .job_family_id("fam".to_string())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

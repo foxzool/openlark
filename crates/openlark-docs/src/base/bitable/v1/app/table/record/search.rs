@@ -310,3 +310,62 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_seventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_record_search() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            SearchRecordRequest::new(config)
+                .app_token("app001".to_string())
+                .table_id("tbl001".to_string())
+                .page_size(0)
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/bitable/v1/apps/app001/tables/tbl001/records/search",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [], "has_more": false, "total": 0 }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        SearchRecordRequest::new(config.clone())
+            .app_token("app001".to_string())
+            .table_id("tbl001".to_string())
+            .user_id_type("open_id".to_string())
+            .page_token("tok".to_string())
+            .page_size(10)
+            .sort(vec![SortCondition {
+                field_name: Some("name".to_string()),
+                desc: Some(false),
+            }])
+            .execute()
+            .await
+            .expect("search");
+        SearchRecordRequest::new(config)
+            .app_token("app001".to_string())
+            .table_id("tbl001".to_string())
+            .user_id_type("open_id".to_string())
+            .page_token("tok".to_string())
+            .page_size(10)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

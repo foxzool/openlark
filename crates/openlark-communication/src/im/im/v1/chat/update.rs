@@ -157,3 +157,48 @@ mod tests {
         assert_eq!(request.user_id_type, Some(UserIdType::OpenId));
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_seventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_chat_update() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            UpdateChatRequest::new(config)
+                .execute(serde_json::json!({ "name": "n" }))
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path("/open-apis/im/v1/chats/oc_1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let body = serde_json::json!({ "name": "新群" });
+        UpdateChatRequest::new(config.clone())
+            .chat_id("oc_1")
+            .user_id_type(UserIdType::OpenId)
+            .execute(body.clone())
+            .await
+            .expect("update");
+        UpdateChatRequest::new(config)
+            .chat_id("oc_1")
+            .user_id_type(UserIdType::OpenId)
+            .execute_with_options(body, openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}
