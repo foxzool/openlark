@@ -178,3 +178,234 @@ async fn binary_uses_from_binary_with_filename() {
     assert_eq!(data.name, "a.bin");
     assert_eq!(data.body, b"xyz");
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct FlattenOk {
+    code: i32,
+    msg: String,
+    id: i32,
+}
+
+impl ApiResponseTrait for FlattenOk {
+    fn data_format() -> ResponseFormat {
+        ResponseFormat::Flatten
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct TextBody(String);
+
+impl ApiResponseTrait for TextBody {
+    fn data_format() -> ResponseFormat {
+        ResponseFormat::Text
+    }
+
+    fn from_text(text: String) -> Option<Self> {
+        Some(Self(text))
+    }
+}
+
+impl<'de> Deserialize<'de> for TextBody {
+    fn deserialize<D: serde::Deserializer<'de>>(_: D) -> Result<Self, D::Error> {
+        Err(serde::de::Error::custom("text only"))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct CustomBody(Vec<u8>);
+
+impl ApiResponseTrait for CustomBody {
+    fn data_format() -> ResponseFormat {
+        ResponseFormat::Custom
+    }
+
+    fn from_custom(body: Vec<u8>, _content_type: Option<&str>) -> Option<Self> {
+        Some(Self(body))
+    }
+}
+
+impl<'de> Deserialize<'de> for CustomBody {
+    fn deserialize<D: serde::Deserializer<'de>>(_: D) -> Result<Self, D::Error> {
+        Err(serde::de::Error::custom("custom only"))
+    }
+}
+
+async fn get_response(server: &wiremock::MockServer) -> reqwest::Response {
+    reqwest::Client::new()
+        .get(server.uri())
+        .send()
+        .await
+        .expect("send")
+}
+
+#[test]
+fn offline_decode_header_and_json_helpers() {
+    let mut headers = reqwest::header::HeaderMap::new();
+    headers.insert("x-tt-logid", "  ".parse().unwrap());
+    headers.insert("X-Request-Id", "req-1".parse().unwrap());
+    assert_eq!(request_id_from_headers(&headers).as_deref(), Some("req-1"));
+    let mut only_blank = reqwest::header::HeaderMap::new();
+    only_blank.insert("x-tt-logid", " ".parse().unwrap());
+    assert!(request_id_from_headers(&only_blank).is_none());
+    let value = serde_json::json!({"log_id": " log-9 ", "error": {"code": 1, "message": "bad"}});
+    assert_eq!(request_id_from_json(&value).as_deref(), Some("log-9"));
+    assert!(error_info_from_json(&value).is_some());
+    let raw = raw_from_envelope(
+        &serde_json::json!({"code": 9, "msg": "no"}),
+        None,
+        -1,
+        "fallback",
+    );
+    assert_eq!(raw.code, 9);
+    assert!(raw.error.is_some());
+    assert!(try_api_error_envelope(br#"{"code":0}"#, None).is_none());
+    assert!(try_api_error_envelope(b"not-json", None).is_none());
+    assert!(require_decoded_payload::<SampleData>(None, "missing").is_err());
+    assert!(
+        require_decoded_payload::<()>(None, "missing")
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn offline_decode_data_error_and_invalid_json() {
+    use wiremock::{Mock, MockServer, ResponseTemplate, matchers::method};
+
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("x-request-id", "hdr")
+                .set_body_json(serde_json::json!({
+                    "code": 999, "msg": "denied", "log_id": "body-id"
+                })),
+        )
+        .mount(&server)
+        .await;
+    let decoded = ResponseDecoder::handle_response::<SampleData>(get_response(&server).await, 1024)
+        .await
+        .expect("business error envelope");
+    assert!(!decoded.is_success());
+
+    let bad = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("not-json"))
+        .mount(&bad)
+        .await;
+    assert!(
+        ResponseDecoder::handle_response::<SampleData>(get_response(&bad).await, 1024)
+            .await
+            .is_err()
+    );
+
+    let optional = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "code": 0, "msg": "ok", "data": {"id": "nope"}
+        })))
+        .mount(&optional)
+        .await;
+    let decoded = ResponseDecoder::handle_response::<()>(get_response(&optional).await, 1024)
+        .await
+        .expect("optional parse");
+    assert!(decoded.data.is_none());
+}
+
+#[tokio::test]
+async fn offline_decode_flatten_text_and_custom() {
+    use wiremock::{Mock, MockServer, ResponseTemplate, matchers::method};
+
+    let flat = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "code": 0, "msg": "ok", "id": 7, "request_id": "flat"
+        })))
+        .mount(&flat)
+        .await;
+    let decoded = ResponseDecoder::handle_response::<FlattenOk>(get_response(&flat).await, 1024)
+        .await
+        .expect("flatten");
+    assert_eq!(decoded.data.expect("data").id, 7);
+
+    let flat_err = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "code": 4, "msg": "no", "id": 1
+        })))
+        .mount(&flat_err)
+        .await;
+    let decoded =
+        ResponseDecoder::handle_response::<FlattenOk>(get_response(&flat_err).await, 1024)
+            .await
+            .expect("flatten error");
+    assert!(decoded.data.is_none());
+
+    let flat_bad = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("{"))
+        .mount(&flat_bad)
+        .await;
+    assert!(
+        ResponseDecoder::handle_response::<FlattenOk>(get_response(&flat_bad).await, 1024)
+            .await
+            .is_err()
+    );
+
+    let text = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("hello"))
+        .mount(&text)
+        .await;
+    let decoded = ResponseDecoder::handle_response::<TextBody>(get_response(&text).await, 1024)
+        .await
+        .expect("text");
+    assert_eq!(decoded.data, Some(TextBody("hello".into())));
+
+    let custom = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("content-type", "application/octet-stream")
+                .set_body_bytes(b"raw".as_slice()),
+        )
+        .mount(&custom)
+        .await;
+    let decoded = ResponseDecoder::handle_response::<CustomBody>(get_response(&custom).await, 1024)
+        .await
+        .expect("custom");
+    assert_eq!(decoded.data, Some(CustomBody(b"raw".to_vec())));
+
+    let http_err = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(503).set_body_string("down"))
+        .mount(&http_err)
+        .await;
+    let decoded = ResponseDecoder::handle_response::<TextBody>(get_response(&http_err).await, 1024)
+        .await
+        .expect("http error");
+    assert_eq!(decoded.raw_response.code, 503);
+
+    let envelope = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(400).set_body_json(serde_json::json!({
+            "code": 12, "msg": "bad request"
+        })))
+        .mount(&envelope)
+        .await;
+    let decoded = ResponseDecoder::handle_response::<TextBody>(get_response(&envelope).await, 1024)
+        .await
+        .expect("http envelope");
+    assert_eq!(decoded.raw_response.code, 12);
+
+    let utf8 = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(vec![0xff, 0xfe]))
+        .mount(&utf8)
+        .await;
+    assert!(
+        ResponseDecoder::handle_response::<TextBody>(get_response(&utf8).await, 1024)
+            .await
+            .is_err()
+    );
+}

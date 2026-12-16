@@ -374,3 +374,77 @@ mod tests {
         assert_eq!(response.items.len(), 0);
     }
 }
+
+#[cfg(test)]
+mod offline_ninth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_list_record_filters_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path(
+                "/open-apis/bitable/v1/apps/app001/tables/tbl001/records",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "has_more": false, "total": 0, "items": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ListRecordRequest::new(config.clone())
+            .app_token("app001".into())
+            .table_id("tbl001".into())
+            .page_token("tok".into())
+            .page_size(20)
+            .view_id("vew".into())
+            .filter("status == 'ok'")
+            .sort(vec!["name".into()])
+            .field_names(vec!["name".into()])
+            .text_field_as_array(true)
+            .user_id_type("open_id".into())
+            .display_formula_ref(true)
+            .automatic_fields(false)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("list options");
+        ListRecordRequest::new(config)
+            .app_token("app001".into())
+            .table_id("tbl001".into())
+            .execute()
+            .await
+            .expect("list execute");
+        let blank = Config::builder().app_id("a").app_secret("b").build();
+        assert!(
+            ListRecordRequest::new(blank.clone())
+                .table_id("tbl".into())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ListRecordRequest::new(blank.clone())
+                .app_token("app".into())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ListRecordRequest::new(blank)
+                .app_token("app".into())
+                .table_id("tbl".into())
+                .page_size(0)
+                .execute()
+                .await
+                .is_err()
+        );
+    }
+}

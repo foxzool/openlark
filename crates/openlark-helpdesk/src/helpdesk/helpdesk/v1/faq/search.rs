@@ -306,3 +306,61 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_ninth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_search_faq_filters_and_helpers() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/helpdesk/v1/faqs/search"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "items": [{ "id": "faq_001" }], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        SearchFaqRequest::new(config.clone())
+            .query("wifi")
+            .base64("true")
+            .page_size(10)
+            .page_token("tok")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("search options");
+        SearchFaqRequestBuilder::new(config.clone())
+            .query("wifi")
+            .base64("true")
+            .page_size(5)
+            .page_token("next")
+            .execute()
+            .await
+            .expect("builder execute");
+        search_faqs(config.as_ref(), "wifi").await.expect("helper");
+        assert!(
+            SearchFaqRequest::new(config.clone())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            SearchFaqRequestBuilder::new(config)
+                .execute()
+                .await
+                .is_err()
+        );
+        assert_eq!(SearchFaqResponse::data_format(), ResponseFormat::Data);
+    }
+}

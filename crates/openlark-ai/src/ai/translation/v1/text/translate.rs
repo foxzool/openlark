@@ -236,3 +236,87 @@ mod tests {
         assert_eq!(body.text, "Hello");
     }
 }
+
+#[cfg(test)]
+mod offline_ninth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn body() -> TextTranslateBody {
+        TextTranslateBody {
+            source_language: "zh".into(),
+            text: "你好".into(),
+            target_language: "en".into(),
+            glossary: Some(vec![TranslateTerm {
+                from: "飞书".into(),
+                to: "Lark".into(),
+            }]),
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_text_translate_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/translation/v1/text/translate"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "text": "hello" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        TextTranslateRequest::new(config.clone())
+            .execute(body())
+            .await
+            .expect("execute");
+        TextTranslateRequest::new(config.clone())
+            .execute_with_options(body(), RequestOption::default())
+            .await
+            .expect("options");
+        TextTranslateRequestBuilder::new(config.clone())
+            .text("你好")
+            .source_language("zh")
+            .target_language("en")
+            .glossary(vec![TranslateTerm {
+                from: "飞书".into(),
+                to: "Lark".into(),
+            }])
+            .execute()
+            .await
+            .expect("builder");
+        TextTranslateRequestBuilder::new(config.clone())
+            .text("你好")
+            .source_language("zh")
+            .target_language("en")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("builder options");
+        text_translate(&config, body()).await.expect("helper");
+        text_translate_with_options(&config, body(), RequestOption::default())
+            .await
+            .expect("helper options");
+        let bad = TextTranslateBody {
+            source_language: "zh".into(),
+            text: " ".into(),
+            target_language: "en".into(),
+            glossary: None,
+        };
+        assert!(bad.validate().is_err());
+        assert!(
+            TextTranslateRequest::new(config)
+                .execute(bad)
+                .await
+                .is_err()
+        );
+        assert!(
+            <TextTranslateResponse as openlark_core::api::ApiResponseTrait>::empty_success()
+                .is_some()
+        );
+    }
+}
