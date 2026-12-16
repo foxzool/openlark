@@ -178,3 +178,42 @@ mod tests {
         assert_eq!(request.description.unwrap().len(), long_desc.len());
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_ninth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_wiki_space_create() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(CreateWikiSpaceRequest::new(config).execute().await.is_err());
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/wiki/v2/spaces"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        CreateWikiSpaceRequest::new(config.clone())
+            .name("知识库")
+            .description("描述")
+            .open_sharing("open")
+            .execute()
+            .await
+            .expect("create");
+        CreateWikiSpaceRequest::new(config)
+            .name("知识库")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

@@ -594,3 +594,66 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_ninth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_external_instance_remaining_setters() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/approval/v4/external_instances"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "data": { "instance_id": "i1" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let link = ExternalInstanceLinkV4 {
+            pc_link: "https://example.com/pc".into(),
+            mobile_link: None,
+        };
+        CreateExternalInstanceRequestV4::new(config)
+            .approval_code("code")
+            .status("PENDING")
+            .instance_id("i1")
+            .links(link.clone())
+            .start_time("1")
+            .end_time("0")
+            .update_time("1")
+            .i18n_resources(vec![I18nResourceV4::default()])
+            .task_list(vec![ExternalInstanceTaskNodeV4 {
+                task_id: "t1".into(),
+                status: "PENDING".into(),
+                create_time: "1".into(),
+                end_time: "0".into(),
+                links: link.clone(),
+                ..Default::default()
+            }])
+            .cc_list(vec![ExternalInstanceCcNodeV4 {
+                cc_id: "cc1".into(),
+                read_status: "UNREAD".into(),
+                create_time: "1".into(),
+                update_time: "1".into(),
+                links: link,
+                ..Default::default()
+            }])
+            .trusteeship_url_token("tok")
+            .trusteeship_user_id_type("user_id")
+            .trusteeship_urls(TrusteeshipUrlsV4::default())
+            .trusteeship_cache_config(TrusteeshipInstanceCacheConfigV4::default())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("sync");
+    }
+}

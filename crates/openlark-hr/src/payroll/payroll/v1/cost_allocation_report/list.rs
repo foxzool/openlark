@@ -415,3 +415,84 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_ninth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_cost_allocation_report_list() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(ListRequest::new(config.clone()).execute().await.is_err());
+        assert!(
+            ListRequest::new(config.clone())
+                .cost_allocation_plan_id("p1".into())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ListRequest::new(config.clone())
+                .cost_allocation_plan_id("p1".into())
+                .pay_period("2024-06".into())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ListRequest::new(config.clone())
+                .cost_allocation_plan_id("p1".into())
+                .pay_period("2024-06".into())
+                .report_type(9)
+                .page_size(10)
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ListRequest::new(config)
+                .cost_allocation_plan_id("p1".into())
+                .pay_period("2024-06".into())
+                .report_type(0)
+                .page_size(0)
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(
+                r"^/open-apis/payroll/v1/cost_allocation_reports",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "pay_period": "2024-06", "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ListRequest::new(config.clone())
+            .cost_allocation_plan_id("p1".into())
+            .pay_period("2024-06".into())
+            .report_type(0)
+            .page_size(10)
+            .page_token("tok".into())
+            .execute()
+            .await
+            .expect("list");
+        ListRequest::new(config)
+            .cost_allocation_plan_id("p1".into())
+            .pay_period("2024-06".into())
+            .report_type(0)
+            .page_size(10)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

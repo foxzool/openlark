@@ -161,3 +161,45 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_ninth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_faq_delete_helpers() {
+        let server = MockServer::start().await;
+        Mock::given(method("DELETE"))
+            .and(path("/open-apis/helpdesk/v1/faqs/faq_029"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "data": { "success": true } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let arc = Arc::new(config.clone());
+        let builder = DeleteFaqRequestBuilder::new(arc.clone(), "faq_029".to_string());
+        builder.execute().await.expect("builder");
+        builder
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("builder options");
+        DeleteFaqRequest::new(arc, "faq_029".to_string())
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+        delete_faq(&config, "faq_029".to_string())
+            .await
+            .expect("helper");
+        delete_faq_with_options(&config, "faq_029".to_string(), RequestOption::default())
+            .await
+            .expect("helper options");
+    }
+}
