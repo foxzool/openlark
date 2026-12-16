@@ -168,3 +168,45 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_eighth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_job_level_patch() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(PatchRequest::new(config).execute().await.is_err());
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/corehr/v1/job_levels/jl1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "result": true }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        PatchRequest::new(config.clone())
+            .job_level_id("jl1".into())
+            .name("P6".into())
+            .level(6)
+            .description("desc".into())
+            .job_family_id("fam".into())
+            .status(1)
+            .execute()
+            .await
+            .expect("patch");
+        PatchRequest::new(config)
+            .job_level_id("jl1".into())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

@@ -500,3 +500,91 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_eighth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_attendance_user_approval_query() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            QueryRequest::new(
+                config.clone(),
+                String::new(),
+                vec!["u1".into()],
+                20260101,
+                20260102
+            )
+            .execute()
+            .await
+            .is_err()
+        );
+        assert!(
+            QueryRequest::new(
+                config.clone(),
+                "employee_id".into(),
+                vec![],
+                20260101,
+                20260102
+            )
+            .execute()
+            .await
+            .is_err()
+        );
+        assert!(
+            QueryRequest::new(
+                config,
+                "employee_id".into(),
+                vec!["u1".into()],
+                20260103,
+                20260102
+            )
+            .execute()
+            .await
+            .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(
+                r"^/open-apis/attendance/v1/user_approvals/query",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "user_approvals": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        QueryRequest::new(
+            config.clone(),
+            "employee_id".into(),
+            vec!["u1".into()],
+            20260101,
+            20260102,
+        )
+        .check_date_type("PeriodTime".into())
+        .status(1)
+        .check_time_from("1".into())
+        .check_time_to("2".into())
+        .execute()
+        .await
+        .expect("query");
+        QueryRequest::new(
+            config,
+            "employee_id".into(),
+            vec!["u1".into()],
+            20260101,
+            20260102,
+        )
+        .execute_with_options(openlark_core::req_option::RequestOption::default())
+        .await
+        .expect("options");
+    }
+}

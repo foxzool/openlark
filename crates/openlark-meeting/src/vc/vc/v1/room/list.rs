@@ -129,3 +129,38 @@ mod tests {
         let _ = request;
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_eighth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_room_list() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(r"^/open-apis/vc/v1/rooms"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "rooms": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ListRoomRequest::new(config.clone())
+            .query_param("page_size", "10")
+            .execute()
+            .await
+            .expect("list");
+        ListRoomRequest::new(config)
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

@@ -181,3 +181,70 @@ mod tests {
         assert_eq!(CreateAppRoleResponse::data_format(), ResponseFormat::Data);
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_eighth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn table_role() -> TableRole {
+        TableRole::new(1)
+    }
+
+    #[tokio::test]
+    async fn offline_bitable_role_create() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            CreateAppRoleRequest::new(config.clone())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            CreateAppRoleRequest::new(config.clone())
+                .app_token("app".into())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            CreateAppRoleRequest::new(config)
+                .app_token("app".into())
+                .role_name("角色".into())
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/bitable/v1/apps/app/roles"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "role": { "role_name": "角色", "table_roles": [] } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        CreateAppRoleRequest::new(config.clone())
+            .app_token("app".into())
+            .role_name("角色".into())
+            .table_roles(vec![table_role()])
+            .block_roles(vec![])
+            .execute()
+            .await
+            .expect("create");
+        CreateAppRoleRequest::new(config)
+            .app_token("app".into())
+            .role_name("角色".into())
+            .table_roles(vec![table_role()])
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

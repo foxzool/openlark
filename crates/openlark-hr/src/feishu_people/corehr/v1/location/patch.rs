@@ -180,3 +180,46 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_eighth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_location_patch() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(PatchRequest::new(config).execute().await.is_err());
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/corehr/v1/locations/loc1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "result": true }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        PatchRequest::new(config.clone())
+            .location_id("loc1".into())
+            .name("总部".into())
+            .location_type(1)
+            .address("addr".into())
+            .city("上海".into())
+            .country("CN".into())
+            .status(1)
+            .execute()
+            .await
+            .expect("patch");
+        PatchRequest::new(config)
+            .location_id("loc1".into())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

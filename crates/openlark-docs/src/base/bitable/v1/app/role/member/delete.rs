@@ -172,3 +172,52 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_eighth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_bitable_role_member_delete() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            DeleteRoleMemberRequest::new(config)
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("DELETE"))
+            .and(path_regex(
+                r"^/open-apis/bitable/v1/apps/app/roles/r1/members/m1",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        DeleteRoleMemberRequest::new(config.clone())
+            .app_token("app".into())
+            .role_id("r1".into())
+            .member_id("m1".into())
+            .member_id_type(RoleMemberIdType::UserId)
+            .execute()
+            .await
+            .expect("delete");
+        DeleteRoleMemberRequest::new(config)
+            .app_token("app".into())
+            .role_id("r1".into())
+            .member_id("m1".into())
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}
