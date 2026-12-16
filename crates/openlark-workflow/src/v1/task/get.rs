@@ -123,3 +123,37 @@ mod tests {
         assert_eq!(endpoint.to_url(), "/open-apis/task/v1/tasks/task_123");
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_second_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_task_get_v1() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/task/v1/tasks/t1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "task": { "id": "t1", "summary": "任务", "is_completed": false, "created_at": "1", "updated_at": "1" } }
+            })))
+            .mount(&server).await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        GetTaskRequestV1::new(config.clone(), "t1")
+            .execute()
+            .await
+            .expect("ok");
+        GetTaskRequestV1::new(config, "t1")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

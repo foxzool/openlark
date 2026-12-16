@@ -308,3 +308,67 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_second_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn filled(config: Config) -> QueryRequest {
+        QueryRequest::new(config)
+            .employee_type("employee_id".into())
+            .locale("zh".into())
+            .stats_type("daily".into())
+            .start_date(20240101)
+            .end_date(20240102)
+    }
+
+    #[tokio::test]
+    async fn offline_user_stats_data_remaining() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            filled(config.clone())
+                .start_date(0)
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            filled(config)
+                .start_date(20240103)
+                .end_date(20240101)
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(
+                r"^/open-apis/attendance/v1/user_stats_datas/query",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        filled(config.clone())
+            .need_history(true)
+            .current_group_only(true)
+            .user_id("u1".into())
+            .user_ids(vec!["u1".into()])
+            .execute()
+            .await
+            .expect("query");
+        filled(config)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

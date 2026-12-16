@@ -303,3 +303,40 @@ mod tests {
         assert!(req.creators.is_none());
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_second_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_baike_entity_search() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"^/open-apis/baike/v1/entities/search"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "entities": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        SearchEntityRequest::new(config.clone())
+            .page_size(10)
+            .page_token("tok")
+            .user_id_type(UserIdType::OpenId)
+            .query("词条")
+            .execute()
+            .await
+            .expect("search");
+        SearchEntityRequest::new(config)
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

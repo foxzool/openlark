@@ -219,3 +219,55 @@ mod tests {
         assert_eq!(GetEntityResp::data_format(), ResponseFormat::Data);
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_second_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_baike_entity_get() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            GetEntityRequest::new(config.clone(), "e1")
+                .provider("sys")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            GetEntityRequest::new(config, "not_enterprise")
+                .provider("system")
+                .outer_id("outer")
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(r"^/open-apis/baike/v1/entities/"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        GetEntityRequest::new(config.clone(), "enterprise_0")
+            .provider("system")
+            .outer_id("outer")
+            .user_id_type(UserIdType::OpenId)
+            .execute()
+            .await
+            .expect("get");
+        GetEntityRequest::new(config, "e1")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

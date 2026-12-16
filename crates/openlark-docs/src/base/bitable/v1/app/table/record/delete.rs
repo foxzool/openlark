@@ -248,3 +248,47 @@ mod tests {
         assert!(ep.to_url().contains("/records/rec"));
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_second_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_bitable_record_delete() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(DeleteRecordRequest::new(config).execute().await.is_err());
+        let server = MockServer::start().await;
+        Mock::given(method("DELETE"))
+            .and(path_regex(
+                r"^/open-apis/bitable/v1/apps/app/tables/tbl/records/rec",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "deleted": true, "record_id": "rec" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        DeleteRecordRequest::new(config.clone())
+            .app_token("app".into())
+            .table_id("tbl".into())
+            .record_id("rec".into())
+            .ignore_consistency_check(true)
+            .execute()
+            .await
+            .expect("delete");
+        DeleteRecordRequest::new(config)
+            .app_token("app".into())
+            .table_id("tbl".into())
+            .record_id("rec".into())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

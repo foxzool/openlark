@@ -155,3 +155,44 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_second_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_contract_search_remaining() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(SearchRequest::new(config).execute().await.is_err());
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v1/contracts/search"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        SearchRequest::new(config.clone())
+            .query("合同".into())
+            .page_size(10)
+            .page_token("tok".into())
+            .employee_ids(vec!["e1".into()])
+            .statuses(vec![1])
+            .execute()
+            .await
+            .expect("search");
+        SearchRequest::new(config)
+            .query("合同".into())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

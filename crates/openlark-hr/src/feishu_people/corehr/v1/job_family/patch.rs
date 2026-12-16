@@ -158,3 +158,44 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_second_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_job_family_patch_remaining() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(PatchRequest::new(config).execute().await.is_err());
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/corehr/v1/job_families/jf1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "result": true }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        PatchRequest::new(config.clone())
+            .job_family_id("jf1".into())
+            .name("序列".into())
+            .description("描述".into())
+            .code("C1".into())
+            .status(1)
+            .execute()
+            .await
+            .expect("patch");
+        PatchRequest::new(config)
+            .job_family_id("jf1".into())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}
