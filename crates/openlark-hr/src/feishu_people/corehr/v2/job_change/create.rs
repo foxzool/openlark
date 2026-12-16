@@ -805,3 +805,86 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_eighth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn ready(config: Config) -> CreateRequest {
+        CreateRequest::new(config)
+            .transfer_mode(1)
+            .employment_id("emp1")
+            .transfer_type_unique_identifier("internal_transfer")
+            .effective_date("2022-03-01")
+            .transfer_info(CreateTransferInfo::default())
+    }
+
+    #[tokio::test]
+    async fn offline_job_change_create() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            ready(config.clone())
+                .body(CreateBody {
+                    transfer_mode: 9,
+                    employment_id: "emp1".to_string(),
+                    transfer_type_unique_identifier: "internal_transfer".to_string(),
+                    effective_date: "2022-03-01".to_string(),
+                    ..CreateBody::default()
+                })
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ready(config.clone())
+                .transfer_info(CreateTransferInfo {
+                    target_cost_center_rates: Some(vec![CreateCostCenterRate::default()]),
+                    ..CreateTransferInfo::default()
+                })
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ready(config)
+                .transfer_info(CreateTransferInfo {
+                    target_employment_change: Some(CreateTransferEmploymentInfo {
+                        custom_fields: Some(vec![CreateCustomFieldData::default()]),
+                        ..CreateTransferEmploymentInfo::default()
+                    }),
+                    ..CreateTransferInfo::default()
+                })
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v2/job_changes"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "job_change_id": "jc1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ready(config.clone())
+            .user_id_type("open_id")
+            .department_id_type("department_id")
+            .execute()
+            .await
+            .expect("create");
+        ready(config)
+            .user_id_type("user_id")
+            .department_id_type("open_department_id")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

@@ -317,3 +317,66 @@ mod tests {
         assert_eq!(body["member_id"], "ou_new_owner");
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_eighth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_transfer_owner() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            TransferOwnerRequest::new(config.clone(), "tok", "bad", "openid", "ou")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            TransferOwnerRequest::new(config.clone(), "tok", "docx", "bad", "ou")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            TransferOwnerRequest::new(config, "tok", "docx", "openid", "ou")
+                .old_owner_perm("owner")
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/drive/v1/permissions/file_token_001/members/transfer_owner",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        TransferOwnerRequest::new(config.clone(), "file_token_001", "docx", "openid", "ou")
+            .need_notification(false)
+            .remove_old_owner(true)
+            .stay_put(true)
+            .old_owner_perm("view")
+            .execute()
+            .await
+            .expect("transfer");
+        TransferOwnerRequest::new(config, "file_token_001", "docx", "openid", "ou")
+            .need_notification(true)
+            .remove_old_owner(false)
+            .stay_put(false)
+            .old_owner_perm("edit")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

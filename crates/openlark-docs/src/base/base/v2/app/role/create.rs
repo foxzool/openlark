@@ -211,3 +211,73 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_eighth_unit {
+    use super::*;
+    use std::collections::HashMap;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn table_roles() -> Vec<TableRole> {
+        vec![TableRole {
+            table_perm: 2,
+            table_id: Some("tbl001".into()),
+            ..Default::default()
+        }]
+    }
+
+    #[tokio::test]
+    async fn offline_base_role_create() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            Create::new(config)
+                .app_token("app001")
+                .role_name("x".repeat(101))
+                .table_roles(table_roles())
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/base/v2/apps/app001/roles"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let mut rules = HashMap::new();
+        rules.insert("copy".to_string(), 1);
+        Create::new(config.clone())
+            .app_token("app001")
+            .role_name("角色")
+            .table_roles(table_roles())
+            .block_roles(vec![BlockRole {
+                block_id: "blk1".to_string(),
+                block_perm: 1,
+            }])
+            .base_rule(rules.clone())
+            .execute()
+            .await
+            .expect("create");
+        Create::new(config)
+            .app_token("app001")
+            .role_name("角色")
+            .table_roles(table_roles())
+            .block_roles(vec![BlockRole {
+                block_id: "blk1".to_string(),
+                block_perm: 1,
+            }])
+            .base_rule(rules)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

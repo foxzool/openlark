@@ -83,3 +83,44 @@ mod tests {
         let _ = request;
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_eighth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_job_close() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            CloseRequest::new(config, " ".to_string())
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/hire/v1/jobs/job1/close"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "job_id": "job1", "success": true }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        CloseRequest::new(config.clone(), "job1".to_string())
+            .execute()
+            .await
+            .expect("close");
+        CloseRequest::new(config, "job1".to_string())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+        assert_eq!(CloseResponse::data_format(), ResponseFormat::Data);
+    }
+}

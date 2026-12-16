@@ -174,3 +174,45 @@ mod tests {
         assert!(sent.get("source_id_type").is_none());
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_eighth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_card_id_convert() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/cardkit/v1/cards/id_convert"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "card_id": "card_001" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let body = ConvertCardIdBody {
+            message_id: "om_1".to_string(),
+        };
+        ConvertCardIdRequestBuilder::new(config.clone())
+            .message_id("om_1")
+            .build()
+            .execute(body.clone())
+            .await
+            .expect("convert");
+        ConvertCardIdRequest::new(config.clone())
+            .execute_with_options(body.clone(), RequestOption::default())
+            .await
+            .expect("options");
+        id_convert(&config, body.clone()).await.expect("helper");
+        id_convert_with_options(&config, body, RequestOption::default())
+            .await
+            .expect("helper options");
+    }
+}

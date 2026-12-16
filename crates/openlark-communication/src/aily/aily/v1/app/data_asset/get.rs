@@ -136,3 +136,42 @@ mod tests {
         assert_eq!(request.data_asset_id, "asset_xxx");
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_eighth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_aily_data_asset_get() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(GetDataAssetRequest::new(config).execute().await.is_err());
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/aily/v1/apps/app1/data_assets/asset1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "ok": true }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        GetDataAssetRequest::new(config.clone())
+            .app_id("app1")
+            .data_asset_id("asset1")
+            .execute()
+            .await
+            .expect("get");
+        GetDataAssetRequest::new(config)
+            .app_id("app1")
+            .data_asset_id("asset1")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

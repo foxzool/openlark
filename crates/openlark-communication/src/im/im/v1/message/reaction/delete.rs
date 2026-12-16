@@ -114,3 +114,54 @@ mod tests {
         assert_eq!(request.reaction_id, "reaction_xxx");
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_eighth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_reaction_delete() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            DeleteMessageReactionRequest::new(config)
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("DELETE"))
+            .and(path("/open-apis/im/v1/messages/om_1/reactions/r1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "reaction_id": "r1",
+                    "operator": { "operator_id": "ou_1", "operator_type": "user" },
+                    "action_time": "1",
+                    "reaction_type": { "emoji_type": "SMILE" }
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        DeleteMessageReactionRequest::new(config.clone())
+            .message_id("om_1")
+            .reaction_id("r1")
+            .execute()
+            .await
+            .expect("delete");
+        DeleteMessageReactionRequest::new(config)
+            .message_id("om_1")
+            .reaction_id("r1")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

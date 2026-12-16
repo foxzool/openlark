@@ -342,3 +342,45 @@ impl ObjectiveResource {
             .objective_id(objective_id)
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_eighth_unit {
+    use super::*;
+
+    #[test]
+    fn offline_okr_resource_accessors() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        let okr = OkrV2::new(config);
+        let _ = okr.config();
+        let alignment = okr.alignment();
+        let _ = alignment.config();
+        let _ = alignment.get("a1");
+        let _ = alignment.delete("a1");
+        let category = okr.category();
+        let _ = category.config();
+        let _ = category.list();
+        let cycle = okr.cycle();
+        let _ = cycle.config();
+        let _ = cycle.list("u1");
+        let _ = cycle.objectives_position("c1");
+        let _ = cycle.objectives_weight("c1");
+        let _ = cycle.create_objective("c1");
+        let _ = cycle.list_objectives("c1");
+        let indicator = okr.indicator();
+        let _ = indicator.config();
+        let _ = indicator.patch("i1");
+        let key_result = okr.key_result();
+        let _ = key_result.config();
+        let _ = key_result.get("k1");
+        let _ = key_result.delete("k1");
+        let _ = key_result.patch("k1");
+        let _ = key_result.list_indicators("k1");
+        let _ = key_result.list_progresses("k1");
+        let objective = okr.objective();
+        let _ = objective.config();
+        let _ = objective.get("o1");
+        let _ = objective.delete("o1");
+        let _ = objective.patch("o1");
+        let _ = objective.list_progresses("o1");
+    }
+}

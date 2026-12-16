@@ -131,3 +131,42 @@ mod tests {
         assert_eq!(request.aily_message_id, "message_xxx");
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_eighth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_aily_message_get() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(GetMessageRequest::new(config).execute().await.is_err());
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/aily/v1/sessions/sess1/messages/msg1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "ok": true }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        GetMessageRequest::new(config.clone())
+            .aily_session_id("sess1")
+            .aily_message_id("msg1")
+            .execute()
+            .await
+            .expect("get");
+        GetMessageRequest::new(config)
+            .aily_session_id("sess1")
+            .aily_message_id("msg1")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}
