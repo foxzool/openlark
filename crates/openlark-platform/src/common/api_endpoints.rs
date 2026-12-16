@@ -42,6 +42,9 @@ pub enum SparkApiV1 {
     /// 回写发布节点状态。
     /// PUT /open-apis/spark/v1/apps/:app_id/releases/:release_id
     AppRelease(String, String),
+    /// 查询应用日志。
+    /// POST /open-apis/spark/v1/apps/:app_id/search_logs
+    AppsSearchLogs(String),
 }
 
 impl SparkApiV1 {
@@ -61,6 +64,9 @@ impl SparkApiV1 {
             Self::AppsExport => "/open-apis/spark/v1/apps/export".to_string(),
             Self::AppRelease(app_id, release_id) => {
                 format!("/open-apis/spark/v1/apps/{app_id}/releases/{release_id}")
+            }
+            Self::AppsSearchLogs(app_id) => {
+                format!("/open-apis/spark/v1/apps/{app_id}/search_logs")
             }
         }
     }
@@ -108,6 +114,10 @@ mod tests {
             crate::common::constants::endpoints::SPARK_V1_APP_RELEASE
                 .replace("{app_id}", "app_1")
                 .replace("{release_id}", "rel_1")
+        );
+        assert_eq!(
+            SparkApiV1::AppsSearchLogs("app_1".into()).to_url(),
+            "/open-apis/spark/v1/apps/app_1/search_logs"
         );
     }
 }

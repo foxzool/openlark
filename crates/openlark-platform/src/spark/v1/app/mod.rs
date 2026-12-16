@@ -22,6 +22,8 @@ pub mod patch;
 pub mod query_analytics_data;
 /// release 模块。
 pub mod release;
+/// search_logs 模块。
+pub mod search_logs;
 /// sql_commands 模块。
 pub mod sql_commands;
 /// storage 模块。
@@ -49,6 +51,7 @@ pub use list::ListSparkAppsRequest;
 pub use patch::PatchSparkAppRequest;
 pub use query_analytics_data::QuerySparkAppAnalyticsDataRequest;
 pub use release::UpdateSparkAppReleaseRequest;
+pub use search_logs::SearchSparkAppLogsRequest;
 pub use update_app_visibility::UpdateSparkAppVisibilityRequest;
 pub use upload_html_code_and_release::UploadHtmlCodeAndReleaseRequest;
 
@@ -124,6 +127,11 @@ impl SparkAppService {
         app_id: impl Into<String>,
     ) -> QuerySparkAppAnalyticsDataRequest {
         QuerySparkAppAnalyticsDataRequest::new(self.config.clone(), app_id)
+    }
+
+    /// 查询应用日志。
+    pub fn search_logs(&self, app_id: impl Into<String>) -> SearchSparkAppLogsRequest {
+        SearchSparkAppLogsRequest::new(self.config.clone(), app_id)
     }
 
     /// 获取妙搭产品使用权限。

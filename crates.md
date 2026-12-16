@@ -34,7 +34,7 @@
 
 > 数据来源：`api_list_export.csv`。统计口径：按 `bizTag` 分组计数，仅统计 `meta.Version != old` 的行（old 版本不计入“有效 API 数”）。
 >
-> 实现覆盖率用同一口径跑 `python3 tools/validate_apis.py --all-crates`：合计 non-old **1,654** 行（与下表合计一致）。
+> 实现覆盖率用同一口径跑 `python3 tools/validate_apis.py --all-crates`：合计 non-old **1,655** 行（与下表合计一致）。
 
 | bizTag | API 数量（排除 old） | API 总数 | old 数量 |
 |---|---:|---:|---:|
@@ -54,8 +54,8 @@
 | `attendance` | 39 | 39 | 0 |
 | `okr` | 37 | 37 | 0 |
 | `application` | 32 | 37 | 5 |
+| `spark` | 32 | 32 | 0 |
 | `aily` | 31 | 31 | 0 |
-| `spark` | 31 | 31 | 0 |
 | `baike` | 27 | 27 | 0 |
 | `ai` | 23 | 23 | 0 |
 | `compensation_management` | 21 | 21 | 0 |
@@ -85,7 +85,7 @@
 | `verification_information` | 1 | 1 | 0 |
 | `meeting_room` | 0 | 17 | 17 |
 | `pay` | 0 | 3 | 3 |
-| **合计** | 1654 | 1766 | 112 |
+| **合计** | 1655 | 1767 | 112 |
 
 ## 工具用法
 

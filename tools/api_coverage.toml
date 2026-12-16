@@ -100,6 +100,7 @@ implementation_path_rewrites = [
 "spark/spark/v1/app/open_api_analytics_overview.rs" = "spark/v1/app/analytics_overview.rs"
 "spark/spark/v1/app/open_api_credit_usage.rs" = "spark/v1/app/credit_usage.rs"
 "spark/spark/v1/app/query_analytics_data.rs" = "spark/v1/app/query_analytics_data.rs"
+"spark/spark/v1/app/search_logs.rs" = "spark/v1/app/search_logs.rs"
 "spark/spark/v1/app/available_scope/open_api_get_miaoda_available_scope.rs" = "spark/v1/app/available_scope/get.rs"
 "spark/spark/v1/app/available_scope/open_api_update_miaoda_available_scope.rs" = "spark/v1/app/available_scope/update.rs"
 "spark/spark/v1/app/export.rs" = "spark/v1/app/export.rs"

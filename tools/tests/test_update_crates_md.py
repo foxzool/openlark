@@ -25,8 +25,8 @@ class UpdateCratesMdTests(unittest.TestCase):
     def test_stats_include_spark_and_expected_totals(self):
         stats = update_crates_md.compute_biz_tag_stats()
 
-        # meta.Version=old 不计入 non-old；spark 妙搭域 31 条；pay 3 条均为 old。
-        self.assertEqual(stats["spark"], (31, 31, 0))
+        # meta.Version=old 不计入 non-old；spark 妙搭域 32 条（#788 search_logs）；pay 3 条均为 old。
+        self.assertEqual(stats["spark"], (32, 32, 0))
         self.assertEqual(stats["vc"], (64, 64, 0))
         self.assertEqual(stats["pay"], (0, 3, 3))
         self.assertEqual(stats["approval"], (47, 70, 23))
