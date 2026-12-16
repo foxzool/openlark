@@ -503,12 +503,14 @@ async fn offline_eighteenth_unit_remaining_decode_branches() {
 async fn offline_nineteenth_unit_remaining_decode_branches() {
     use wiremock::{Mock, MockServer, ResponseTemplate, matchers::method};
 
-    #[allow(dead_code)]
     #[derive(Debug, Deserialize)]
     struct OptionalFlatten {
-        code: i32,
-        msg: String,
-        id: i32,
+        #[serde(rename = "code")]
+        _code: i32,
+        #[serde(rename = "msg")]
+        _msg: String,
+        #[serde(rename = "id")]
+        _id: i32,
     }
     impl ApiResponseTrait for OptionalFlatten {
         fn data_format() -> ResponseFormat {
