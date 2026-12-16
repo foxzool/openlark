@@ -58,3 +58,24 @@ pub use delete::{DeleteCategoryRequest, DeleteCategoryRequestBuilder};
 pub use get::{GetCategoryRequest, GetCategoryRequestBuilder};
 pub use list::{ListCategoryRequest, ListCategoryRequestBuilder};
 pub use patch::{PatchCategoryRequest, PatchCategoryRequestBuilder};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn offline_accessor_coverage() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let r = Category::new(config);
+        let _ = r.list();
+        let _ = r.create();
+        let _ = r.get("id_1");
+        let _ = r.patch("id_1");
+        let _ = r.delete("id_1");
+    }
+}

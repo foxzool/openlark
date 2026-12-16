@@ -86,3 +86,24 @@ pub use sheet::SheetApi;
 /// 重新导出相关类型。
 pub use sheet_operations::SheetOperationsApi;
 // pub use self::spreadsheet::SpreadsheetApi; // Generated: Module use not found
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn offline_accessor_coverage() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let api = CcmSheetV2::new(config);
+        assert_eq!(api.config().app_id(), "ci_app_id");
+        let _ = api.data_io();
+        let _ = api.sheet_operations();
+        let _ = api.filter();
+        let _ = api.float_image();
+        let _ = api.spreadsheet();
+        let _ = api.sheet();
+    }
+}

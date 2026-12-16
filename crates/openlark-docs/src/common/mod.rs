@@ -161,3 +161,28 @@ pub mod traits {
         fn add_filter(self, filter: serde_json::Value) -> Self;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::batch::*;
+
+    #[test]
+    fn offline_accessor_coverage() {
+        let params = BatchCommonParams::new()
+            .with_user_id_type("open_id")
+            .with_client_token("tok");
+        assert_eq!(params.user_id_type.as_deref(), Some("open_id"));
+        assert_eq!(params.client_token.as_deref(), Some("tok"));
+        let ok = BatchOperationResult::success();
+        assert!(ok.success);
+        let bad = BatchOperationResult::failure("nope");
+        assert!(!bad.success);
+        assert_eq!(bad.error.as_deref(), Some("nope"));
+        let _ = BatchCommonBody { requests: vec![] };
+        let _ = BatchItemResult {
+            success: true,
+            data: None,
+            error: None,
+        };
+    }
+}

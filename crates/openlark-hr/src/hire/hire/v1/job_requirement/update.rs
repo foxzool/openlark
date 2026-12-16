@@ -449,4 +449,66 @@ mod tests {
             .expect_err("缺 name 应被拒绝");
         assert!(err.to_string().contains("name"), "实际: {err}");
     }
+
+    #[tokio::test]
+    async fn offline_execute_coverage() {
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path("/open-apis/hire/v1/job_requirements/jr_1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": { "job_requirement_id": "jr_1", "success": true }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let body = UpdateRequestBody::new("需求", 2, 3)
+            .recruitment_type_id("rt")
+            .employee_type_id("et")
+            .max_level_id("max")
+            .min_level_id("min")
+            .sequence_id("seq")
+            .category(1)
+            .department_id("dep")
+            .recruiter_id_list(vec!["u1".into()])
+            .jr_hiring_manager_id_list(vec!["u2".into()])
+            .direct_leader_id_list(vec!["u3".into()])
+            .start_time("1")
+            .deadline("2")
+            .priority(1)
+            .required_degree(7)
+            .max_salary("30")
+            .min_salary("20")
+            .address_id("addr")
+            .description("desc")
+            .process_type(1)
+            .job_type_id("jt")
+            .job_id_list(vec!["job".into()])
+            .employment_job_id("ej")
+            .position_id("pos");
+        let resp = UpdateRequest::new(config)
+            .job_requirement_id("jr_1")
+            .request_body(body)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("update");
+        assert_eq!(resp.job_requirement_id.as_deref(), Some("jr_1"));
+        assert_eq!(UpdateResponse::data_format(), ResponseFormat::Data);
+
+        let blank = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(
+            UpdateRequest::new(blank)
+                .request_body(UpdateRequestBody::new("需求", 1, 1))
+                .execute()
+                .await
+                .is_err()
+        );
+    }
 }

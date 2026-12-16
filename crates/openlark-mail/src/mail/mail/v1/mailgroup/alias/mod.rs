@@ -43,3 +43,22 @@ impl Alias {
         )
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn offline_accessor_coverage() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let api = Alias::new(config, "mg_1");
+        let _ = api.list();
+        let _ = api.create();
+        let _ = api.delete("alias_1");
+    }
+}

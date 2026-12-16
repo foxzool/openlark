@@ -21,3 +21,20 @@ impl TrainInvoiceService {
         recognize::TrainInvoiceRecognizeRequestBuilder::new((*self.config).clone())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn offline_accessor_coverage() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let api = TrainInvoiceService::new(config);
+        let _ = api.recognize();
+    }
+}

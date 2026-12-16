@@ -26,3 +26,20 @@ impl Message {
         create::CreateBotMessageRequestBuilder::new(self.config.as_ref().clone())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn offline_accessor_coverage() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let r = Message::new(config);
+        let _ = r.create();
+    }
+}

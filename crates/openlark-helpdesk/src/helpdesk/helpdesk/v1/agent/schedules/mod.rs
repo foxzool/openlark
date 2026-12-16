@@ -40,3 +40,22 @@ impl AgentSchedules {
         patch::PatchAgentScheduleRequest::new(self.config.as_ref().clone(), self.agent_id)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn offline_accessor_coverage() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let get = AgentSchedules::new(config.clone(), "ag_1");
+        let _ = get.get();
+        let _ = AgentSchedules::new(config.clone(), "ag_1").delete();
+        let _ = AgentSchedules::new(config, "ag_1").patch();
+    }
+}
