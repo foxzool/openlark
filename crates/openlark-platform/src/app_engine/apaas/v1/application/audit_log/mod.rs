@@ -49,3 +49,18 @@ impl AuditLogService {
         )
     }
 }
+
+#[cfg(test)]
+mod offline_fortieth_unit {
+    use super::*;
+
+    #[test]
+    fn offline_audit_log_service_accessors() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        let service = AuditLogService::new(config, "ns_test");
+        let _ = service.list();
+        let _ = service.get("log1");
+        let _ = service.data_change_logs_list();
+        let _ = service.data_change_log_detail("log1");
+    }
+}

@@ -320,3 +320,68 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_fortieth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_leave_expire_get() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            GetRequest::new(
+                config,
+                "leave1".to_string(),
+                "emp1".to_string(),
+                "type1".to_string(),
+                "2023-05-10".to_string(),
+                "2023-04-10".to_string(),
+            )
+            .execute()
+            .await
+            .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path(
+                "/open-apis/attendance/v1/leave_employ_expire_records/leave1",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "records": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        GetRequest::new(
+            config.clone(),
+            "leave1".to_string(),
+            "emp1".to_string(),
+            "type1".to_string(),
+            "2023-04-10".to_string(),
+            "2023-05-10".to_string(),
+        )
+        .user_id_type("open_id".to_string())
+        .execute()
+        .await
+        .expect("get");
+        GetRequest::new(
+            config,
+            "leave1".to_string(),
+            "emp1".to_string(),
+            "type1".to_string(),
+            "2023-04-10".to_string(),
+            "2023-05-10".to_string(),
+        )
+        .user_id_type("user_id".to_string())
+        .execute_with_options(openlark_core::req_option::RequestOption::default())
+        .await
+        .expect("options");
+    }
+}

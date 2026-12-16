@@ -57,3 +57,47 @@ mod tests {
         let _request = UserMailboxLabelListRequest::new(config);
     }
 }
+
+#[cfg(test)]
+mod offline_fortieth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_label_list() {
+        let config = Arc::new(Config::builder().app_id("ci").app_secret("ci").build());
+        assert!(
+            UserMailboxLabelListRequest::new(config)
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/mail/v1/user_mailboxes/me/labels"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "ok": true }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        UserMailboxLabelListRequest::new(config.clone())
+            .user_mailbox_id("me")
+            .execute()
+            .await
+            .expect("list");
+        UserMailboxLabelListRequest::new(config)
+            .user_mailbox_id("me")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

@@ -118,3 +118,55 @@ mod tests {
         assert_eq!(body.unit_type, "department");
     }
 }
+
+#[cfg(test)]
+mod offline_fortieth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn body() -> CreateUnitBody {
+        CreateUnitBody {
+            unit_id: None,
+            name: "单位".to_string(),
+            unit_type: "department".to_string(),
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_unit_create() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            CreateUnitRequest::new(config)
+                .execute(CreateUnitBody {
+                    unit_id: None,
+                    name: String::new(),
+                    unit_type: String::new(),
+                })
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/contact/v3/unit"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "unit_id": "u1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        CreateUnitRequest::new(config.clone())
+            .execute(body())
+            .await
+            .expect("create");
+        CreateUnitRequest::new(config)
+            .execute_with_options(body(), openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

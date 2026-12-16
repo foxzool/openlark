@@ -306,3 +306,62 @@ mod tests {
         // 大小不匹配应在 execute_with_options 时被校验拦截
     }
 }
+
+#[cfg(test)]
+mod offline_fortieth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_upload_all_validation_and_execute() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            UploadAllRequest::new(config.clone(), "", "node", "explorer", 1, vec![1])
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            UploadAllRequest::new(config.clone(), "a.txt", "node", "wiki", 1, vec![1])
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            UploadAllRequest::new(config.clone(), "a.txt", "node", "explorer", 0, vec![])
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            UploadAllRequest::new(config, "a.txt", "node", "explorer", 2, vec![1])
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/drive/v1/files/upload_all"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "file_token": "ft1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        UploadAllRequest::new(config.clone(), "a.txt", "node", "explorer", 1, vec![1])
+            .checksum("abc")
+            .execute()
+            .await
+            .expect("upload");
+        UploadAllRequest::new(config, "a.txt", "node", "explorer", 1, vec![1])
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

@@ -198,3 +198,54 @@ mod tests {
         assert!(content_type.starts_with("multipart/form-data"));
     }
 }
+
+#[cfg(test)]
+mod offline_fortieth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_badge_image_create() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            CreateBadgeImageRequestBuilder::new(config.clone())
+                .execute(vec![1])
+                .await
+                .is_err()
+        );
+        assert!(
+            CreateBadgeImageRequestBuilder::new(config)
+                .image_type(BadgeImageType::Detail)
+                .execute(vec![])
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/admin/v1/badge_images"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "image_key": "img1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        CreateBadgeImageRequestBuilder::new(config.clone())
+            .image_type(BadgeImageType::Detail)
+            .file_name("badge.png")
+            .execute(vec![1, 2, 3])
+            .await
+            .expect("create");
+        CreateBadgeImageRequestBuilder::new(config)
+            .image_type(BadgeImageType::Show)
+            .file_name("badge.png")
+            .execute_with_options(vec![1, 2, 3], RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

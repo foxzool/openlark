@@ -534,4 +534,59 @@ mod tests {
         let header = req.headers().get("Authorization").unwrap();
         assert_eq!(header.to_str().unwrap(), "Bearer static_tenant_token");
     }
+
+    #[tokio::test]
+    async fn offline_fortieth_unit_auth_acquisition_branches() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let token = StaticTokenProvider
+            .get_token(TokenRequest {
+                token_type: AccessTokenType::None,
+                tenant_key: None,
+                app_ticket: None,
+            })
+            .await
+            .expect("none token");
+        assert_eq!(token, "");
+
+        #[derive(Debug)]
+        struct CountingProvider {
+            calls: Arc<AtomicUsize>,
+        }
+        impl TokenProvider for CountingProvider {
+            fn get_token(
+                &self,
+                _request: TokenRequest,
+            ) -> Pin<Box<dyn Future<Output = SDKResult<String>> + Send + '_>> {
+                let calls = Arc::clone(&self.calls);
+                Box::pin(async move {
+                    calls.fetch_add(1, Ordering::SeqCst);
+                    Ok("provider-token".to_string())
+                })
+            }
+        }
+
+        let calls = Arc::new(AtomicUsize::new(0));
+        let token = CountingProvider {
+            calls: Arc::clone(&calls),
+        }
+        .get_token(TokenRequest::app())
+        .await
+        .expect("provider token");
+        assert_eq!(token, "provider-token");
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+        let config = create_test_config_with_cache().with_token_provider(StaticTokenProvider);
+        let option = RequestOption {
+            app_ticket: Some("ticket".to_string()),
+            ..Default::default()
+        };
+        let result = AuthHandler::apply_app_auth(create_test_request_builder(), &config, &option)
+            .await
+            .expect("app auth");
+        let req = result.build().expect("request");
+        let header = req.headers().get("Authorization").expect("auth");
+        assert_eq!(header.to_str().expect("header"), "Bearer static_app_token");
+    }
 }

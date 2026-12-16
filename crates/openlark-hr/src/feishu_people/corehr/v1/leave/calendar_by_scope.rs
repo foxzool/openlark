@@ -192,3 +192,41 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_fortieth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_calendar_by_scope() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(CalendarByScopeRequest::new(config).execute().await.is_err());
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/corehr/v1/leaves/calendar_by_scope"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "calendar_id": "" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        CalendarByScopeRequest::new(config.clone())
+            .start_date("2024-01-01".to_string())
+            .end_date("2024-01-31".to_string())
+            .execute()
+            .await
+            .expect("calendar");
+        CalendarByScopeRequest::new(config)
+            .employee_ids(vec!["emp1".to_string()])
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

@@ -57,3 +57,36 @@ mod tests {
         let _ = request;
     }
 }
+
+#[cfg(test)]
+mod offline_fortieth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_scope_config_create() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/vc/v1/scope_config"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "ok": true }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        CreateScopeConfigRequest::new(config.clone())
+            .execute(serde_json::json!({ "ok": true }))
+            .await
+            .expect("create");
+        CreateScopeConfigRequest::new(config)
+            .execute_with_options(serde_json::json!({ "ok": true }), RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

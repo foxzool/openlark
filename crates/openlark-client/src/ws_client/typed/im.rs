@@ -1557,3 +1557,47 @@ mod tests {
         assert_eq!(missing.user_agent, None);
     }
 }
+
+#[cfg(test)]
+mod offline_fortieth_unit {
+    use super::*;
+    use crate::ws_client::{EventDispatcherHandler, EventHandler};
+
+    struct Noop;
+
+    impl EventHandler for Noop {
+        fn handle(&self, _payload: &[u8]) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn offline_typed_im_handler_and_duplicate_register() {
+        Noop.handle(b"{}").expect("noop");
+        let err = EventDispatcherHandler::builder()
+            .register_im_chat_disbanded_v1(|_event: ImChatDisbandedV1| Ok(()))
+            .expect("first")
+            .register_raw("im.chat.disbanded_v1", Noop)
+            .expect_err("dup");
+        assert!(err.contains("already registered"));
+        let err = EventDispatcherHandler::builder()
+            .register_raw("im.message.recalled_v1", Noop)
+            .expect("raw first")
+            .register_im_message_recalled_v1(|_event: ImMessageRecalledV1| Ok(()))
+            .expect_err("dup");
+        assert!(err.contains("already registered"));
+        let handler = EventDispatcherHandler::builder()
+            .register_im_message_receive_v1(|_event: ImMessageReceiveV1| Ok(()))
+            .expect("register")
+            .build();
+        handler
+            .do_without_validation(br#"{"header":{"event_type":"im.message.receive_v1"}}"#)
+            .expect_err("bad json");
+        let err = EventDispatcherHandler::builder()
+            .register_im_message_receive_v1(|_event: ImMessageReceiveV1| Ok(()))
+            .expect("first")
+            .register_raw("im.message.receive_v1", Noop)
+            .expect_err("dup");
+        assert!(err.contains("already registered"));
+    }
+}

@@ -230,3 +230,59 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_fortieth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_attendance_file_upload() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            UploadRequest::new(config.clone(), " ".to_string(), vec![1])
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            UploadRequest::new(config.clone(), "a".repeat(256), vec![1])
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            UploadRequest::new(config, "../a.png".to_string(), vec![1])
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/attendance/v1/files/upload"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "file": { "file_id": "f1" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        for name in [
+            "a.png", "a.gif", "a.webp", "a.bmp", "a.svg", "a.ico", "a.bin",
+        ] {
+            UploadRequest::new(config.clone(), name.to_string(), vec![1, 2, 3])
+                .execute()
+                .await
+                .expect(name);
+        }
+        UploadRequest::new(config, "a.png".to_string(), vec![1])
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}
