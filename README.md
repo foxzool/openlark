@@ -183,7 +183,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 | openlark-communication | ✅ 完成 | 179 | IM 消息、联系人、群组 |
 | openlark-workflow | ✅ 完成 | 134 | 任务、审批、看板 |
 | openlark-meeting | ✅ 完成 | 108 | 视频会议、日历（会议室均为 old） |
-| openlark-platform | ✅ 完成 | 126 | 平台服务、Transport API |
+| openlark-platform | ✅ 完成 | 127 | 平台服务、Transport API |
 | openlark-mail | ✅ 完成 | 116 | 邮件服务 |
 | openlark-helpdesk | ✅ 完成 | 50 | 帮助台 |
 | openlark-application | ✅ 完成 | 35 | 应用管理 |
