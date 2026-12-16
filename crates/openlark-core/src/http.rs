@@ -725,4 +725,51 @@ mod test {
             panic!("有供给时 app_id 仍不能为空");
         }
     }
+
+    #[derive(Debug, serde::Deserialize)]
+    struct OfflineEmpty {}
+
+    impl crate::api::ApiResponseTrait for OfflineEmpty {}
+
+    #[tokio::test]
+    async fn offline_seventeenth_unit_transport_and_body_limit() {
+        let _default = crate::http::Transport::<OfflineEmpty>::default();
+        let _new = crate::http::Transport::<OfflineEmpty>::new();
+        let server = wiremock::MockServer::start().await;
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .and(wiremock::matchers::path("/open-apis/offline"))
+            .respond_with(
+                wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                    "code": 0, "msg": "success", "data": {}
+                })),
+            )
+            .mount(&server)
+            .await;
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .and(wiremock::matchers::path("/big"))
+            .respond_with(wiremock::ResponseTemplate::new(200).set_body_string("0123456789"))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let req = crate::api::ApiRequest::<OfflineEmpty>::get("/open-apis/offline");
+        crate::http::Transport::<OfflineEmpty>::request(req, &config, None)
+            .await
+            .expect("transport request");
+        let response = config
+            .http_client()
+            .get(format!("{}/big", server.uri()))
+            .send()
+            .await
+            .expect("body");
+        assert!(
+            crate::http::read_body_with_limit(response, 4)
+                .await
+                .is_err()
+        );
+    }
 }

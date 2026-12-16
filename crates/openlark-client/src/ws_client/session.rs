@@ -502,3 +502,31 @@ mod offline_thirteenth_unit {
         );
     }
 }
+
+#[cfg(all(test, feature = "websocket"))]
+mod offline_seventeenth_unit {
+    use super::*;
+    use tokio::io::duplex;
+    use tokio_tungstenite::WebSocketStream;
+    use tokio_tungstenite::tungstenite::protocol::Role;
+
+    #[tokio::test]
+    async fn offline_session_state_transitions_on_duplex() {
+        let (client_io, _peer_io) = duplex(4096);
+        let conn = WebSocketStream::from_raw_socket(client_io, Role::Client, None).await;
+        let mut session = Session::new(
+            1,
+            super::super::client::ClientConfig { ping_interval: 1 },
+            conn,
+            super::super::EventDispatcherHandler::builder().build(),
+            SessionOptions::default(),
+        );
+        assert!(session.ensure_active().is_ok());
+        session.begin_close(None).expect("first close");
+        session.begin_close(None).expect("close is idempotent");
+        assert!(session.ensure_active().is_err());
+        session.state = SessionState::Closed;
+        assert!(session.begin_close(None).is_err());
+        assert!(session.take_connection_closed_if_idle().is_none());
+    }
+}

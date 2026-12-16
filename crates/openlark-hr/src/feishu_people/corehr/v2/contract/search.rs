@@ -301,3 +301,38 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_seventeenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_contract_search_filters_and_options() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v2/contracts/search"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "items": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        SearchRequestBuilder::new(config)
+            .page_size(10)
+            .page_token("tok".to_string())
+            .employee_id("emp".to_string())
+            .name("labor".to_string())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("search options");
+        assert_eq!(SearchResponse::data_format(), ResponseFormat::Data);
+    }
+}

@@ -1523,3 +1523,72 @@ mod severity_tests {
         assert_eq!(format!("{}", ErrorSeverity::Critical), "严重错误");
     }
 }
+
+#[cfg(test)]
+mod offline_seventeenth_unit {
+    use super::*;
+
+    #[test]
+    fn offline_error_code_helpers_cover_remaining_branches() {
+        assert!(ErrorCode::Success.is_success());
+        assert!(!ErrorCode::NotFound.is_success());
+        assert!(ErrorCode::Unauthorized.is_auth_error());
+        assert!(!ErrorCode::NotFound.is_auth_error());
+        assert!(ErrorCode::Forbidden.is_permission_error());
+        assert!(!ErrorCode::NotFound.is_permission_error());
+        assert_eq!(ErrorCode::NotFound.http_status(), Some(404));
+        assert_eq!(ErrorCode::ResponseTooLarge.http_status(), Some(413));
+        assert_eq!(ErrorCode::Unknown.http_status(), None);
+        for (name, expected) in [
+            ("forbidden", ErrorCode::Forbidden),
+            ("api_error", ErrorCode::BusinessError),
+            ("serialization", ErrorCode::SerializationError),
+            ("unknown", ErrorCode::Unknown),
+            ("bad_request", ErrorCode::BadRequest),
+            ("unauthorized", ErrorCode::Unauthorized),
+            ("not_found", ErrorCode::NotFound),
+            ("conflict", ErrorCode::Conflict),
+            ("too_many_requests", ErrorCode::TooManyRequests),
+            ("internal_server_error", ErrorCode::InternalServerError),
+            ("service_unavailable", ErrorCode::ServiceUnavailable),
+        ] {
+            assert_eq!(ErrorCode::for_error_type(name), expected);
+        }
+        assert_eq!(
+            ErrorCode::from_message("config missing"),
+            ErrorCode::ConfigurationError
+        );
+        assert_eq!(
+            ErrorCode::from_message("resource not found"),
+            ErrorCode::NotFound
+        );
+        assert_eq!(
+            ErrorCode::from_message("service unavailable"),
+            ErrorCode::ServiceUnavailable
+        );
+        assert!(ErrorCode::TooManyRequests.should_retry(1));
+        assert!(!ErrorCode::TooManyRequests.should_retry(5));
+        assert!(ErrorCode::NetworkTimeout.should_retry(1));
+        assert!(!ErrorCode::NetworkTimeout.should_retry(3));
+        assert!(ErrorCode::InternalServerError.should_retry(1));
+        assert!(!ErrorCode::InternalServerError.should_retry(2));
+        assert!(ErrorCode::NetworkConnectionFailed.should_retry(1));
+        assert!(!ErrorCode::Success.should_retry(0));
+        assert!(ErrorCode::Success.exponential_backoff_delay(0).is_none());
+        assert!(
+            ErrorCode::TooManyRequests
+                .exponential_backoff_delay(1)
+                .is_some()
+        );
+        assert!(
+            ErrorCode::RateLimitExceeded
+                .exponential_backoff_delay(1)
+                .is_some()
+        );
+        assert!(
+            ErrorCode::NetworkTimeout
+                .exponential_backoff_delay(1)
+                .is_some()
+        );
+    }
+}

@@ -787,3 +787,44 @@ fn assertion_provider_relaxes_secret_and_rejects_marketplace() {
         .expect_err("app_id 仍必填");
     assert!(missing_id.to_string().contains("app_id 不能为空"));
 }
+
+#[test]
+fn offline_seventeenth_unit_config_helpers() {
+    let config = Config::builder()
+        .app_id("ci_app_id")
+        .app_secret("ci_app_secret")
+        .user_refresh_token(" refresh ")
+        .http_client(reqwest::Client::new())
+        .production_http_client()
+        .expect("production client")
+        .high_throughput_http_client()
+        .expect("high throughput client")
+        .low_latency_http_client()
+        .expect("low latency client")
+        .build();
+    let _ = config.http_client();
+    assert_eq!(config.user_refresh_token(), Some(" refresh "));
+    assert!(config.client_assertion_provider().is_none());
+    assert!(!config.summary().friendly_description().is_empty());
+
+    let empty = Config::builder()
+        .app_id("ci_app_id")
+        .app_secret("ci_app_secret")
+        .base_url("")
+        .user_refresh_token("   ")
+        .build();
+    assert!(empty.user_refresh_token().is_none());
+    assert!(empty.validate().is_err());
+    let bad_scheme = Config::builder()
+        .app_id("ci_app_id")
+        .app_secret("ci_app_secret")
+        .base_url("ftp://example.com")
+        .build();
+    assert!(bad_scheme.validate().is_err());
+
+    let mut inner = Config::default().inner.as_ref().clone();
+    Config::apply_env_var(&mut inner, "OPENLARK_APP_TYPE", "self");
+    assert_eq!(inner.app_type, AppType::SelfBuild);
+    Config::apply_env_var(&mut inner, "OPENLARK_APP_TYPE", "marketplace");
+    assert_eq!(inner.app_type, AppType::Marketplace);
+}

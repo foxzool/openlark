@@ -220,3 +220,59 @@ mod tests {
         assert_eq!(request.user_id_type.as_deref(), Some("open_id"));
     }
 }
+
+#[cfg(test)]
+mod offline_seventeenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn ready(config: Arc<Config>) -> PreviewInstanceRequestV4 {
+        PreviewInstanceRequestV4::new(config)
+            .approval_code("appr")
+            .user_id("ou")
+            .department_id("dep")
+            .form("[]")
+            .instance_code("ins")
+            .task_id("task")
+            .user_id_type("open_id")
+    }
+
+    #[tokio::test]
+    async fn offline_instance_preview_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/approval/v4/instances/preview"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "preview_nodes": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        ready(config.clone()).execute().await.expect("preview");
+        ready(config)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("preview options");
+        assert!(
+            PreviewInstanceRequestV4::new(Arc::new(
+                Config::builder().app_id("a").app_secret("b").build()
+            ))
+            .execute()
+            .await
+            .is_err()
+        );
+        assert_eq!(
+            PreviewInstanceResponseV4::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

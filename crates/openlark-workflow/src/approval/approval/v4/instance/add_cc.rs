@@ -174,3 +174,58 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_seventeenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn ready(config: Arc<Config>) -> AddCcInstanceRequestV4 {
+        AddCcInstanceRequestV4::new(config)
+            .instance_code("ins")
+            .cc_user_ids(vec!["ou".to_string()])
+            .comment("ok")
+            .user_id_type("open_id")
+    }
+
+    #[tokio::test]
+    async fn offline_instance_add_cc_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/approval/v4/instances/add_cc"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        ready(config.clone()).execute().await.expect("add cc");
+        ready(config)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("add cc options");
+        let blank = Arc::new(Config::builder().app_id("a").app_secret("b").build());
+        assert!(
+            AddCcInstanceRequestV4::new(blank.clone())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ready(blank)
+                .cc_user_ids(Vec::new())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert_eq!(AddCcInstanceResponseV4::data_format(), ResponseFormat::Data);
+    }
+}

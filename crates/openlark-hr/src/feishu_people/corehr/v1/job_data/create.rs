@@ -272,3 +272,63 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_seventeenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn ready(config: Config) -> CreateRequest {
+        CreateRequest::new(config)
+            .employee_id("emp".to_string())
+            .employee_type_id("type".to_string())
+            .department_id("dep".to_string())
+            .primary_job_data(true)
+            .employment_id("job".to_string())
+            .effective_time("2020-05-01 00:00:00".to_string())
+            .assignment_start_reason("onboarding".to_string())
+            .job_id("job_id".to_string())
+            .position_id("pos".to_string())
+            .start_date("2020-05-01".to_string())
+            .end_date("2021-05-01".to_string())
+            .status(1)
+    }
+
+    #[tokio::test]
+    async fn offline_job_data_create_options_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v1/job_datas"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "job_data_id": "jd1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ready(config)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("create options");
+        let blank = Config::builder().app_id("a").app_secret("b").build();
+        assert!(CreateRequest::new(blank.clone()).execute().await.is_err());
+        assert!(
+            CreateRequest::new(blank)
+                .employee_id("emp".to_string())
+                .employee_type_id("type".to_string())
+                .department_id("dep".to_string())
+                .employment_id("job".to_string())
+                .effective_time("2020-05-01 00:00:00".to_string())
+                .job_id("job_id".to_string())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert_eq!(CreateResponse::data_format(), ResponseFormat::Data);
+    }
+}
