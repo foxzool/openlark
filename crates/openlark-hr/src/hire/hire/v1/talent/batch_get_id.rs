@@ -107,3 +107,53 @@ mod tests {
         let _ = request;
     }
 }
+
+#[cfg(test)]
+mod offline_forty_third_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_plain_config() -> Config {
+        Config::builder().app_id("ci").app_secret("ci").build()
+    }
+
+    #[tokio::test]
+    async fn offline_talent_batch_get_id() {
+        assert!(
+            BatchGetIdRequest::new(offline_plain_config())
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/hire/v1/talents/batch_get_id"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "talent_id_list": [] }
+            })))
+            .mount(&server)
+            .await;
+
+        BatchGetIdRequest::new(offline_mock_config(server.uri()))
+            .add_talent_id("tal_43".into())
+            .execute()
+            .await
+            .expect("get");
+        BatchGetIdRequest::new(offline_mock_config(server.uri()))
+            .talent_ids(vec!["tal_43".into()])
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

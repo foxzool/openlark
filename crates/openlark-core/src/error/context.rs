@@ -418,3 +418,29 @@ mod tests {
         assert!(cloned.timestamp() > original.timestamp());
     }
 }
+
+#[cfg(test)]
+mod offline_forty_third_unit {
+    use super::*;
+
+    #[test]
+    fn offline_error_context_display_and_default() {
+        let mut filled = ErrorContext::default();
+        filled.add_context("endpoint", "/open-apis");
+        filled.add_context("method", "GET");
+        filled.set_user_message("offline");
+        filled.set_request_id("req-43");
+        filled.set_operation("debug");
+        filled.set_component("core");
+        filled.timestamp = Some(std::time::UNIX_EPOCH);
+        let text = filled.debug_format();
+        assert!(text.contains("时间:"));
+        assert!(text.contains("组件: core"));
+        assert!(text.contains("操作: debug"));
+        assert!(text.contains("请求ID: req-43"));
+        assert!(text.contains("endpoint"));
+        assert!(text.contains("用户消息: offline"));
+        assert_eq!(filled.to_string(), text);
+        let _ = ErrorContextBuilder::default().build();
+    }
+}

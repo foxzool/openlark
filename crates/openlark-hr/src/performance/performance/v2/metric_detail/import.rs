@@ -302,3 +302,61 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_third_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_plain_config() -> Config {
+        Config::builder().app_id("ci").app_secret("ci").build()
+    }
+
+    #[tokio::test]
+    async fn offline_metric_detail_import_remaining() {
+        assert!(
+            ImportRequest::new(offline_plain_config(), "sem_43".into(), "tok".into())
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/performance/v2/metric_details/import"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "import_record_id": "imp_43" }
+            })))
+            .mount(&server)
+            .await;
+
+        ImportRequest::new(
+            offline_mock_config(server.uri()),
+            "sem_43".into(),
+            "tok".into(),
+        )
+        .user_id_type("open_id".into())
+        .add_metric_detail(ImportedMetric {
+            reviewee_user_id: "ou_43".into(),
+            metric_id: "m_43".into(),
+            fields: vec![ImportedMetricField {
+                field_id: "f_43".into(),
+                field_value: Some("1".into()),
+                field_value_person: None,
+            }],
+        })
+        .execute_with_options(openlark_core::req_option::RequestOption::default())
+        .await
+        .expect("options");
+    }
+}

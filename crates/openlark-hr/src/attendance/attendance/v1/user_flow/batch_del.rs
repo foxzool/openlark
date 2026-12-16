@@ -182,3 +182,49 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_third_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_plain_config() -> Config {
+        Config::builder().app_id("ci").app_secret("ci").build()
+    }
+
+    #[tokio::test]
+    async fn offline_user_flow_batch_del_remaining() {
+        assert!(
+            BatchDelUserFlowRequest::new(offline_plain_config())
+                .record_ids(vec!["  ".into()])
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/attendance/v1/user_flows/batch_del"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "success_record_ids": ["rec_43"], "fail_record_ids": [] }
+            })))
+            .mount(&server)
+            .await;
+
+        BatchDelUserFlowRequest::new(offline_mock_config(server.uri()))
+            .record_ids(vec!["rec_43".into()])
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

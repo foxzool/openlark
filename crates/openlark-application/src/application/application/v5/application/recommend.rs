@@ -238,3 +238,54 @@ mod tests {
         assert!(query.contains("recommend_type=user_unremovable"));
     }
 }
+
+#[cfg(test)]
+mod offline_forty_third_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_arc_mock(base: String) -> std::sync::Arc<Config> {
+        std::sync::Arc::new(offline_mock_config(base))
+    }
+
+    #[tokio::test]
+    async fn offline_recommend_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/application/v5/applications/recommend"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "app_list": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+
+        GetRecommendedAppsRequest::new(offline_arc_mock(server.uri()))
+            .language("zh_cn")
+            .page_token("tok")
+            .page_size(10)
+            .execute()
+            .await
+            .expect("recommend");
+        GetRecommendedAppsRequest::new(offline_arc_mock(server.uri()))
+            .language("en_us")
+            .page_token("tok2")
+            .page_size(20)
+            .execute_with_options(
+                RequestOption::builder()
+                    .user_access_token("user-token")
+                    .build(),
+            )
+            .await
+            .expect("options");
+    }
+}

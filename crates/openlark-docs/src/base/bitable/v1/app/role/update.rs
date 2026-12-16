@@ -192,3 +192,89 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_third_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_plain_config() -> Config {
+        Config::builder().app_id("ci").app_secret("ci").build()
+    }
+
+    fn table_role() -> TableRole {
+        TableRole {
+            table_perm: 0,
+            table_name: None,
+            table_id: None,
+            rec_rule: None,
+            field_perm: None,
+            allow_add_record: None,
+            allow_delete_record: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_role_update_remaining() {
+        let roles = vec![table_role(); 101];
+        assert!(
+            UpdateAppRoleRequest::new(offline_plain_config())
+                .app_token("app_43".into())
+                .role_id("role_43".into())
+                .role_name("role".into())
+                .table_roles(roles)
+                .execute()
+                .await
+                .is_err()
+        );
+        let blocks = (0..101)
+            .map(|i| BlockRole {
+                block_id: format!("blk_{i}"),
+                block_perm: 0,
+            })
+            .collect();
+        assert!(
+            UpdateAppRoleRequest::new(offline_plain_config())
+                .app_token("app_43".into())
+                .role_id("role_43".into())
+                .role_name("role".into())
+                .table_roles(vec![table_role()])
+                .block_roles(blocks)
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path("/open-apis/bitable/v1/apps/app_43/roles/role_43"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "role": { "role_name": "role", "table_roles": [] } }
+            })))
+            .mount(&server)
+            .await;
+
+        UpdateAppRoleRequest::new(offline_mock_config(server.uri()))
+            .app_token("app_43".into())
+            .role_id("role_43".into())
+            .role_name("role".into())
+            .table_roles(vec![table_role()])
+            .block_roles(vec![BlockRole {
+                block_id: "blk_43".into(),
+                block_perm: 1,
+            }])
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

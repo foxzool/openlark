@@ -293,3 +293,80 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_third_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_arc_mock(base: String) -> std::sync::Arc<Config> {
+        std::sync::Arc::new(offline_mock_config(base))
+    }
+
+    #[tokio::test]
+    async fn offline_spark_export_remaining() {
+        assert!(
+            ExportSparkAppBody {
+                app_id: Some("a".repeat(101)),
+                ..ExportSparkAppBody::default()
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            ExportSparkAppBody {
+                meta_token: Some("t".repeat(201)),
+                ..ExportSparkAppBody::default()
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            ExportSparkAppBody {
+                app_id: Some("app_43".into()),
+                checkpoint_id: Some("not-int".into()),
+                ..ExportSparkAppBody::default()
+            }
+            .validate()
+            .is_err()
+        );
+        ExportSparkAppBody {
+            meta_token: Some("meta_43".into()),
+            checkpoint_id: Some("0".into()),
+            ..ExportSparkAppBody::default()
+        }
+        .validate()
+        .expect("meta token");
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/spark/v1/apps/export"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .insert_header("content-type", "application/octet-stream")
+                    .insert_header("content-disposition", "attachment; filename=\"app_43.zip\"")
+                    .set_body_bytes(b"PK".to_vec()),
+            )
+            .mount(&server)
+            .await;
+
+        ExportSparkAppRequest::new(offline_arc_mock(server.uri()))
+            .execute(ExportSparkAppBody {
+                meta_token: Some("meta_43".into()),
+                checkpoint_id: Some("0".into()),
+                ..ExportSparkAppBody::default()
+            })
+            .await
+            .expect("export");
+    }
+}
