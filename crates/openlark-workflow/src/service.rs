@@ -743,6 +743,75 @@ mod tests {
         assert_eq!(action.form.as_deref(), Some("[{}]"));
     }
 
+    #[cfg(feature = "v2")]
+    #[tokio::test]
+    async fn list_tasks_all_follows_pagination() {
+        use wiremock::matchers::{method, path, query_param};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/task/v2/tasks"))
+            .and(query_param("page_token", "page_2"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "has_more": false,
+                    "items": [{
+                        "task_guid": "task_2",
+                        "summary": "第二页",
+                        "status": "todo",
+                        "created_at": "1",
+                        "updated_at": "1"
+                    }]
+                }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/task/v2/tasks"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "has_more": true,
+                    "page_token": "page_2",
+                    "items": [{
+                        "task_guid": "task_1",
+                        "summary": "第一页",
+                        "status": "todo",
+                        "created_at": "1",
+                        "updated_at": "1"
+                    }]
+                }
+            })))
+            .mount(&server)
+            .await;
+
+        let service = WorkflowService::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let items = service
+            .list_tasks_all(
+                WorkflowTaskListQuery::for_tasklist("tasklist_123")
+                    .section_guid("section_456")
+                    .filter("status = incomplete")
+                    .sort(json!([{"field": "due", "order": "asc"}]))
+                    .user_type("open_id")
+                    .page_size(50),
+            )
+            .await
+            .expect("list tasks");
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].summary, "第一页");
+    }
+
     /// #572：create_task helper 透传高频字段并返回业务 CreateTaskResponse。
     #[cfg(feature = "v2")]
     #[tokio::test]

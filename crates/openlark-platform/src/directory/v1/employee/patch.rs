@@ -277,6 +277,58 @@ impl EmployeePatchRequestBuilder {
     }
 }
 
+#[cfg(test)]
+mod builder_coverage_tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    #[test]
+    fn employee_patch_builder_sets_optional_fields() {
+        let mut i18n = HashMap::new();
+        i18n.insert("zh_cn".to_string(), "张三".to_string());
+        let builder = EmployeePatchRequestBuilder::new(Config::default(), "emp_1")
+            .name("张三")
+            .name_i18n(i18n)
+            .another_name("三三")
+            .mobile("13800000000")
+            .custom_employee_id("E001")
+            .avatar_key("avatar")
+            .background_image_key("bg")
+            .email("a@example.com")
+            .enterprise_email("a@corp.example")
+            .gender(1)
+            .description("desc")
+            .leader_id("leader")
+            .work_country_or_region("CN")
+            .work_place_id("place")
+            .work_station("A1")
+            .job_number("J1")
+            .extension_number("8001")
+            .join_date("2026-01-01")
+            .employment_type(1)
+            .job_title_id("title")
+            .job_level_id("level")
+            .job_family_id("family")
+            .resign_date("2026-12-01")
+            .resign_reason("other")
+            .resign_remark("note")
+            .resign_type("voluntary")
+            .is_frozen(false)
+            .employee_id_type("employee_id")
+            .department_id_type("department_id")
+            .dotted_line_leader_ids(["leader_2"])
+            .employee_order_in_departments(vec![])
+            .department_order(UserDepartmentSortInfo {
+                department_id: "dep_1".into(),
+                order_weight_in_deparment: None,
+                order_weight_among_deparments: None,
+                is_main_department: Some(true),
+            });
+        assert_eq!(builder.employee.mobile.as_deref(), Some("13800000000"));
+        assert_eq!(builder.employee_id_type.as_deref(), Some("employee_id"));
+    }
+}
+
 /// 更新员工信息请求体
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct EmployeePatchBody {

@@ -487,4 +487,183 @@ mod tests {
             "root_token"
         );
     }
+
+    fn folder_meta_body() -> serde_json::Value {
+        json!({
+            "code": 0,
+            "msg": "success",
+            "data": {
+                "data": {
+                    "folder_token": "folder_token",
+                    "title": "资料",
+                    "folder_type": "folder",
+                    "create_time": 1,
+                    "update_time": 2,
+                    "owner": null
+                }
+            }
+        })
+    }
+
+    #[tokio::test]
+    async fn explorer_v2_execute_covers_remaining_requests() {
+        let (server, config, option) = tenant_test_transport().await;
+        Mock::given(method("GET"))
+            .and(path(
+                "/open-apis/drive/explorer/v2/folder/folder_token/meta",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(folder_meta_body()))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/drive/explorer/v2/file/folder_token"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "data": { "file_token": "file_1", "title": "doc", "doc_type": "docx", "create_time": 1 } }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/drive/explorer/v2/file/copy/files/file_1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "data": { "file_token": "file_2", "title": "copy" } }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("DELETE"))
+            .and(path("/open-apis/drive/explorer/v2/file/docs/doc_1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": { "data": { "success": true, "error": null } }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("DELETE"))
+            .and(path("/open-apis/drive/explorer/v2/file/spreadsheets/sht_1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": { "data": { "success": true, "error": null } }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/drive/v1/files"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "files": [{ "token": "file_1", "name": "Alpha", "type": "folder", "created_time": "1", "modified_time": "2" }],
+                    "has_more": false,
+                    "next_page_token": null
+                }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/drive/explorer/v2/folder/folder_token"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "data": { "folder_token": "new_folder", "title": "子目录", "create_time": 1 } }
+            })))
+            .mount(&server)
+            .await;
+
+        GetFolderMetaRequest::new(config.clone(), "folder_token")
+            .execute()
+            .await
+            .expect("folder meta");
+        CreateFileRequest::new(
+            config.clone(),
+            "folder_token",
+            CreateFileParams {
+                title: "doc".into(),
+                parent_type: "docx".into(),
+                file_extension: None,
+            },
+        )
+        .execute()
+        .await
+        .expect("create file");
+        CopyFileRequest::new(
+            config.clone(),
+            "file_1",
+            CopyFileParams {
+                folder_token: "folder_token".into(),
+                name: Some("copy".into()),
+            },
+        )
+        .execute()
+        .await
+        .expect("copy");
+        DeleteDocRequest::new(config.clone(), "doc_1")
+            .execute()
+            .await
+            .expect("delete doc");
+        DeleteSheetRequest::new(config.clone(), "sht_1")
+            .execute()
+            .await
+            .expect("delete sheet");
+        GetFolderChildrenRequest::new(
+            config.clone(),
+            "folder_token",
+            Some(GetFolderChildrenParams {
+                page_size: Some(20),
+                page_token: None,
+                doc_type: Some("folder".into()),
+            }),
+        )
+        .execute()
+        .await
+        .expect("children");
+        CreateFolderRequest::new(
+            config,
+            "folder_token",
+            CreateFolderParams {
+                title: "子目录".into(),
+            },
+        )
+        .execute_with_options(option)
+        .await
+        .expect("create folder");
+
+        assert_eq!(FolderMetaResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(CreateFileResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(CopyFileResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(
+            GetFolderChildrenResponse::data_format(),
+            ResponseFormat::Data
+        );
+        assert_eq!(CreateFolderResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(DeleteFileResponse::data_format(), ResponseFormat::Data);
+    }
+
+    #[tokio::test]
+    async fn explorer_v2_rejects_blank_tokens() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(
+            GetFolderMetaRequest::new(config.clone(), "  ")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            CreateFileRequest::new(
+                config.clone(),
+                "folder",
+                CreateFileParams {
+                    title: " ".into(),
+                    parent_type: "docx".into(),
+                    file_extension: None,
+                },
+            )
+            .execute()
+            .await
+            .is_err()
+        );
+    }
 }

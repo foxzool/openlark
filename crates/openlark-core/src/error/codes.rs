@@ -1317,6 +1317,152 @@ mod tests {
         assert_eq!(ErrorCode::Unauthorized.log_level(), "error");
         assert_eq!(ErrorCode::InternalServerError.log_level(), "error");
     }
+
+    fn all_error_codes() -> &'static [ErrorCode] {
+        &[
+            ErrorCode::Success,
+            ErrorCode::BadRequest,
+            ErrorCode::Unauthorized,
+            ErrorCode::Forbidden,
+            ErrorCode::NotFound,
+            ErrorCode::MethodNotAllowed,
+            ErrorCode::Conflict,
+            ErrorCode::TooManyRequests,
+            ErrorCode::InternalServerError,
+            ErrorCode::BadGateway,
+            ErrorCode::ServiceUnavailable,
+            ErrorCode::GatewayTimeout,
+            ErrorCode::AppTicketInvalid,
+            ErrorCode::AppStatusException,
+            ErrorCode::AppPermissionDenied,
+            ErrorCode::AccessTokenInvalid,
+            ErrorCode::AccessTokenFormatInvalid,
+            ErrorCode::AppAccessTokenInvalid,
+            ErrorCode::TenantAccessTokenInvalid,
+            ErrorCode::SsoTokenInvalid,
+            ErrorCode::PermissionMissing,
+            ErrorCode::AccessTokenNoPermission,
+            ErrorCode::AccessTokenExpiredV2,
+            ErrorCode::UserSessionInvalid,
+            ErrorCode::UserSessionNotFound,
+            ErrorCode::UserSessionTimeout,
+            ErrorCode::UserIdentityInvalid,
+            ErrorCode::UserTypeNotSupportedV2,
+            ErrorCode::UserIdentityMismatch,
+            ErrorCode::UserIdInvalid,
+            ErrorCode::OpenIdInvalid,
+            ErrorCode::UnionIdInvalid,
+            ErrorCode::AppNotInstalled,
+            ErrorCode::UserNotFound,
+            ErrorCode::UserStatusException,
+            ErrorCode::DepartmentNotFound,
+            ErrorCode::ChatNotFound,
+            ErrorCode::ChatTypeNotSupported,
+            ErrorCode::MessageNotFound,
+            ErrorCode::MessageTypeNotSupported,
+            ErrorCode::FileNotFound,
+            ErrorCode::FileSizeExceeded,
+            ErrorCode::FileTypeNotSupported,
+            ErrorCode::CalendarNotFound,
+            ErrorCode::EventNotFound,
+            ErrorCode::EventConflict,
+            ErrorCode::DocumentNotFound,
+            ErrorCode::DocumentPermissionDenied,
+            ErrorCode::DocumentLocked,
+            ErrorCode::SheetNotFound,
+            ErrorCode::TableNotFound,
+            ErrorCode::NetworkTimeout,
+            ErrorCode::NetworkConnectionFailed,
+            ErrorCode::DnsResolutionFailed,
+            ErrorCode::SslCertificateError,
+            ErrorCode::ConnectionRefused,
+            ErrorCode::SerializationError,
+            ErrorCode::DataFormatError,
+            ErrorCode::EncodingError,
+            ErrorCode::AuthenticationFailed,
+            ErrorCode::PermissionDenied,
+            ErrorCode::TokenExpired,
+            ErrorCode::InvalidSignature,
+            ErrorCode::ValidationError,
+            ErrorCode::MissingRequiredParameter,
+            ErrorCode::InvalidParameterFormat,
+            ErrorCode::ParameterOutOfRange,
+            ErrorCode::BusinessError,
+            ErrorCode::OperationNotSupported,
+            ErrorCode::ResourceConflict,
+            ErrorCode::InternalError,
+            ErrorCode::ConfigurationError,
+            ErrorCode::ResourceExhausted,
+            ErrorCode::RateLimitExceeded,
+            ErrorCode::ResponseTooLarge,
+            ErrorCode::CacheMiss,
+            ErrorCode::CacheServiceUnavailable,
+            ErrorCode::SecurityPolicyViolation,
+            ErrorCode::AccessDenied,
+            ErrorCode::Unknown,
+        ]
+    }
+
+    #[test]
+    fn every_error_code_round_trips_and_exposes_metadata() {
+        for code in all_error_codes() {
+            assert_eq!(ErrorCode::from_code(code.as_code()), *code, "{code:?}");
+            assert!(!code.description().is_empty(), "{code:?} description");
+            let _ = code.category();
+            let _ = code.is_client_error();
+            let _ = code.is_server_error();
+            let _ = code.is_network_error();
+            let _ = code.is_retryable();
+            let _ = code.suggested_retry_delay();
+            let _ = code.severity();
+            let _ = code.recovery_suggestion();
+            let _ = code.is_user_error();
+            let _ = code.is_system_error();
+            let _ = code.log_level();
+            let display = format!("{code}");
+            assert!(!display.is_empty());
+        }
+        assert_eq!(ErrorCode::from_code(250), ErrorCode::Success);
+        assert_eq!(ErrorCode::from_http_status(400), ErrorCode::BadRequest);
+        assert_eq!(ErrorCode::from_http_status(401), ErrorCode::Unauthorized);
+        assert_eq!(ErrorCode::from_http_status(403), ErrorCode::Forbidden);
+        assert_eq!(
+            ErrorCode::from_http_status(405),
+            ErrorCode::MethodNotAllowed
+        );
+        assert_eq!(ErrorCode::from_http_status(409), ErrorCode::Conflict);
+        assert_eq!(ErrorCode::from_http_status(429), ErrorCode::TooManyRequests);
+        assert_eq!(ErrorCode::from_http_status(502), ErrorCode::BadGateway);
+        assert_eq!(
+            ErrorCode::from_http_status(503),
+            ErrorCode::ServiceUnavailable
+        );
+        assert_eq!(ErrorCode::from_http_status(504), ErrorCode::GatewayTimeout);
+        assert_eq!(
+            ErrorCode::from_message("timeout"),
+            ErrorCode::NetworkConnectionFailed
+        );
+        assert_eq!(
+            ErrorCode::from_message("dns lookup failed"),
+            ErrorCode::NetworkConnectionFailed
+        );
+        assert_eq!(
+            ErrorCode::for_error_type("permission"),
+            ErrorCode::PermissionDenied
+        );
+        assert_eq!(
+            ErrorCode::for_error_type("configuration"),
+            ErrorCode::ConfigurationError
+        );
+        assert_eq!(
+            ErrorCode::for_error_type("internal"),
+            ErrorCode::InternalError
+        );
+        assert_eq!(
+            ErrorCode::for_error_type("TokenExpired"),
+            ErrorCode::TokenExpired
+        );
+    }
 }
 
 #[cfg(test)]

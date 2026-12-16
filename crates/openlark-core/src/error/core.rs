@@ -1614,4 +1614,123 @@ mod tests {
         assert!(!bad.is_retryable());
         assert!(bad.retry_delay(0).is_none());
     }
+
+    #[test]
+    fn error_builder_covers_every_kind_and_optional_field() {
+        let source = std::io::Error::other("builder-source");
+        let network = CoreError::network_builder()
+            .message("net")
+            .source(source)
+            .policy(RetryPolicy::default())
+            .request_id("req-n")
+            .operation("op")
+            .component("core")
+            .user_message("网络异常")
+            .context("k", "v")
+            .build();
+        assert!(matches!(network, CoreError::Network(_)));
+        assert_eq!(
+            ErrorTrait::user_message(&network),
+            Some("网络连接异常，请稍后重试")
+        );
+        assert_eq!(ErrorTrait::error_type(&network), ErrorType::Network);
+
+        let auth = CoreError::authentication_builder()
+            .message("auth")
+            .code(ErrorCode::AuthenticationFailed)
+            .build();
+        assert_eq!(auth.code(), ErrorCode::AuthenticationFailed);
+
+        let api = CoreError::api_builder()
+            .message("api")
+            .raw_code(404)
+            .endpoint("/v1")
+            .code(ErrorCode::NotFound)
+            .build();
+        assert!(api.is_api_error());
+
+        let validation = CoreError::validation_builder()
+            .message("bad field")
+            .field("name")
+            .build();
+        assert_eq!(ErrorTrait::error_type(&validation), ErrorType::Validation);
+
+        let configuration = CoreError::builder(BuilderKind::Configuration)
+            .message("cfg")
+            .build();
+        assert_eq!(configuration.code(), ErrorCode::ConfigurationError);
+
+        let serialization = CoreError::builder(BuilderKind::Serialization)
+            .message("json")
+            .build();
+        assert_eq!(serialization.code(), ErrorCode::SerializationError);
+
+        let business = CoreError::business_builder().message("biz").build();
+        assert_eq!(ErrorTrait::error_type(&business), ErrorType::Business);
+
+        let timeout = CoreError::builder(BuilderKind::Timeout)
+            .message("slow")
+            .duration(Duration::from_secs(3))
+            .operation("fetch")
+            .build();
+        assert_eq!(
+            ErrorTrait::user_message(&timeout),
+            Some("请求超时，请稍后重试")
+        );
+
+        let rate = CoreError::builder(BuilderKind::RateLimit)
+            .message("limit")
+            .limit(10)
+            .window(Duration::from_secs(1))
+            .reset_after(Duration::from_secs(2))
+            .build();
+        assert_eq!(ErrorTrait::error_type(&rate), ErrorType::RateLimit);
+
+        let unavailable = CoreError::builder(BuilderKind::ServiceUnavailable)
+            .message("down")
+            .service("im")
+            .retry_after(Duration::from_secs(5))
+            .build();
+        assert_eq!(
+            ErrorTrait::user_message(&unavailable),
+            Some("服务暂不可用，请稍后重试")
+        );
+
+        let internal = CoreError::builder(BuilderKind::Internal)
+            .message("boom")
+            .build();
+        assert_eq!(ErrorTrait::user_message(&internal), Some("boom"));
+
+        for err in [
+            network,
+            auth,
+            api,
+            validation,
+            configuration,
+            serialization,
+            business,
+            timeout,
+            rate,
+            unavailable,
+            internal,
+            CoreError::validation("field", "msg"),
+            CoreError::api_data_error("empty"),
+            CoreError::network_msg("plain"),
+            CoreError::authentication("plain"),
+            timeout_error(Duration::from_secs(1), Some("op".into())),
+            rate_limit_error(1, Duration::from_secs(1), Some(Duration::from_secs(2))),
+            service_unavailable_error("svc", Some(Duration::from_secs(1))),
+        ] {
+            let cloned = err.clone();
+            assert_eq!(cloned.error_type(), err.error_type());
+            assert!(!cloned.message().is_empty());
+            let _ = cloned.kind();
+            let _ = ErrorTrait::context(&cloned);
+        }
+
+        let json_err = serde_json::from_str::<serde_json::Value>("{").unwrap_err();
+        let ser: CoreError = json_err.into();
+        assert_eq!(ErrorTrait::error_type(&ser), ErrorType::Serialization);
+        assert!(ErrorTrait::user_message(&ser).is_some());
+    }
 }

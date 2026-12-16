@@ -12,8 +12,8 @@ use serde_json::{Value, json};
 use tokio::sync::oneshot;
 
 use super::{
-    CardDocument, ChannelError, ChatKind, DmMode, GroupAllowlist, InboundContent, InboundPolicy,
-    LarkChannel, MessageId, MessageRecipient, Outbound, RejectReason, SentMessage,
+    CardAck, CardDocument, ChannelError, ChatKind, DmMode, GroupAllowlist, InboundContent,
+    InboundPolicy, LarkChannel, MessageId, MessageRecipient, Outbound, RejectReason, SentMessage,
 };
 use crate::ws_client::im::{
     ImMention, ImMessageReceiveV1, ImMessageReceiveV1Event, ImMessageSender, ImReceivedMessage,
@@ -793,6 +793,48 @@ async fn channel_installs_auth_token_provider() {
         .await
         .expect("marker");
     assert_eq!(token, "tenant-token-marker");
+}
+
+#[test]
+fn channel_policy_card_and_message_id_helpers() {
+    let id = MessageId::new("om_1").expect("id");
+    assert_eq!(id.as_ref(), "om_1");
+    assert!(matches!(
+        MessageId::new("  "),
+        Err(ChannelError::MissingMessageId)
+    ));
+
+    let policy = InboundPolicy::default()
+        .require_mention(false)
+        .respond_to_mention_all(true)
+        .groups(GroupAllowlist::unrestricted())
+        .dm(DmMode::Disabled);
+    assert_eq!(policy, {
+        InboundPolicy::default()
+            .require_mention(false)
+            .respond_to_mention_all(true)
+            .groups(GroupAllowlist::Unrestricted)
+            .dm(DmMode::Disabled)
+    });
+
+    let only = GroupAllowlist::only(["oc_1", "  "]).expect("allowlist");
+    match only {
+        GroupAllowlist::Only(ids) => assert!(ids.contains("oc_1")),
+        GroupAllowlist::Unrestricted => panic!("expected allowlist"),
+    }
+    assert!(GroupAllowlist::only(Vec::<String>::new()).is_err());
+    assert!(DmMode::allowlist(["ou_1"]).is_ok());
+    assert!(DmMode::allowlist(Vec::<String>::new()).is_err());
+
+    assert!(CardDocument::from_value(serde_json::json!(null)).is_err());
+    assert!(CardDocument::from_value(serde_json::json!({})).is_err());
+    let card = CardDocument::from_value(serde_json::json!({"schema": "2.0"})).expect("card");
+    let ack = CardAck::empty();
+    let _ = format!("{ack:?}");
+    let toast = CardAck::toast("ok");
+    let _ = format!("{toast:?}");
+    let replaced = CardAck::replace(card).after(async { Ok(()) });
+    let _ = format!("{replaced:?}");
 }
 
 async fn wait_until(mut pred: impl FnMut() -> bool) {

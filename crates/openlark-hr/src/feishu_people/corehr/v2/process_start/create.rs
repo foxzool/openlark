@@ -248,3 +248,55 @@ impl ProcessStartRequest {
         Transport::request_typed(request, &self.config, Some(option), "发起流程").await
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn process_start_covers_builder_and_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v2/process_start"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": { "process_id": "proc_1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        assert!(
+            ProcessStartRequest::new(config.clone())
+                .execute()
+                .await
+                .is_err()
+        );
+        let resp = ProcessStartRequest::new(config)
+            .flow_definition_id("flow_1")
+            .initiator_id("user_1")
+            .system_initiator(false)
+            .flow_data(vec![])
+            .user_id_type("open_id")
+            .department_id_type("open_department_id")
+            .body(ProcessStartBody {
+                flow_definition_id: "flow_1".into(),
+                initiator_id: Some("user_1".into()),
+                system_initiator: Some(false),
+                flow_data: None,
+            })
+            .execute()
+            .await
+            .expect("process start");
+        assert_eq!(resp.process_id.as_deref(), Some("proc_1"));
+        assert_eq!(ProcessStartResponse::data_format(), ResponseFormat::Data);
+    }
+}

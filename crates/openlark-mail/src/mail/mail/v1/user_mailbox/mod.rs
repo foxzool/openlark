@@ -152,3 +152,35 @@ pub mod template;
 pub mod thread;
 
 pub mod delete;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use openlark_core::config::Config;
+
+    #[test]
+    fn user_mailbox_accessors_build_child_resources() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let mailbox = UserMailbox::new(config, "mb_1");
+        let _ = mailbox.alias();
+        let _ = mailbox.event();
+        let _ = mailbox.folder();
+        let _ = mailbox.mail_contact();
+        let _ = mailbox.message();
+        let _ = mailbox.rule();
+        let _ = mailbox.allow_sender();
+        let _ = mailbox.blocked_sender();
+        let _ = mailbox.get_auto_reply();
+        let _ = mailbox.update_auto_reply();
+        let _ = mailbox.download_url_auto_reply_image();
+        let _ = mailbox.profile();
+        let _ = mailbox.search();
+        let _ = mailbox.cancel_scheduled_send("msg_1");
+        let _ = mailbox.get_signatures();
+    }
+}

@@ -580,4 +580,37 @@ mod tests {
             Some(&RecordFieldValue::SingleId("user_123".to_string()))
         );
     }
+
+    #[test]
+    fn record_fields_round_trip_and_remaining_builders() {
+        let fields = RecordFieldsBuilder::default()
+            .add_user_ids("成员", vec!["u1".into(), "u2".into()])
+            .add_attachment(
+                "附件",
+                AttachmentInfo {
+                    file_token: "tok".into(),
+                    file_name: "a.txt".into(),
+                    file_size: 3,
+                    file_type: "text/plain".into(),
+                    file_url: "https://example.com/a.txt".into(),
+                    upload_time: None,
+                    uploader_id: None,
+                },
+            )
+            .add_link(
+                "链接",
+                LinkInfo {
+                    record_id: "rec_1".into(),
+                    table_name: Some("表".into()),
+                    field_name: Some("名称".into()),
+                },
+            )
+            .build();
+
+        let encoded = serde_json::to_value(&fields).expect("serialize fields");
+        let decoded: RecordFields = serde_json::from_value(encoded).expect("deserialize fields");
+        assert!(decoded.contains_key("成员"));
+        assert!(decoded.contains_key("附件"));
+        assert!(decoded.contains_key("链接"));
+    }
 }

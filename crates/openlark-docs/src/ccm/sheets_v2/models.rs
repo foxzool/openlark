@@ -842,4 +842,141 @@ mod tests {
             Some("spreadsheet_id_123".to_string())
         );
     }
+
+    #[test]
+    fn sheets_v2_request_validation_and_custom_deserializers() {
+        assert!(
+            ReadMultipleRangesRequest {
+                spreadsheet_token: "token".into(),
+                ranges: vec![],
+                include_format: None,
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            ReadMultipleRangesRequest {
+                spreadsheet_token: "token".into(),
+                ranges: (0..11).map(|i| format!("A{i}")).collect(),
+                include_format: None,
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            ReadMultipleRangesRequest {
+                spreadsheet_token: "token".into(),
+                ranges: vec!["A1".into()],
+                include_format: None,
+            }
+            .validate()
+            .is_ok()
+        );
+
+        let multi: ReadMultipleRangesResponse = serde_json::from_str(
+            r#"{"spreadsheetId":"s1","valueRanges":[{"range":"A1:B1","majorDimension":"ROWS","values":[["1","2"]]}]}"#,
+        )
+        .unwrap();
+        assert_eq!(multi.spreadsheet_id.as_deref(), Some("s1"));
+        assert_eq!(multi.value_ranges.as_ref().map(Vec::len), Some(1));
+
+        let empty_range: ReadSingleRangeResponse =
+            serde_json::from_str(r#"{"valueRange":{}}"#).unwrap();
+        assert!(empty_range.value_range.is_none());
+
+        assert!(
+            WriteSingleRangeRequest {
+                spreadsheet_token: "".into(),
+                range: "A1".into(),
+                values: vec![vec![serde_json::json!("x")]],
+                value_input_option: None,
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            WriteSingleRangeRequest {
+                spreadsheet_token: "t".into(),
+                range: "".into(),
+                values: vec![vec![serde_json::json!("x")]],
+                value_input_option: None,
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            WriteSingleRangeRequest {
+                spreadsheet_token: "t".into(),
+                range: "A1".into(),
+                values: vec![],
+                value_input_option: None,
+            }
+            .validate()
+            .is_err()
+        );
+
+        assert!(
+            WriteMultipleRangesRequest {
+                spreadsheet_token: "t".into(),
+                data: vec![],
+                value_input_option: None,
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            AppendDataRequest {
+                spreadsheet_token: "t".into(),
+                range: "".into(),
+                values: vec![vec![serde_json::json!(1)]],
+                value_input_option: None,
+                insert_data_option: None,
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            InsertDimensionRequest {
+                spreadsheet_token: "t".into(),
+                dimension: "BAD".into(),
+                start_index: 0,
+                end_index: 1,
+                inherit_style_before: None,
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            SetCellStyleRequest {
+                spreadsheet_token: "".into(),
+                range: "A1".into(),
+                style: Default::default(),
+            }
+            .validate()
+            .is_err()
+        );
+
+        assert_eq!(ReadSingleRangeResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(
+            ReadMultipleRangesResponse::data_format(),
+            ResponseFormat::Data
+        );
+        assert_eq!(
+            WriteSingleRangeResponse::data_format(),
+            ResponseFormat::Data
+        );
+        assert_eq!(
+            WriteMultipleRangesResponse::data_format(),
+            ResponseFormat::Data
+        );
+        assert_eq!(AppendDataResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(InsertDimensionResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(DeleteDimensionResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(
+            BatchUpdateSheetResponse::data_format(),
+            ResponseFormat::Data
+        );
+        assert_eq!(GetSheetMetaResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(SetCellStyleResponse::data_format(), ResponseFormat::Data);
+    }
 }

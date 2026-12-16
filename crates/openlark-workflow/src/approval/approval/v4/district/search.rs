@@ -87,3 +87,42 @@ impl SearchDistrictsRequest {
         Transport::request_typed(request, &self.config, Some(option), "搜索地理库信息").await
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn search_districts_covers_builder_and_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/approval/v4/districts/search"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "items": [{ "id": "d1", "name": "北京", "level": "province" }] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let resp = SearchDistrictsRequest::new(config)
+            .locale("zh-CN")
+            .district_ids(vec!["d1".into()])
+            .keyword("北京")
+            .execute()
+            .await
+            .expect("search districts");
+        assert_eq!(resp.items[0].id, "d1");
+        assert_eq!(SearchDistrictsResponse::data_format(), ResponseFormat::Data);
+    }
+}

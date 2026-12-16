@@ -809,3 +809,106 @@ impl ApiResponseTrait for PatchMeetingMinuteResponse {
         ResponseFormat::Data
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn calendar_v4_response_types_use_data_format() {
+        assert_eq!(GetCalendarResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(ListCalendarResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(CreateCalendarResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(DeleteCalendarResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(PatchCalendarResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(SearchCalendarResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(MgetCalendarResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(PrimaryCalendarResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(
+            GetPrimaryCalendarResponse::data_format(),
+            ResponseFormat::Data
+        );
+        assert_eq!(
+            SubscribeCalendarResponse::data_format(),
+            ResponseFormat::Data
+        );
+        assert_eq!(
+            UnsubscribeCalendarResponse::data_format(),
+            ResponseFormat::Data
+        );
+        assert_eq!(GetEventResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(ListEventResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(CreateEventResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(PatchEventResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(DeleteEventResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(MgetEventResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(SearchEventResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(
+            EventInstanceViewResponse::data_format(),
+            ResponseFormat::Data
+        );
+        assert_eq!(EventInstancesResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(ReplyEventResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(ListAttendeeResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(CreateAttendeeResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(DeleteAttendeeResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(
+            BatchDeleteAttendeeResponse::data_format(),
+            ResponseFormat::Data
+        );
+        assert_eq!(
+            AttendeeChatMemberListResponse::data_format(),
+            ResponseFormat::Data
+        );
+        assert_eq!(QueryFreebusyResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(BatchFreebusyResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(
+            GetCalendarSettingsResponse::data_format(),
+            ResponseFormat::Data
+        );
+        assert_eq!(
+            UpdateCalendarSettingsResponse::data_format(),
+            ResponseFormat::Data
+        );
+        assert_eq!(
+            GenerateCaldavConfResponse::data_format(),
+            ResponseFormat::Data
+        );
+        assert_eq!(
+            CreateTimeoffEventResponse::data_format(),
+            ResponseFormat::Data
+        );
+        assert_eq!(
+            ListTimeoffEventResponse::data_format(),
+            ResponseFormat::Data
+        );
+        assert_eq!(
+            DeleteTimeoffEventResponse::data_format(),
+            ResponseFormat::Data
+        );
+        assert_eq!(
+            GetExchangeBindingResponse::data_format(),
+            ResponseFormat::Data
+        );
+        assert_eq!(
+            CreateExchangeBindingResponse::data_format(),
+            ResponseFormat::Data
+        );
+        assert_eq!(
+            DeleteExchangeBindingResponse::data_format(),
+            ResponseFormat::Data
+        );
+        assert_eq!(ListAclResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(CreateAclResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(DeleteAclResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(GetMeetingChatResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(
+            GetMeetingMinuteResponse::data_format(),
+            ResponseFormat::Data
+        );
+        assert_eq!(
+            PatchMeetingMinuteResponse::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

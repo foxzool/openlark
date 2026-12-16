@@ -158,3 +158,35 @@ impl SparkAppService {
         UpdateSparkAppReleaseRequest::new(self.config.clone(), app_id, release_id)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::PlatformConfig;
+
+    #[test]
+    fn spark_app_service_accessors_build_requests() {
+        let config = Arc::new(
+            PlatformConfig::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let service = SparkAppService::new(config);
+        let _ = service.create();
+        let _ = service.list();
+        let _ = service.patch("app_1");
+        let _ = service.icon();
+        let _ = service.get_app_visibility("app_1");
+        let _ = service.update_app_visibility("app_1");
+        let _ = service.upload_html_code_and_release("app_1");
+        let _ = service.analytics_overview("app_1");
+        let _ = service.credit_usage("app_1");
+        let _ = service.query_analytics_data("app_1");
+        let _ = service.search_logs("app_1");
+        let _ = service.get_available_scope();
+        let _ = service.update_available_scope();
+        let _ = service.export();
+        let _ = service.update_release("app_1", "rel_1");
+    }
+}

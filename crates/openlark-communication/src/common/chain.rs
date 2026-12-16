@@ -1899,4 +1899,140 @@ mod tests {
         let client = CommunicationClient::new(config);
         assert_eq!(client.contact.config().app_id(), "test_app");
     }
+
+    #[cfg(feature = "im")]
+    #[test]
+    fn test_recipient_and_media_builders() {
+        assert_eq!(
+            MessageRecipient::user_id("u_1").receive_id_type,
+            ReceiveIdType::UserId
+        );
+        assert_eq!(
+            MessageRecipient::email("a@example.com").receive_id_type,
+            ReceiveIdType::Email
+        );
+        let post = PostMessage::zh_cn("", "正文");
+        assert!(post.into_content().is_err());
+        let post = PostMessage::zh_cn("标题", "");
+        assert!(post.into_content().is_err());
+        let upload = MediaFileUpload::new("a.txt", vec![1, 2])
+            .file_type("stream")
+            .duration(3);
+        assert_eq!(upload.file_type, "stream");
+        assert_eq!(upload.duration, Some(3));
+    }
+
+    #[cfg(feature = "aily")]
+    #[test]
+    fn test_aily_resource_accessors_build_requests() {
+        let client = CommunicationClient::new(create_test_config());
+        let _ = client.aily.aily_session().create();
+        let _ = client.aily.aily_session().delete("sess_1");
+        let _ = client.aily.aily_session().get("sess_1");
+        let _ = client.aily.aily_session().update("sess_1");
+        let _ = client.aily.aily_session().aily_message().create("sess_1");
+        let _ = client
+            .aily
+            .aily_session()
+            .aily_message()
+            .get("sess_1", "msg_1");
+        let _ = client.aily.aily_session().aily_message().list("sess_1");
+        let _ = client.aily.aily_session().run().create("sess_1");
+        let _ = client.aily.aily_session().run().get("sess_1", "run_1");
+        let _ = client.aily.aily_session().run().list("sess_1");
+        let _ = client.aily.aily_session().run().cancel("sess_1", "run_1");
+        let _ = client.aily.app().skill().start("aily_1", "skill_1");
+        let _ = client.aily.app().skill().get("aily_1", "skill_1");
+        let _ = client.aily.app().skill().list("aily_1");
+        let _ = client.aily.app().data_asset().create("aily_1");
+        let _ = client.aily.app().data_asset().delete("aily_1", "asset_1");
+        let _ = client.aily.app().data_asset().get("aily_1", "asset_1");
+        let _ = client.aily.app().data_asset().list("aily_1");
+        let _ = client.aily.app().data_asset().upload_file("aily_1");
+        let _ = client.aily.app().data_asset_tag().list("aily_1");
+        let _ = client.aily.app().knowledge().ask("aily_1");
+        let _ = client.aily.agent().agent_artifact().get("agent_1", "art_1");
+        let _ = client.aily.agent().agent_attachment().create("agent_1");
+        let _ = client.aily.agent().agent_chat().create("agent_1");
+        let _ = client.aily.agent().agent_chat().get("agent_1", "chat_1");
+        let _ = client.aily.agent().agent_chat_session().create("agent_1");
+        let _ = client
+            .aily
+            .agent()
+            .agent_chat_session()
+            .delete("agent_1", "sess_1");
+        let _ = client
+            .aily
+            .agent()
+            .agent_chat_session()
+            .get("agent_1", "sess_1");
+        let _ = client.aily.agent().agent_chat_session().list("agent_1");
+        let _ = client.aily.agent().agent_visibility().check("agent_1");
+        let _ = client.aily.tenant().app_stat().list();
+        let _ = client.aily.config();
+        let _ = client.im.config();
+        let _ = client.contact.config();
+    }
+
+    #[cfg(feature = "im")]
+    #[tokio::test]
+    async fn test_im_helpers_send_and_search_with_mock() {
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/im/v1/messages"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "message_id": "om_1" }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/im/v1/messages/om_1/reply"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "message_id": "om_2" }
+            })))
+            .mount(&server)
+            .await;
+
+        let client = CommunicationClient::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        client
+            .im
+            .send_text(MessageRecipient::user_id("u_1"), "hello")
+            .await
+            .expect("send text");
+        client
+            .im
+            .send_post(
+                MessageRecipient::email("a@example.com"),
+                PostMessage::zh_cn("标题", "正文"),
+            )
+            .await
+            .expect("send post");
+        client
+            .im
+            .reply_text(ReplyTarget::direct("om_1"), "reply")
+            .await
+            .expect("reply text");
+        client
+            .im
+            .reply_post(
+                ReplyTarget::in_thread("om_1"),
+                PostMessage::zh_cn("标题", "正文"),
+            )
+            .await
+            .expect("reply post");
+    }
 }
