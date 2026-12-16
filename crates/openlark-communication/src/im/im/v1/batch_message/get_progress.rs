@@ -108,3 +108,45 @@ mod tests {
         assert_eq!(request.batch_message_id, "batch_xxx");
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_ninth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_batch_message_progress() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            GetBatchMessageProgressRequest::new(config)
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/im/v1/batch_messages/bm_1/get_progress"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "ok": true }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        GetBatchMessageProgressRequest::new(config.clone())
+            .batch_message_id("bm_1")
+            .execute()
+            .await
+            .expect("progress");
+        GetBatchMessageProgressRequest::new(config)
+            .batch_message_id("bm_1")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

@@ -184,3 +184,64 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_ninth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_default_cost_center_remove_version() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            RemoveVersionRequest::new(config)
+                .employment_id("emp1")
+                .default_cost_center(RemoveDefaultCostCenter {
+                    wk_id: "wk".to_string(),
+                    ..RemoveDefaultCostCenter::default()
+                })
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/corehr/v2/default_cost_centers/remove_version",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "data": {} }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        RemoveVersionRequest::new(config.clone())
+            .version_id("ver1")
+            .body(RemoveVersionBody {
+                employment_id: "emp1".to_string(),
+                default_cost_center: Some(RemoveDefaultCostCenter {
+                    wk_id: "wk".to_string(),
+                    wk_tid: "tid".to_string(),
+                }),
+            })
+            .client_token("tok")
+            .user_id_type("open_id")
+            .execute()
+            .await
+            .expect("remove");
+        RemoveVersionRequest::new(config)
+            .version_id("ver1")
+            .employment_id("emp1")
+            .client_token("tok")
+            .user_id_type("user_id")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

@@ -132,3 +132,43 @@ mod tests {
         assert_eq!(request.task_id, "");
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_ninth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_task_check() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            CheckTaskStatusRequest::new(config, "")
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/drive/v1/files/task_check"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "status": "success" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        CheckTaskStatusRequest::new(config.clone(), "task1")
+            .execute()
+            .await
+            .expect("check");
+        CheckTaskStatusRequest::new(config, "task1")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

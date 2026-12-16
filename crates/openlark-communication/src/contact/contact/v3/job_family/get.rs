@@ -103,3 +103,40 @@ mod tests {
         assert_eq!(request2.job_family_id, "jf_222");
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_ninth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_job_family_get() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(GetJobFamilyRequest::new(config).execute().await.is_err());
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/contact/v3/job_families/jf_1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "job_family": { "job_family_id": "jf_1" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        GetJobFamilyRequest::new(config.clone())
+            .job_family_id("jf_1")
+            .execute()
+            .await
+            .expect("get");
+        GetJobFamilyRequest::new(config)
+            .job_family_id("jf_1")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

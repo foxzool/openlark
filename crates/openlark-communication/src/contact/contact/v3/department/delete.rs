@@ -129,3 +129,47 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_ninth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_department_delete() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            DeleteDepartmentRequest::new(config)
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("DELETE"))
+            .and(path("/open-apis/contact/v3/departments/dept1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        DeleteDepartmentRequest::new(config.clone())
+            .department_id("dept1")
+            .department_id_type(DepartmentIdType::DepartmentId)
+            .execute()
+            .await
+            .expect("delete");
+        DeleteDepartmentRequest::new(config)
+            .department_id("dept1")
+            .department_id_type(DepartmentIdType::OpenDepartmentId)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

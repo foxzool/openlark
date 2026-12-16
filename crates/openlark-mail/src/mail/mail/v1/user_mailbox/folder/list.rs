@@ -82,3 +82,42 @@ mod tests {
         let _ = request;
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_ninth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_mailbox_folder_list() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/mail/v1/user_mailboxes/umb1/folders"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "data": {} }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        ListMailboxFolderRequest::new(config.clone(), "umb1")
+            .execute()
+            .await
+            .expect("list");
+        ListMailboxFolderRequest::new(config, "umb1")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+        assert_eq!(
+            ListMailboxFolderResponse::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}
