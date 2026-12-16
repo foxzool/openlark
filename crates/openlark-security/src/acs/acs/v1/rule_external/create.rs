@@ -346,3 +346,64 @@ mod tests {
         assert!(!query.contains("rule_id="));
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_rule_external_create() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"^/open-apis/acs/v1/rule_external"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "rule_id": "r1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        CreateRuleExternalRequest::new(config)
+            .name("前台")
+            .devices(vec![RuleExternalDevice {
+                id: Some("d1".to_string()),
+                name: Some("门".to_string()),
+            }])
+            .users(vec![RuleExternalUser {
+                user_type: 1,
+                user_id: Some("u1".to_string()),
+                user_name: Some("张三".to_string()),
+                phone_num: None,
+                department_id: None,
+            }])
+            .visitors(vec![RuleExternalUser {
+                user_type: 11,
+                user_id: Some("v1".to_string()),
+                user_name: Some("访客".to_string()),
+                phone_num: None,
+                department_id: None,
+            }])
+            .opening_time(OpeningTimeExternal {
+                valid_day: Some(OpeningTimeValidDayExternal {
+                    start_day: 1_000_000_000,
+                    end_day: 1_100_000_000,
+                }),
+                weekdays: Some(vec![1]),
+                day_times: Some(vec![OpeningTimePeriodExternal {
+                    start_hhmm: 900,
+                    end_hhmm: 1800,
+                }]),
+            })
+            .rule_id("r1")
+            .user_id_type("open_id")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("create");
+    }
+}

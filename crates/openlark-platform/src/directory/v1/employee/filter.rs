@@ -317,3 +317,43 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_employee_filter() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"^/open-apis/directory/v1/employees/filter"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "items": [], "has_more": false, "page": 1, "page_size": 20 }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        EmployeeFilterRequestBuilder::new(config)
+            .conditions(vec![FilterCondition {
+                field: "base_info.email".to_string(),
+                operator: "eq".to_string(),
+                value: "\"a@example.com\"".to_string(),
+            }])
+            .required_fields(["base_info.gender"])
+            .page_token("tok")
+            .employee_id_type("open_id")
+            .department_id_type("department_id")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("filter");
+    }
+}

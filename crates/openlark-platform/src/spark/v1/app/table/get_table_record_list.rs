@@ -66,3 +66,56 @@ mod tests {
         let _request = AppTableGetTableRecordListRequest::new(config);
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_table_record_list() {
+        let config = Arc::new(Config::builder().app_id("ci").app_secret("ci").build());
+        assert!(
+            AppTableGetTableRecordListRequest::new(config.clone())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            AppTableGetTableRecordListRequest::new(config)
+                .app_id("app1")
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/spark/v1/apps/app1/tables/t1/records"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        AppTableGetTableRecordListRequest::new(config.clone())
+            .app_id("app1")
+            .table_name("t1")
+            .execute()
+            .await
+            .expect("list");
+        AppTableGetTableRecordListRequest::new(config)
+            .app_id("app1")
+            .table_name("t1")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

@@ -82,3 +82,57 @@ mod tests {
         let _ = request;
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_attendee_create() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            CreateCalendarEventAttendeeRequest::new(config.clone())
+                .execute(serde_json::json!({}))
+                .await
+                .is_err()
+        );
+        assert!(
+            CreateCalendarEventAttendeeRequest::new(config)
+                .calendar_id("cal1")
+                .execute(serde_json::json!({}))
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/calendar/v4/calendars/cal1/events/ev1/attendees",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "attendees": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let body = serde_json::json!({ "attendees": [] });
+        CreateCalendarEventAttendeeRequest::new(config.clone())
+            .calendar_id("cal1")
+            .event_id("ev1")
+            .execute(body.clone())
+            .await
+            .expect("create");
+        CreateCalendarEventAttendeeRequest::new(config)
+            .calendar_id("cal1")
+            .event_id("ev1")
+            .execute_with_options(body, RequestOption::default())
+            .await
+            .expect("options");
+    }
+}
