@@ -130,3 +130,40 @@ mod tests {
         let _ = request;
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_first_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_apaas_approval_instance_list_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(r"^/open-apis/apaas/v1/approval_instances"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "items": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ListInstanceRequestBuilder::new(config.clone())
+            .page_size(10)
+            .page_token("tok")
+            .user_id("ou_1")
+            .execute()
+            .await
+            .expect("list");
+        ListInstanceRequestBuilder::new(config)
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("list options");
+    }
+}

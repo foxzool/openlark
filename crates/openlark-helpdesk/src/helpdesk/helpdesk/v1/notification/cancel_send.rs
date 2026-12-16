@@ -229,3 +229,67 @@ mod tests {
         assert_eq!(request_body["is_recall"], true);
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_first_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_cancel_send_builder_and_helpers() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/helpdesk/v1/notifications/ntf_001/cancel_send",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let builder =
+            CancelSendNotificationRequestBuilder::new(config.clone(), "ntf_001".to_string())
+                .is_recall(true);
+        builder.execute().await.expect("builder");
+        builder
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("builder options");
+        CancelSendNotificationRequest::new(config.clone(), "ntf_001".to_string())
+            .execute_with_options(
+                CancelSendNotificationBody { is_recall: false },
+                RequestOption::default(),
+            )
+            .await
+            .expect("request options");
+        cancel_send_notification(
+            &config,
+            "ntf_001".to_string(),
+            CancelSendNotificationBody { is_recall: true },
+        )
+        .await
+        .expect("helper");
+        cancel_send_notification_with_options(
+            &config,
+            "ntf_001".to_string(),
+            CancelSendNotificationBody { is_recall: false },
+            RequestOption::default(),
+        )
+        .await
+        .expect("helper options");
+        assert!(
+            CancelSendNotificationBody { is_recall: false }
+                .validate()
+                .is_ok()
+        );
+    }
+}

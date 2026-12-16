@@ -150,3 +150,59 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_first_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_task_comment_update_execute_and_validation() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        assert!(
+            UpdateTaskCommentRequestV1::new(config, "task", "comment")
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path("/open-apis/task/v1/tasks/task/comments/comment"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "comment_id": "comment", "content": "updated" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        UpdateTaskCommentRequestV1::new(config.clone(), "task", "comment")
+            .content("updated")
+            .rich_content("rich")
+            .execute()
+            .await
+            .expect("update");
+        UpdateTaskCommentRequestV1::new(config, "task", "comment")
+            .content("updated")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("update options");
+        assert_eq!(
+            UpdateTaskCommentResponseV1::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

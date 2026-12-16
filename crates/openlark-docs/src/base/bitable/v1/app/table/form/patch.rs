@@ -209,3 +209,80 @@ mod tests {
         assert_eq!(PatchFormResponse::data_format(), ResponseFormat::Data);
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_first_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_bitable_form_patch_execute_and_validation() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(
+            PatchFormRequest::new(config.clone())
+                .app_token("app".to_string())
+                .form_id("form".to_string())
+                .name("n".to_string())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            PatchFormRequest::new(config)
+                .app_token("app".to_string())
+                .table_id("tbl".to_string())
+                .name("n".to_string())
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/bitable/v1/apps/app/tables/tbl/forms/form"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": {
+                    "form": {
+                        "name": "n",
+                        "description": "d",
+                        "shared": true,
+                        "shared_limit": "tenant_editable",
+                        "submit_limit_once": true
+                    }
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        PatchFormRequest::new(config.clone())
+            .app_token("app".to_string())
+            .table_id("tbl".to_string())
+            .form_id("form".to_string())
+            .name("n".to_string())
+            .description("d".to_string())
+            .shared(true)
+            .shared_limit("tenant_editable".to_string())
+            .submit_limit_once(true)
+            .execute()
+            .await
+            .expect("patch");
+        PatchFormRequest::new(config)
+            .app_token("app".to_string())
+            .table_id("tbl".to_string())
+            .form_id("form".to_string())
+            .name("n".to_string())
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("patch options");
+    }
+}

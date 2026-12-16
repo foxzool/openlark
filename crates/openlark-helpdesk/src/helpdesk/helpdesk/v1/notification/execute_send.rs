@@ -244,3 +244,68 @@ mod tests {
         assert_eq!(request_body["send_at"], "1624326025000");
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_first_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_execute_send_builder_and_helpers() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/helpdesk/v1/notifications/ntf_001/execute_send",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let builder =
+            ExecuteSendNotificationRequestBuilder::new(config.clone(), "ntf_001".to_string())
+                .send_at("1");
+        builder.execute().await.expect("builder");
+        builder
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("builder options");
+        ExecuteSendNotificationRequest::new(config.clone(), "ntf_001".to_string())
+            .execute_with_options(
+                ExecuteSendNotificationBody {
+                    send_at: "1".to_string(),
+                },
+                RequestOption::default(),
+            )
+            .await
+            .expect("request options");
+        execute_send_notification(
+            &config,
+            "ntf_001".to_string(),
+            ExecuteSendNotificationBody {
+                send_at: "1".to_string(),
+            },
+        )
+        .await
+        .expect("helper");
+        execute_send_notification_with_options(
+            &config,
+            "ntf_001".to_string(),
+            ExecuteSendNotificationBody {
+                send_at: "1".to_string(),
+            },
+            RequestOption::default(),
+        )
+        .await
+        .expect("helper options");
+    }
+}

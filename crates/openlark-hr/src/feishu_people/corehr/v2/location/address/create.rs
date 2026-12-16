@@ -311,3 +311,57 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_first_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_location_address_create_setters_and_validation() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(CreateRequest::new(config).execute().await.is_err());
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"^/open-apis/corehr/v2/locations/loc/addresses"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "address_id": "addr" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        CreateRequest::new(config.clone())
+            .location_id("loc")
+            .country_region_id("c")
+            .region_id("r")
+            .city_id("city")
+            .distinct_id("d")
+            .address_types(vec![])
+            .is_primary(true)
+            .is_public(false)
+            .client_token("tok")
+            .need_custom_latin_address(true)
+            .execute()
+            .await
+            .expect("create");
+        CreateRequest::new(config)
+            .location_id("loc")
+            .country_region_id("c")
+            .region_id("r")
+            .city_id("city")
+            .distinct_id("d")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("create options");
+    }
+}
