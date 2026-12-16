@@ -204,3 +204,190 @@ mod tests {
         assert_eq!(body["member_id_type"], "open_id");
     }
 }
+
+#[cfg(test)]
+mod offline_twelfth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_permission_v2_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/drive/v1/permission/member/permitted"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "data": { "permitted": true, "permission": "view" } }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/drive/v1/permission/member/transfer"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "data": { "success": true } }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/drive/v1/permission/v2/public/"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "data": { "is_public": true, "need_password": false } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        CheckMemberPermissionRequest::new(
+            config.clone(),
+            CheckMemberPermissionParams {
+                obj_token: "doc_token".into(),
+                permission: "view".into(),
+                member_id: Some("ou".into()),
+                member_id_type: Some("open_id".into()),
+            },
+        )
+        .execute()
+        .await
+        .expect("check");
+        TransferOwnerRequest::new(
+            config.clone(),
+            TransferOwnerParams {
+                obj_token: "doc_token".into(),
+                member_id: "ou".into(),
+                member_id_type: "open_id".into(),
+            },
+        )
+        .execute()
+        .await
+        .expect("transfer");
+        TransferOwnerRequest::new(
+            config.clone(),
+            TransferOwnerParams {
+                obj_token: "doc_token".into(),
+                member_id: "ou".into(),
+                member_id_type: "open_id".into(),
+            },
+        )
+        .execute_with_options(RequestOption::default())
+        .await
+        .expect("transfer options");
+        GetPublicPermissionRequest::new(
+            config.clone(),
+            GetPublicPermissionParams {
+                obj_token: "doc_token".into(),
+            },
+        )
+        .execute()
+        .await
+        .expect("public");
+        GetPublicPermissionRequest::new(
+            config,
+            GetPublicPermissionParams {
+                obj_token: "doc_token".into(),
+            },
+        )
+        .execute_with_options(RequestOption::default())
+        .await
+        .expect("public options");
+        let blank = Config::builder().app_id("a").app_secret("b").build();
+        assert!(
+            CheckMemberPermissionRequest::new(
+                blank.clone(),
+                CheckMemberPermissionParams {
+                    obj_token: " ".into(),
+                    permission: "view".into(),
+                    member_id: None,
+                    member_id_type: None,
+                },
+            )
+            .execute()
+            .await
+            .is_err()
+        );
+        assert!(
+            CheckMemberPermissionRequest::new(
+                blank.clone(),
+                CheckMemberPermissionParams {
+                    obj_token: "doc".into(),
+                    permission: " ".into(),
+                    member_id: None,
+                    member_id_type: None,
+                },
+            )
+            .execute()
+            .await
+            .is_err()
+        );
+        assert!(
+            TransferOwnerRequest::new(
+                blank.clone(),
+                TransferOwnerParams {
+                    obj_token: " ".into(),
+                    member_id: "ou".into(),
+                    member_id_type: "open_id".into(),
+                },
+            )
+            .execute()
+            .await
+            .is_err()
+        );
+        assert!(
+            TransferOwnerRequest::new(
+                blank.clone(),
+                TransferOwnerParams {
+                    obj_token: "doc".into(),
+                    member_id: " ".into(),
+                    member_id_type: "open_id".into(),
+                },
+            )
+            .execute()
+            .await
+            .is_err()
+        );
+        assert!(
+            TransferOwnerRequest::new(
+                blank.clone(),
+                TransferOwnerParams {
+                    obj_token: "doc".into(),
+                    member_id: "ou".into(),
+                    member_id_type: " ".into(),
+                },
+            )
+            .execute()
+            .await
+            .is_err()
+        );
+        assert!(
+            GetPublicPermissionRequest::new(
+                blank,
+                GetPublicPermissionParams {
+                    obj_token: " ".into(),
+                },
+            )
+            .execute()
+            .await
+            .is_err()
+        );
+        assert_eq!(
+            CheckMemberPermissionResponse::data_format(),
+            ResponseFormat::Data
+        );
+        assert_eq!(TransferOwnerResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(
+            GetPublicPermissionResponse::data_format(),
+            ResponseFormat::Data
+        );
+        let user = UserInfo {
+            open_id: "ou".into(),
+            name: "n".into(),
+        };
+        assert_eq!(user.name, "n");
+    }
+}

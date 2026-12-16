@@ -187,3 +187,70 @@ mod tests {
         assert_eq!(body.image, "img_b64");
     }
 }
+
+#[cfg(test)]
+mod offline_twelfth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn body() -> BasicRecognizeBody {
+        BasicRecognizeBody {
+            image: "img_b64".into(),
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_basic_recognize_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/optical_char_recognition/v1/image/basic_recognize",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "text_list": ["你好"] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        BasicRecognizeRequest::new(config.clone())
+            .execute(body())
+            .await
+            .expect("execute");
+        BasicRecognizeRequest::new(config.clone())
+            .execute_with_options(body(), RequestOption::default())
+            .await
+            .expect("options");
+        BasicRecognizeRequestBuilder::new(config.clone())
+            .image("img_b64")
+            .execute()
+            .await
+            .expect("builder");
+        BasicRecognizeRequestBuilder::new(config.clone())
+            .image("img_b64")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("builder options");
+        basic_recognize(&config, body()).await.expect("helper");
+        basic_recognize_with_options(&config, body(), RequestOption::default())
+            .await
+            .expect("helper options");
+        assert!(
+            BasicRecognizeRequest::new(config)
+                .execute(BasicRecognizeBody {
+                    image: String::new(),
+                })
+                .await
+                .is_err()
+        );
+        assert!(
+            <BasicRecognizeResponse as openlark_core::api::ApiResponseTrait>::empty_success()
+                .is_some()
+        );
+    }
+}

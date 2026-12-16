@@ -275,3 +275,63 @@ mod tests {
         assert_eq!(received[0].url.path(), "/open-apis/helpdesk/v1/categories");
     }
 }
+
+#[cfg(test)]
+mod offline_twelfth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn body() -> CreateCategoryBody {
+        CreateCategoryBody {
+            name: "技术问题".into(),
+            parent_id: "0".into(),
+            language: Some("zh_cn".into()),
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_create_category_builders_and_helpers() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/helpdesk/v1/categories"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "id": "cat_new", "name": "技术问题", "parent_id": "0", "language": "zh_cn" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let builder = CreateCategoryRequestBuilder::new(config.clone())
+            .name("技术问题")
+            .parent_id("0")
+            .language("zh_cn");
+        assert_eq!(builder.body().expect("body").name, "技术问题");
+        builder.execute().await.expect("builder");
+        CreateCategoryRequest::new(config.clone())
+            .execute_with_options(body(), RequestOption::default())
+            .await
+            .expect("request options");
+        create_category(&config, body()).await.expect("helper");
+        create_category_with_options(&config, body(), RequestOption::default())
+            .await
+            .expect("helper options");
+        assert!(
+            CreateCategoryRequestBuilder::new(config.clone())
+                .body()
+                .is_err()
+        );
+        assert!(
+            CreateCategoryRequestBuilder::new(config)
+                .name("技术问题")
+                .execute()
+                .await
+                .is_err()
+        );
+    }
+}

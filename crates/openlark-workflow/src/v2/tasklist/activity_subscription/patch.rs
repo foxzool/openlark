@@ -194,3 +194,79 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_twelfth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_patch_activity_subscription_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path(
+                "/open-apis/task/v2/tasklists/tl_1/activity_subscriptions/sub_1",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "activity_subscription": { "guid": "sub_1", "name": "订阅" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let patched = UpdateActivitySubscriptionRequest::new(config.clone(), "tl_1", "sub_1")
+            .name("订阅")
+            .subscribers(vec![TasklistMemberDetail {
+                id: Some("ou".into()),
+                r#type: Some("user".into()),
+                role: Some("editor".into()),
+                name: None,
+            }])
+            .include_keys(vec![101])
+            .disabled(false)
+            .update_fields(vec!["name".into()])
+            .user_id_type("open_id")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("patch options");
+        assert_eq!(patched.activity_subscription.name.as_deref(), Some("订阅"));
+        UpdateActivitySubscriptionRequest::new(config, "tl_1", "sub_1")
+            .name("订阅")
+            .execute()
+            .await
+            .expect("patch execute");
+        let blank = Arc::new(Config::builder().app_id("a").app_secret("b").build());
+        assert!(
+            UpdateActivitySubscriptionRequest::new(blank.clone(), " ", "sub")
+                .name("订阅")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            UpdateActivitySubscriptionRequest::new(blank.clone(), "tl", " ")
+                .name("订阅")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            UpdateActivitySubscriptionRequest::new(blank, "tl", "sub")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert_eq!(
+            UpdateActivitySubscriptionResponse::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

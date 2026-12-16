@@ -362,3 +362,79 @@ mod tests {
         assert_eq!(error.to_string(), error2.to_string());
     }
 }
+
+#[cfg(test)]
+mod offline_twelfth_unit {
+    use super::*;
+
+    #[test]
+    fn offline_oauth_models_cover_remaining_branches() {
+        let url = AuthorizationUrlBuilder::new(
+            "app id".to_string(),
+            "https://example.com/callback".to_string(),
+        )
+        .response_type("token")
+        .base_url("https://open.larksuite.com")
+        .build_url();
+        assert!(url.starts_with("https://open.larksuite.com/"));
+        assert!(url.contains("response_type=token"));
+        assert!(!url.contains("scope="));
+        assert!(!url.contains("state="));
+
+        let config = OAuthConfig::default()
+            .scope("user_info")
+            .base_url("https://open.feishu.cn");
+        assert!(config.build_authorization_url(None).contains("app_id="));
+        let encoded = serde_json::to_value(&config).expect("config");
+        assert_eq!(encoded["base_url"], "https://open.feishu.cn");
+        let code = AuthorizationCodeRequest {
+            app_id: "app".into(),
+            redirect_uri: "https://example.com".into(),
+            scope: None,
+            state: None,
+            response_type: Some("code".into()),
+        };
+        assert_eq!(
+            serde_json::to_value(&code).expect("code")["response_type"],
+            "code"
+        );
+        let response = AuthorizationCodeResponse {
+            code: "abc".into(),
+            state: Some("s".into()),
+        };
+        assert_eq!(response.code, "abc");
+
+        let mut state = AuthorizationState::new(
+            "app".to_string(),
+            "https://example.com/callback".to_string(),
+        );
+        state.expires_at = Timestamp::now()
+            .checked_sub(SignedDuration::from_mins(1))
+            .expect("past");
+        assert!(state.is_expired());
+        assert!(!state.is_valid());
+        assert_eq!(state.remaining_seconds(), 0);
+        state.state.clear();
+        state.expires_at = Timestamp::now()
+            .checked_add(SignedDuration::from_mins(1))
+            .expect("future");
+        assert!(!state.is_valid());
+
+        for (raw, expected) in [
+            ("invalid_client", "invalid_client"),
+            ("invalid_scope", "invalid_scope"),
+            ("invalid_grant", "invalid_grant"),
+            ("invalid_redirect_uri", "invalid_redirect_uri"),
+            ("expired_grant", "expired_grant"),
+            ("used_grant", "used_grant"),
+            ("access_denied", "access_denied"),
+            ("server_error", "server_error"),
+            ("temporarily_unavailable", "temporarily_unavailable"),
+            ("other_reason", "other_reason"),
+        ] {
+            let error = OAuthError::from_string(raw);
+            assert_eq!(error.to_string(), expected);
+            assert!(!error.user_friendly_message().is_empty());
+        }
+    }
+}
