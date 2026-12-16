@@ -188,3 +188,78 @@ mod tests {
         assert!(request.event_type.is_none());
     }
 }
+
+#[cfg(test)]
+mod offline_fifteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_delete_subscribe_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("DELETE"))
+            .and(path(
+                "/open-apis/drive/v1/files/file_token/delete_subscribe",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        DeleteSubscribeRequest::new(config.clone(), "file_token", "docx")
+            .execute()
+            .await
+            .expect("delete subscribe");
+        DeleteSubscribeRequest::new(config, "file_token", "folder")
+            .event_type("file.created_in_folder_v1")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("delete subscribe options");
+        let blank = Config::builder().app_id("a").app_secret("b").build();
+        assert!(
+            DeleteSubscribeRequest::new(blank.clone(), "", "docx")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            DeleteSubscribeRequest::new(blank.clone(), "file_token", "")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            DeleteSubscribeRequest::new(blank.clone(), "file_token", "wiki")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            DeleteSubscribeRequest::new(blank.clone(), "file_token", "folder")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            DeleteSubscribeRequest::new(blank.clone(), "file_token", "folder")
+                .event_type("other")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            DeleteSubscribeRequest::new(blank, "file_token", "docx")
+                .event_type("file.created_in_folder_v1")
+                .execute()
+                .await
+                .is_err()
+        );
+    }
+}

@@ -190,3 +190,76 @@ mod tests {
         assert_eq!(request.file_type, "folder");
     }
 }
+
+#[cfg(test)]
+mod offline_fifteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_get_subscribe_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/drive/v1/files/file_token/get_subscribe"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "is_subscribe": true }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        GetSubscribeRequest::new(config.clone(), "file_token", "docx")
+            .execute()
+            .await
+            .expect("get subscribe");
+        GetSubscribeRequest::new(config.clone(), "file_token", "folder")
+            .event_type("file.created_in_folder_v1")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("get subscribe options");
+        let blank = Config::builder().app_id("a").app_secret("b").build();
+        assert!(
+            GetSubscribeRequest::new(blank.clone(), "", "docx")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            GetSubscribeRequest::new(blank.clone(), "file_token", "")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            GetSubscribeRequest::new(blank.clone(), "file_token", "wiki")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            GetSubscribeRequest::new(blank.clone(), "file_token", "folder")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            GetSubscribeRequest::new(blank.clone(), "file_token", "folder")
+                .event_type("other")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            GetSubscribeRequest::new(blank, "file_token", "docx")
+                .event_type("file.created_in_folder_v1")
+                .execute()
+                .await
+                .is_err()
+        );
+    }
+}

@@ -174,3 +174,53 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_fifteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_delete_comment_reply_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("DELETE"))
+            .and(path(
+                "/open-apis/drive/v1/files/file_token/comments/c1/replies/r1",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        delete_comment_reply(
+            DeleteCommentReplyRequest::new("file_token", "c1", "r1", "docx"),
+            &config,
+            Some(openlark_core::req_option::RequestOption::default()),
+        )
+        .await
+        .expect("delete reply");
+        delete_comment_reply(
+            DeleteCommentReplyRequest::new("file_token", "c1", "r1", "docx"),
+            &config,
+            None,
+        )
+        .await
+        .expect("delete reply plain");
+        let blank = Config::builder().app_id("a").app_secret("b").build();
+        for request in [
+            DeleteCommentReplyRequest::new(" ", "c1", "r1", "docx"),
+            DeleteCommentReplyRequest::new("file_token", " ", "r1", "docx"),
+            DeleteCommentReplyRequest::new("file_token", "c1", " ", "docx"),
+            DeleteCommentReplyRequest::new("file_token", "c1", "r1", " "),
+        ] {
+            assert!(delete_comment_reply(request, &blank, None).await.is_err());
+        }
+    }
+}
