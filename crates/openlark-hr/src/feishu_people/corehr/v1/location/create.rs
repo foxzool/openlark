@@ -202,3 +202,72 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn common() -> HiberarchyCommon {
+        HiberarchyCommon {
+            name: Some(vec![super::super::models::I18n {
+                lang: Some("zh-CN".into()),
+                value: Some("北京".into()),
+            }]),
+            active: Some(true),
+            ..Default::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_location_create_setters_and_validation() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(CreateRequest::new(config.clone()).execute().await.is_err());
+        assert!(
+            CreateRequest::new(config.clone())
+                .name("北京".into())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            CreateRequest::new(config)
+                .name("北京".into())
+                .effective_time("2020-05-01 00:00:00".into())
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v1/locations"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "location_id": "loc1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        CreateRequest::new(config)
+            .name("北京".into())
+            .hiberarchy_common(common())
+            .effective_time("2020-05-01 00:00:00".into())
+            .location_type(1)
+            .address("地址".into())
+            .city("北京".into())
+            .country("CN".into())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("create options");
+        assert_eq!(CreateResponse::data_format(), ResponseFormat::Data);
+    }
+}

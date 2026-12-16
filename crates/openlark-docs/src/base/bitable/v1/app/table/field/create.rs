@@ -370,3 +370,58 @@ mod tests {
         assert_eq!(FieldType::AutoNumber as i32, 1005);
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_bitable_field_create_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(
+                r"^/open-apis/bitable/v1/apps/app/tables/tbl/fields",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": {
+                    "field": {
+                        "field_name": "任务名称",
+                        "type": 1,
+                        "is_primary": false,
+                        "field_id": "fld1"
+                    }
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        CreateFieldRequest::new(config.clone())
+            .app_token("app".into())
+            .table_id("tbl".into())
+            .client_token("tok".into())
+            .field_name("任务名称".into())
+            .field_type(FieldType::Text)
+            .property(serde_json::json!({}))
+            .description(serde_json::json!("desc"))
+            .ui_type("Text".into())
+            .execute()
+            .await
+            .expect("create");
+        CreateFieldRequest::new(config)
+            .app_token("app".into())
+            .table_id("tbl".into())
+            .field_name("任务名称".into())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("create options");
+        assert_eq!(CreateFieldResponse::data_format(), ResponseFormat::Data);
+    }
+}

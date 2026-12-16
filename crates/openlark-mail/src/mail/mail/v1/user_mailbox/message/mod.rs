@@ -84,3 +84,20 @@ pub mod modify;
 pub mod trash;
 
 pub mod attachment;
+
+#[cfg(test)]
+mod offline_twenty_fourth_unit {
+    use super::*;
+
+    #[test]
+    fn offline_message_resource_accessors() {
+        let config = Arc::new(Config::default());
+        let message = Message::new(config, "mb_1");
+        let _ = message.list();
+        let _ = message.get("msg_1");
+        let _ = message.get_by_card();
+        let _ = message.send();
+        let _ = message.send_status("msg_1");
+        let _ = message.recall("msg_1");
+    }
+}

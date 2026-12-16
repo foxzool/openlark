@@ -77,3 +77,47 @@ mod tests {
         assert_eq!(request.mail_group_id, "group_123");
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_mailgroup_get() {
+        let config = Arc::new(Config::builder().app_id("ci").app_secret("ci").build());
+        assert!(
+            GetMailGroupRequest::new(config, "".into())
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/mail/v1/mailgroups/group_123"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "mail_group_id": "group_123", "created_at": "1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        GetMailGroupRequest::new(config.clone(), "group_123".into())
+            .execute()
+            .await
+            .expect("get");
+        GetMailGroupRequest::new(config, "group_123".into())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("get options");
+        assert_eq!(GetMailGroupResponse::data_format(), ResponseFormat::Data);
+    }
+}

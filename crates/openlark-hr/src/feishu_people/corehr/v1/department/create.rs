@@ -198,3 +198,65 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn common() -> HiberarchyCommon {
+        HiberarchyCommon {
+            name: Some(vec![super::super::models::I18n {
+                lang: Some("zh-CN".into()),
+                value: Some("研发部".into()),
+            }]),
+            active: Some(true),
+            ..Default::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_corehr_department_create_setters_and_validation() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(CreateRequest::new(config.clone()).execute().await.is_err());
+        assert!(
+            CreateRequest::new(config)
+                .name("研发部".into())
+                .effective_time("2020-05-01 00:00:00".into())
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v1/departments"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "department_id": "d1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        CreateRequest::new(config)
+            .name("研发部".into())
+            .hiberarchy_common(common())
+            .effective_time("2020-05-01 00:00:00".into())
+            .parent_department_id("0".into())
+            .leader_user_ids(vec!["u1".into()])
+            .code("RD".into())
+            .description("desc".into())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("create options");
+        assert_eq!(CreateResponse::data_format(), ResponseFormat::Data);
+    }
+}

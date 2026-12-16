@@ -245,3 +245,67 @@ mod tests {
         assert_eq!(stats.like_count_today, 2);
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_drive_file_statistics_execute_and_validation() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(
+            get_file_statistics(GetFileStatisticsRequest::new("", "doc"), &config, None)
+                .await
+                .is_err()
+        );
+        assert!(
+            get_file_statistics(GetFileStatisticsRequest::new("tok", ""), &config, None)
+                .await
+                .is_err()
+        );
+        assert!(
+            get_file_statistics(
+                GetFileStatisticsRequest::new("tok", "unknown"),
+                &config,
+                None,
+            )
+            .await
+            .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(r"^/open-apis/drive/v1/files/tok/statistics"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": {
+                    "file_token": "tok",
+                    "file_type": "doc",
+                    "statistics": {
+                        "uv": 1, "pv": 2, "like_count": 0, "timestamp": 1,
+                        "uv_today": 0, "pv_today": 0, "like_count_today": 0
+                    }
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        get_file_statistics(
+            GetFileStatisticsRequest::new("tok", "doc"),
+            &config,
+            Some(openlark_core::req_option::RequestOption::default()),
+        )
+        .await
+        .expect("statistics");
+    }
+}

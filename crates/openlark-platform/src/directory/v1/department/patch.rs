@@ -280,3 +280,63 @@ mod tests {
         assert_eq!(received[0].method, "PATCH");
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_directory_department_patch_setters() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(
+            DepartmentPatchRequestBuilder::new(config, "")
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path_regex(r"^/open-apis/directory/v1/departments/dept_001"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": {
+                    "department_id": "dept_001",
+                    "name": "Engineering",
+                    "updated_at": 1700000000
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let mut i18n = HashMap::new();
+        i18n.insert("en_us".into(), "Engineering".into());
+        DepartmentPatchRequestBuilder::new(config.clone(), "dept_001")
+            .name("Engineering")
+            .name_i18n(i18n)
+            .custom_department_id("custom1")
+            .parent_department_id("0")
+            .leaders(vec![DepartmentLeader {
+                leader_type: 1,
+                leader_id: "u_001".into(),
+            }])
+            .order_weight("10")
+            .enabled_status(true)
+            .employee_id_type("open_id")
+            .department_id_type("department_id")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("patch options");
+        assert_eq!(DepartmentPatchResponse::data_format(), ResponseFormat::Data);
+    }
+}

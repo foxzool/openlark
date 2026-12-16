@@ -176,3 +176,67 @@ mod tests {
         assert_eq!(request.user_id_type, None);
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_fourth_unit {
+    use super::*;
+    use openlark_core::api::ApiResponseTrait;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_functional_role_member_batch_create() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(
+            BatchCreateRoleMembersRequest::new(config.clone())
+                .execute(BatchCreateMembersBody::new().member("u1"))
+                .await
+                .is_err()
+        );
+        assert!(
+            BatchCreateRoleMembersRequest::new(config)
+                .role_id("role1")
+                .execute(BatchCreateMembersBody::new())
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(
+                r"^/open-apis/contact/v3/functional_roles/role1/members/batch_create",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "results": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        BatchCreateRoleMembersRequest::new(config.clone())
+            .role_id("role1")
+            .user_id_type(UserIdType::OpenId)
+            .execute(BatchCreateMembersBody::new().member("u1"))
+            .await
+            .expect("batch create");
+        BatchCreateRoleMembersRequest::new(config)
+            .role_id("role1")
+            .execute_with_options(
+                BatchCreateMembersBody::new().member("u1"),
+                openlark_core::req_option::RequestOption::default(),
+            )
+            .await
+            .expect("batch create options");
+        assert_eq!(
+            BatchCreateMembersResponse::data_format(),
+            openlark_core::api::ResponseFormat::Data
+        );
+    }
+}
