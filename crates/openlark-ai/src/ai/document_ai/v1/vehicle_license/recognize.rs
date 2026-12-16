@@ -291,3 +291,73 @@ mod tests {
         assert_eq!(value, Some("京A12345"));
     }
 }
+
+#[cfg(test)]
+mod offline_tenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn body() -> VehicleLicenseRecognizeBody {
+        VehicleLicenseRecognizeBody {
+            file: b"file content".to_vec(),
+            file_name: Some("file.jpg".into()),
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_vehicle_license_recognize_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(DOCUMENT_AI_VEHICLE_LICENSE_RECOGNIZE))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        VehicleLicenseRecognizeRequest::new(config.clone())
+            .execute(body())
+            .await
+            .expect("execute");
+        VehicleLicenseRecognizeRequest::new(config.clone())
+            .execute_with_options(body(), RequestOption::default())
+            .await
+            .expect("options");
+        VehicleLicenseRecognizeRequestBuilder::new(config.clone())
+            .file(b"file content".to_vec())
+            .file_name("file.jpg")
+            .execute()
+            .await
+            .expect("builder");
+        VehicleLicenseRecognizeRequestBuilder::new(config.clone())
+            .file(b"file content".to_vec())
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("builder options");
+        vehicle_license_recognize(&config, body())
+            .await
+            .expect("helper");
+        vehicle_license_recognize_with_options(&config, body(), RequestOption::default())
+            .await
+            .expect("helper options");
+        assert!(
+            VehicleLicenseRecognizeRequest::new(config)
+                .execute(VehicleLicenseRecognizeBody {
+                    file: Vec::new(),
+                    file_name: None,
+                })
+                .await
+                .is_err()
+        );
+        assert_eq!(
+            DOCUMENT_AI_VEHICLE_LICENSE_RECOGNIZE,
+            "/open-apis/document_ai/v1/vehicle_license/recognize"
+        );
+    }
+}
