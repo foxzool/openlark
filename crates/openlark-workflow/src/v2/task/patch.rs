@@ -232,3 +232,83 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_thirteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_patch_task_setters_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/task/v2/tasks/t1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": {
+                    "task_guid": "t1",
+                    "summary": "更新",
+                    "status": "todo",
+                    "updated_at": "1"
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        UpdateTaskRequest::new(config.clone(), "t1".into())
+            .summary("更新")
+            .description("描述")
+            .start(TaskTimePoint {
+                timestamp: Some("1".into()),
+                is_all_day: Some(false),
+            })
+            .due(TaskTimePoint {
+                timestamp: Some("2".into()),
+                is_all_day: Some(true),
+            })
+            .completed_at("3")
+            .extra("{}")
+            .repeat_rule("FREQ=DAILY")
+            .custom_complete(serde_json::json!({}))
+            .mode(1)
+            .is_milestone(false)
+            .custom_fields(vec![InputCustomFieldValue {
+                guid: "f1".into(),
+                number_value: Some("1".into()),
+                ..Default::default()
+            }])
+            .update_fields(vec!["summary".into()])
+            .user_id_type("open_id")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("patch options");
+        UpdateTaskRequest::new(config, "t1".into())
+            .summary("更新")
+            .execute()
+            .await
+            .expect("patch execute");
+        let blank = Arc::new(Config::builder().app_id("a").app_secret("b").build());
+        assert!(
+            UpdateTaskRequest::new(blank.clone(), " ".into())
+                .summary("更新")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            UpdateTaskRequest::new(blank, "t1".into())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert_eq!(UpdateTaskResponse::data_format(), ResponseFormat::Data);
+    }
+}

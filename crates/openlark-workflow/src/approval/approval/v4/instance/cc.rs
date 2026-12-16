@@ -187,3 +187,62 @@ mod tests {
         assert_eq!(request.body.comment.as_deref(), Some("ok"));
     }
 }
+
+#[cfg(test)]
+mod offline_thirteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn ready(config: Arc<Config>) -> CcInstanceRequestV4 {
+        CcInstanceRequestV4::new(config)
+            .approval_code("appr")
+            .instance_code("ins")
+            .user_id("ou")
+            .add_cc_user_id("ou2")
+            .cc_user_ids(vec!["ou2".into()])
+            .comment("ok")
+            .user_id_type("open_id")
+    }
+
+    #[tokio::test]
+    async fn offline_cc_instance_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/approval/v4/instances/cc"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        ready(config.clone()).execute().await.expect("cc");
+        ready(config)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("cc options");
+        let blank = Arc::new(Config::builder().app_id("a").app_secret("b").build());
+        assert!(
+            CcInstanceRequestV4::new(blank.clone())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ready(blank)
+                .cc_user_ids(Vec::new())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert_eq!(CcInstanceResponseV4::data_format(), ResponseFormat::Data);
+        assert!(CcInstanceResponseV4::empty_success().is_some());
+    }
+}

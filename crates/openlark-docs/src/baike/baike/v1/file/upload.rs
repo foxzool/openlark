@@ -162,3 +162,67 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod offline_thirteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_baike_upload_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/baike/v1/files/upload"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "file_token": "tok" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        UploadFileRequest::new(config.clone(), "icon.png", vec![1u8; 4 * 1024])
+            .execute()
+            .await
+            .expect("upload");
+        UploadFileRequest::new(config, "icon.png", vec![1u8; 4 * 1024])
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("upload options");
+        let blank = Config::builder().app_id("a").app_secret("b").build();
+        assert!(
+            UploadFileRequest::new(blank.clone(), " ", vec![1u8; 4 * 1024])
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            UploadFileRequest::new(blank.clone(), "icon.png", Vec::new())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            UploadFileRequest::new(blank.clone(), "a".repeat(101) + ".png", vec![1u8; 4 * 1024])
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            UploadFileRequest::new(blank.clone(), "note.txt", vec![1u8; 4 * 1024])
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            UploadFileRequest::new(blank, "icon.png", vec![1u8; 1024])
+                .execute()
+                .await
+                .is_err()
+        );
+    }
+}

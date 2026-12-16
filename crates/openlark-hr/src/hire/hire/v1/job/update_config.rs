@@ -622,3 +622,66 @@ mod tests {
         assert!(result.is_err());
     }
 }
+
+#[cfg(test)]
+mod offline_thirteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn body() -> UpdateConfigRequestBody {
+        UpdateConfigRequestBody::new(vec![2, 3, 4, 6, 8, 9, 10, 11, 12])
+            .offer_apply_schema_id("offer")
+            .offer_process_conf("proc")
+            .recommended_evaluator_id_list(vec!["u1".into()])
+            .assessment_template_biz_id("tpl")
+            .interview_round_conf_list(vec![JobConfigInterviewRoundConf {
+                interviewer_id_list: Some(vec!["u1".into()]),
+                round: Some(1),
+            }])
+            .jr_id_list(vec!["jr".into()])
+            .interview_registration_schema_id("reg")
+            .onboard_registration_schema_id("onboard")
+            .interview_round_type_conf_list(vec![JobConfigRoundType {
+                round_biz_id: Some("round".into()),
+                assessment_template_biz_id: Some("tpl".into()),
+            }])
+            .related_job_id_list(vec!["job".into()])
+            .interview_appointment_config(InterviewAppointmentConfig {
+                enable_interview_appointment_by_interviewer: Some(false),
+                config: None,
+            })
+            .portal_website_apply_form_schema_id("portal")
+    }
+
+    #[tokio::test]
+    async fn offline_job_update_config_setters_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/hire/v1/jobs/job_1/update_config"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "ok", "data": { "job_id": "job_1", "result": true }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let updated = UpdateConfigRequest::new(config.clone(), "job_1".into(), body())
+            .request_body(body())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("update options");
+        assert_eq!(updated.job_id.as_deref(), Some("job_1"));
+        assert!(
+            UpdateConfigRequest::new(config, " ".into(), body())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert_eq!(UpdateConfigResponse::data_format(), ResponseFormat::Data);
+    }
+}

@@ -479,3 +479,26 @@ where
         }
     }
 }
+
+#[cfg(test)]
+mod offline_thirteenth_unit {
+    use super::*;
+
+    #[test]
+    fn offline_session_state_labels_without_network() {
+        assert_eq!(SessionState::Active.as_str(), "Active");
+        assert!(SessionState::Active.is_active());
+        assert!(!SessionState::Active.is_closed());
+        let closing = SessionState::Closing(None);
+        assert_eq!(closing.as_str(), "Closing");
+        assert!(!closing.is_active());
+        assert!(!closing.is_closed());
+        assert_eq!(SessionState::Closed.as_str(), "Closed");
+        assert!(!SessionState::Closed.is_active());
+        assert!(SessionState::Closed.is_closed());
+        assert_eq!(
+            SessionOptions::default().heartbeat_timeout,
+            Duration::from_secs(120)
+        );
+    }
+}

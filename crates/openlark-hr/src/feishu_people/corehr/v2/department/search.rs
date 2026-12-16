@@ -413,3 +413,47 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_thirteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_department_search_setters_and_options() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v2/departments/search"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "items": [{ "id": "d1" }], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let request = SearchRequest::new()
+            .page_size(10)
+            .page_token("tok".into())
+            .name("研发".into())
+            .parent_id("p1".into())
+            .code("D1".into());
+        assert_eq!(request.code.as_deref(), Some("D1"));
+        let found = SearchRequestBuilder::new(config)
+            .page_size(10)
+            .page_token("tok".into())
+            .name("研发".into())
+            .parent_id("p1".into())
+            .code("D1".into())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("search options");
+        assert_eq!(found.items.expect("items")[0].id, "d1");
+        assert_eq!(SearchResponse::data_format(), ResponseFormat::Data);
+    }
+}

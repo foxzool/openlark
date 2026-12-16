@@ -268,3 +268,75 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_thirteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn body() -> EventUnsubscribeBody {
+        EventUnsubscribeBody {
+            events: vec![EventUnsubscribeEvent {
+                r#type: "helpdesk.ticket_message".into(),
+                subtype: "ticket_message.created_v1".into(),
+            }],
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_unsubscribe_event_builders_and_helpers() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/helpdesk/v1/events/unsubscribe"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let builder = EventUnsubscribeRequestBuilder::new(Arc::new(config.clone()))
+            .event(EventUnsubscribeEvent {
+                r#type: "helpdesk.ticket_message".into(),
+                subtype: "ticket_message.created_v1".into(),
+            })
+            .events(body().events);
+        builder.execute().await.expect("builder");
+        builder
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("builder options");
+        EventUnsubscribeRequest::new(Arc::new(config.clone()))
+            .execute_with_options(body(), openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("request options");
+        unsubscribe_event(&config, body()).await.expect("helper");
+        unsubscribe_event_with_options(
+            &config,
+            body(),
+            openlark_core::req_option::RequestOption::default(),
+        )
+        .await
+        .expect("helper options");
+        assert!(
+            EventUnsubscribeRequest::new(Arc::new(config))
+                .execute(EventUnsubscribeBody {
+                    events: vec![EventUnsubscribeEvent {
+                        r#type: " ".into(),
+                        subtype: "ticket_message.created_v1".into(),
+                    }],
+                })
+                .await
+                .is_err()
+        );
+        assert_eq!(
+            EventUnsubscribeResponse::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

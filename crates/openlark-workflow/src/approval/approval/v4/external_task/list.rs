@@ -234,3 +234,57 @@ mod tests {
         assert_eq!(request.page_size, Some(100));
     }
 }
+
+#[cfg(test)]
+mod offline_thirteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_list_external_tasks_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/approval/v4/external_tasks"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "data": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        ListExternalTaskRequestV4::new(config.clone())
+            .approval_codes(vec!["appr".into()])
+            .add_instance_id("ins")
+            .instance_ids(vec!["ins".into()])
+            .user_ids(vec!["ou".into()])
+            .status("PENDING")
+            .page_size(20)
+            .page_token("tok")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("list options");
+        ListExternalTaskRequestV4::new(config.clone())
+            .instance_ids(vec!["ins".into()])
+            .execute()
+            .await
+            .expect("list execute");
+        assert!(
+            ListExternalTaskRequestV4::new(config)
+                .execute()
+                .await
+                .is_err()
+        );
+        assert_eq!(
+            ListExternalTaskResponseV4::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

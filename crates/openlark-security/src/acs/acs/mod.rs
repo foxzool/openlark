@@ -158,3 +158,48 @@ impl FaceAccessors {
         crate::acs::acs::v1::face::delete::FaceDeleteRequest::new(self.config.clone(), face_id)
     }
 }
+
+#[cfg(test)]
+mod offline_thirteenth_unit {
+    use super::*;
+
+    #[test]
+    fn offline_acs_accessors_are_wired() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let project = AcsProject::new(config);
+        let cloned = project.clone();
+        assert_eq!(cloned.config().app_id(), "ci_app_id");
+        let v1 = project.v1();
+        let _ = v1.users().get("u1");
+        let _ = v1.users().list();
+        let _ = v1.users().patch("u1");
+        let _ = v1.users().create();
+        let _ = v1.users().delete("u1");
+        let _ = v1.user_faces().get("u1");
+        let _ = v1.user_faces().update("u1");
+        let _ = v1.devices().get("d1");
+        let _ = v1.devices().list();
+        let _ = v1.devices().create();
+        let _ = v1.devices().update("d1");
+        let _ = v1.devices().delete("d1");
+        let _ = v1.devices().approve("d1");
+        let _ = v1.devices().query("d1");
+        let _ = v1.rule_external().create();
+        let _ = v1.rule_external().get("d1");
+        let _ = v1.rule_external().delete("r1");
+        let _ = v1.rule_external().device_bind();
+        let _ = v1.visitors().create();
+        let _ = v1.visitors().delete("v1");
+        let _ = v1.access_records().list(1, 2);
+        let _ = v1.access_records().get_access_photo("rec1");
+        let _ = v1.face().get("f1");
+        let _ = v1.face().create();
+        let _ = v1.face().delete("f1");
+        let _ = v1.client_device("d1");
+        let service = AcsV1Service::new(project.config().clone());
+        let _ = service.users().list();
+    }
+}
