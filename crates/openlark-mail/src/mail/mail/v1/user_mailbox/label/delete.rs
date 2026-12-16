@@ -66,3 +66,56 @@ mod tests {
         let _request = UserMailboxLabelDeleteRequest::new(config);
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_label_delete() {
+        let config = Arc::new(Config::builder().app_id("ci").app_secret("ci").build());
+        assert!(
+            UserMailboxLabelDeleteRequest::new(config.clone())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            UserMailboxLabelDeleteRequest::new(config)
+                .user_mailbox_id("mb1")
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("DELETE"))
+            .and(path("/open-apis/mail/v1/user_mailboxes/mb1/labels/l1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        UserMailboxLabelDeleteRequest::new(config.clone())
+            .user_mailbox_id("mb1")
+            .label_id("l1")
+            .execute()
+            .await
+            .expect("delete");
+        UserMailboxLabelDeleteRequest::new(config)
+            .user_mailbox_id("mb1")
+            .label_id("l1")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

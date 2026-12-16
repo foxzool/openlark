@@ -62,3 +62,48 @@ mod tests {
         let _request = UserMailboxLabelCreateRequest::new(config);
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_label_create() {
+        let config = Arc::new(Config::builder().app_id("ci").app_secret("ci").build());
+        assert!(
+            UserMailboxLabelCreateRequest::new(config)
+                .execute(serde_json::json!({}))
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/mail/v1/user_mailboxes/mb1/labels"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "label_id": "l1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let body = serde_json::json!({ "name": "标签" });
+        UserMailboxLabelCreateRequest::new(config.clone())
+            .user_mailbox_id("mb1")
+            .execute(body.clone())
+            .await
+            .expect("create");
+        UserMailboxLabelCreateRequest::new(config)
+            .user_mailbox_id("mb1")
+            .execute_with_options(body, RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

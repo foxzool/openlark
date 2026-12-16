@@ -231,3 +231,50 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_work_calendar_date() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            WorkCalendarDateRequest::new(config)
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v1/leaves/work_calendar_date"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "calendar_dates": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        WorkCalendarDateRequest::new(config.clone())
+            .wk_calendar_ids(vec!["c1".to_string()])
+            .begin_date("2006-01-01")
+            .end_date("2006-01-02")
+            .offset(0)
+            .limit(10)
+            .ids(vec!["id1".to_string()])
+            .execute()
+            .await
+            .expect("query");
+        WorkCalendarDateRequest::new(config)
+            .wk_calendar_ids(vec!["c1".to_string()])
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

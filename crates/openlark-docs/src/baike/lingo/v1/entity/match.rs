@@ -153,3 +153,39 @@ mod tests {
         assert_eq!(TermType::Alias as i32, 2);
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_lingo_entity_match() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(MatchEntityRequest::new(config, "").execute().await.is_err());
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"^/open-apis/lingo/v1/entities/match"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "results": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        MatchEntityRequest::new(config.clone(), "词条")
+            .repo_id("repo")
+            .execute()
+            .await
+            .expect("match");
+        MatchEntityRequest::new(config, "词条")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

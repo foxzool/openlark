@@ -767,3 +767,44 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_review_data_query() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(QueryRequest::new(config.clone()).execute().await.is_err());
+        assert!(
+            QueryRequest::new(config)
+                .semester_ids(vec!["s1".to_string()])
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"^/open-apis/performance/v2/review_datas/query"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "datas": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        QueryRequest::new(config)
+            .semester_ids(vec!["s1".to_string()])
+            .reviewee_user_ids(vec!["u1".to_string()])
+            .user_id_type("open_id".to_string())
+            .execute()
+            .await
+            .expect("query");
+    }
+}
