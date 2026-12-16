@@ -133,3 +133,56 @@ mod tests {
         assert!(request2.version_id.is_empty());
     }
 }
+
+#[cfg(test)]
+mod offline_thirtieth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_drive_version_delete() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            DeleteFileVersionRequest::new(config.clone(), "", "v1", "docx")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            DeleteFileVersionRequest::new(config.clone(), "tok", "", "docx")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            DeleteFileVersionRequest::new(config, "tok", "v1", "bad")
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("DELETE"))
+            .and(path_regex(r"^/open-apis/drive/v1/files/tok/versions/v1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        DeleteFileVersionRequest::new(config.clone(), "tok", "v1", "docx")
+            .user_id_type("open_id")
+            .execute()
+            .await
+            .expect("delete");
+        DeleteFileVersionRequest::new(config, "tok", "v1", "sheet")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

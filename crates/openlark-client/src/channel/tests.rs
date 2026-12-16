@@ -1039,3 +1039,71 @@ async fn offline_twenty_sixth_unit_channel_builders_without_connect() {
         .expect("channel");
     let _ = channel;
 }
+
+#[test]
+fn offline_thirtieth_unit_gate() {
+    let other = text_message("om_other", "topic", "oc_topic", Vec::new());
+    let other_msg = super::gate::normalize_message(&other, "ou_bot").expect("normalized");
+    assert_eq!(
+        super::gate::decide(&InboundPolicy::default(), &other_msg),
+        Err(RejectReason::ChatKindUnsupported)
+    );
+
+    let group = text_message(
+        "om_group",
+        "group",
+        "oc_room",
+        vec![mention("@_user_1", "ou_bot")],
+    );
+    let group_msg = super::gate::normalize_message(&group, "ou_bot").expect("group");
+    let blocked = InboundPolicy::default().groups(GroupAllowlist::only(["oc_other"]).expect("ids"));
+    assert_eq!(
+        super::gate::decide(&blocked, &group_msg),
+        Err(RejectReason::GroupNotAllowed)
+    );
+    let allowed = InboundPolicy::default().groups(GroupAllowlist::only(["oc_room"]).expect("ids"));
+    assert!(super::gate::decide(&allowed, &group_msg).is_ok());
+
+    let dm = text_message("om_dm", "p2p", "user-dm", Vec::new());
+    let dm_msg = super::gate::normalize_message(&dm, "ou_bot").expect("dm");
+    assert_eq!(
+        super::gate::decide(&InboundPolicy::default().dm(DmMode::Disabled), &dm_msg),
+        Err(RejectReason::DmDisabled)
+    );
+    let allow = InboundPolicy::default().dm(DmMode::allowlist(["ou_user"]).expect("ids"));
+    assert!(super::gate::decide(&allow, &dm_msg).is_ok());
+    let deny = InboundPolicy::default().dm(DmMode::allowlist(["ou_other"]).expect("ids"));
+    assert_eq!(
+        super::gate::decide(&deny, &dm_msg),
+        Err(RejectReason::SenderNotAllowed)
+    );
+
+    let bad = text_with("om_bad", "p2p", "user-dm", "not-json", Vec::new());
+    assert!(super::gate::normalize_message(&bad, "ou_bot").is_none());
+
+    let mut image = text_message("om_img", "p2p", "user-dm", Vec::new());
+    image.event.message.message_type = "image".into();
+    image.event.message.content = r#"{"image_key":"img"}"#.into();
+    image.event.message.create_time = " ".into();
+    image.header.create_time = "not-a-time".into();
+    image.event.message.mentions = vec![ImMention {
+        key: "@_user_1".into(),
+        id: None,
+        name: String::new(),
+        mentioned_type: String::new(),
+        tenant_key: String::new(),
+    }];
+    let image_msg = super::gate::normalize_message(&image, "ou_bot").expect("image");
+    assert!(matches!(image_msg.content, InboundContent::Other { .. }));
+    assert!(image_msg.create_time_ms.is_none());
+    assert_eq!(image_msg.mentions[0].open_id, "");
+
+    let mut card: CardActionTrigger = serde_json::from_str(BUTTON_FIXTURE).expect("card");
+    card.header.event_id = " ".into();
+    let action = super::gate::normalize_card(&card).expect("card action");
+    assert!(super::gate::card_dedup_key(&action).contains("message_id"));
+    let doc = CardDocument::from_value(json!({"schema": "2.0"})).expect("card");
+    assert!(super::gate::patch_body(&doc).get("content").is_some());
+    card.event.context = None;
+    assert!(super::gate::normalize_card(&card).is_none());
+}
