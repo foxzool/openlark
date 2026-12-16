@@ -192,3 +192,54 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_third_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_bitable_app_create_execute_and_validation() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(CreateAppRequest::new(config).execute().await.is_err());
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/bitable/v1/apps"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "app": { "app_token": "app001", "name": "测试应用" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        CreateAppRequest::new(config.clone())
+            .name("测试应用")
+            .folder_token("fld")
+            .time_zone("Asia/Shanghai")
+            .execute()
+            .await
+            .expect("create");
+        let service = AppService::new(config);
+        service
+            .create_builder("测试应用")
+            .execute()
+            .await
+            .expect("builder");
+        service
+            .create_app("测试应用", Some("fld"), Some("Asia/Shanghai"))
+            .execute()
+            .await
+            .expect("create_app");
+        assert_eq!(CreateAppResponse::data_format(), ResponseFormat::Data);
+    }
+}

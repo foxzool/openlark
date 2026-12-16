@@ -166,3 +166,43 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_third_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_corehr_job_list_filters_and_options() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/corehr/v1/jobs"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ListRequest::new(config.clone())
+            .page_size(10)
+            .page_token("tok".into())
+            .name("职务".into())
+            .statuses(vec![1])
+            .job_family_ids(vec!["f".into()])
+            .job_level_ids(vec!["l".into()])
+            .execute()
+            .await
+            .expect("list");
+        ListRequest::new(config)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("list options");
+        assert_eq!(ListResponse::data_format(), ResponseFormat::Data);
+    }
+}

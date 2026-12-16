@@ -207,3 +207,58 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_third_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_corehr_job_create_setters_and_validation() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(CreateRequest::new(config.clone()).execute().await.is_err());
+        assert!(
+            CreateRequest::new(config)
+                .name("职务".into())
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v1/jobs"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "job_id": "job1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        CreateRequest::new(config.clone())
+            .name("职务".into())
+            .active(false)
+            .effective_time("2020-01-01 00:00:00".into())
+            .code("J1".into())
+            .description("desc".into())
+            .status(1)
+            .job_family_id("fam".into())
+            .job_level_id("lvl".into())
+            .custom_fields(vec![CustomField {
+                field_api_name: "k".into(),
+                field_value: serde_json::json!("v"),
+            }])
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("create options");
+        assert_eq!(CreateResponse::data_format(), ResponseFormat::Data);
+    }
+}
