@@ -78,5 +78,7 @@ mod offline_forty_first_unit {
         }
         #[cfg(feature = "v4")]
         let _ = service.search_bot();
+        #[cfg(not(any(feature = "v3", feature = "v4")))]
+        let _ = &service;
     }
 }

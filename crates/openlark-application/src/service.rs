@@ -67,5 +67,13 @@ mod offline_forty_first_unit {
         let _ = service.v7();
         #[cfg(feature = "workplace")]
         let _ = service.workplace();
+        #[cfg(not(any(
+            feature = "v1",
+            feature = "v5",
+            feature = "v6",
+            feature = "v7",
+            feature = "workplace"
+        )))]
+        let _ = &service;
     }
 }
