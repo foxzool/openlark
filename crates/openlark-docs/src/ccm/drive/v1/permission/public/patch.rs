@@ -359,3 +359,105 @@ mod tests {
         assert!(err.to_string().contains("link_share_entity"));
     }
 }
+
+#[cfg(test)]
+mod offline_nineteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn body() -> PermissionPublicRequest {
+        PermissionPublicRequest {
+            external_access: Some(true),
+            security_entity: Some("anyone_can_view".to_string()),
+            comment_entity: Some("anyone_can_view".to_string()),
+            share_entity: Some("anyone".to_string()),
+            link_share_entity: Some("tenant_readable".to_string()),
+            invite_external: Some(true),
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_public_permission_patch_execute_and_validation() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let mut bad_comment = body();
+        bad_comment.comment_entity = Some("nope".to_string());
+        assert!(
+            PatchPublicPermissionRequest::new(config.clone(), "tok", "docx", bad_comment)
+                .execute()
+                .await
+                .is_err()
+        );
+        let mut bad_share = body();
+        bad_share.share_entity = Some("nope".to_string());
+        assert!(
+            PatchPublicPermissionRequest::new(config.clone(), "tok", "docx", bad_share)
+                .execute()
+                .await
+                .is_err()
+        );
+        let mut bad_link = body();
+        bad_link.link_share_entity = Some("nope".to_string());
+        assert!(
+            PatchPublicPermissionRequest::new(config.clone(), "tok", "docx", bad_link)
+                .execute()
+                .await
+                .is_err()
+        );
+        let wiki_share = PermissionPublicRequest {
+            external_access: None,
+            security_entity: None,
+            comment_entity: None,
+            share_entity: Some("anyone".to_string()),
+            link_share_entity: None,
+            invite_external: None,
+        };
+        assert!(
+            PatchPublicPermissionRequest::new(config.clone(), "wiki_token", "wiki", wiki_share)
+                .execute()
+                .await
+                .is_err()
+        );
+        let wiki_invite = PermissionPublicRequest {
+            external_access: None,
+            security_entity: None,
+            comment_entity: None,
+            share_entity: None,
+            link_share_entity: None,
+            invite_external: Some(true),
+        };
+        assert!(
+            PatchPublicPermissionRequest::new(config, "wiki_token", "wiki", wiki_invite)
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path_regex(r"^/open-apis/drive/v1/permissions/tok/public"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "permission_public": { "external_access": true } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        PatchPublicPermissionRequest::new(config.clone(), "tok", "docx", body())
+            .execute()
+            .await
+            .expect("patch");
+        PatchPublicPermissionRequest::new(config, "tok", "docx", body())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("patch options");
+    }
+}

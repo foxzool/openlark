@@ -120,3 +120,63 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_nineteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_mail_send_status_execute_and_validation() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        assert!(
+            GetMailSendStatusRequest::new(config.clone(), "", "msg")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            GetMailSendStatusRequest::new(config, "mb", "")
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path(
+                "/open-apis/mail/v1/user_mailboxes/mb_1/messages/msg_1/send_status",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": {
+                    "code": 0, "msg": "success",
+                    "data": { "message_id": "msg_1", "details": [] }
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        GetMailSendStatusRequest::new(config.clone(), "mb_1", "msg_1")
+            .execute()
+            .await
+            .expect("status");
+        GetMailSendStatusRequest::new(config, "mb_1", "msg_1")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("status options");
+    }
+}

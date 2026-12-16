@@ -182,3 +182,78 @@ pub struct MinuteInfo {
     /// 妙记访问链接。
     pub url: String,
 }
+
+#[cfg(test)]
+mod offline_nineteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    const TOKEN: &str = "123456789012345678901234";
+
+    #[tokio::test]
+    async fn offline_minute_get_execute_and_validation() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(
+            GetMinuteRequest::new(config.clone())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            GetMinuteRequest::new(config.clone())
+                .minute_token("short")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            GetMinuteRequest::new(config)
+                .minute_token(TOKEN)
+                .user_id_type("bad")
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(r"^/open-apis/minutes/v1/minutes/[^/]+$"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": {
+                    "minute": {
+                        "token": TOKEN,
+                        "owner_id": "ou_1",
+                        "create_time": "1",
+                        "title": "t",
+                        "cover": "c",
+                        "duration": "2",
+                        "url": "u"
+                    }
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        GetMinuteRequest::new(config.clone())
+            .minute_token(TOKEN)
+            .user_id_type("open_id")
+            .execute()
+            .await
+            .expect("get");
+        GetMinuteRequest::new(config)
+            .minute_token(TOKEN)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("get options");
+    }
+}

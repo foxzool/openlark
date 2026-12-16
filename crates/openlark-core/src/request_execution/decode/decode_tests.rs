@@ -498,3 +498,65 @@ async fn offline_eighteenth_unit_remaining_decode_branches() {
             .is_err()
     );
 }
+
+#[tokio::test]
+async fn offline_nineteenth_unit_remaining_decode_branches() {
+    use wiremock::{Mock, MockServer, ResponseTemplate, matchers::method};
+
+    #[allow(dead_code)]
+    #[derive(Debug, Deserialize)]
+    struct OptionalFlatten {
+        code: i32,
+        msg: String,
+        id: i32,
+    }
+    impl ApiResponseTrait for OptionalFlatten {
+        fn data_format() -> ResponseFormat {
+            ResponseFormat::Flatten
+        }
+        fn requires_payload() -> bool {
+            false
+        }
+    }
+
+    let optional = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "code": 0, "msg": "ok", "id": "nope"
+        })))
+        .mount(&optional)
+        .await;
+    let decoded =
+        ResponseDecoder::handle_response::<OptionalFlatten>(get_response(&optional).await, 1024)
+            .await
+            .expect("optional flatten");
+    assert!(decoded.data.is_none());
+    assert_eq!(decoded.raw_response.code, 0);
+    assert_eq!(decoded.raw_response.msg, "ok");
+
+    let envelope = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "code": 12, "msg": "bad"
+        })))
+        .mount(&envelope)
+        .await;
+    let decoded = ResponseDecoder::handle_response::<BinFile>(get_response(&envelope).await, 1024)
+        .await
+        .expect("binary envelope");
+    assert_eq!(decoded.raw_response.code, 12);
+    assert!(decoded.data.is_none());
+
+    let flatten_error = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "code": 7, "msg": "no", "error": { "code": 7, "message": "no" }
+        })))
+        .mount(&flatten_error)
+        .await;
+    let decoded =
+        ResponseDecoder::handle_response::<FlattenOk>(get_response(&flatten_error).await, 1024)
+            .await
+            .expect("flatten error info");
+    assert!(decoded.raw_response.error.is_some());
+}

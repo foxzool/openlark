@@ -207,3 +207,56 @@ mod tests {
         assert_eq!(item.meta_data.unwrap().title, Some("周会".to_string()));
     }
 }
+
+#[cfg(test)]
+mod offline_nineteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_user_mailbox_search_execute_and_validation() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        assert!(SearchMailRequest::new(config, "").execute().await.is_err());
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/mail/v1/user_mailboxes/mb_1/search"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": {
+                    "code": 0, "msg": "success",
+                    "data": { "items": [], "total": 0, "has_more": false }
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        SearchMailRequest::new(config.clone(), "mb_1")
+            .query("周会")
+            .filter(MailSearchFilter {
+                from: Some(vec!["a@b.com".to_string()]),
+                is_unread: Some(true),
+                ..Default::default()
+            })
+            .execute()
+            .await
+            .expect("search");
+        SearchMailRequest::new(config, "mb_1")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("search options");
+    }
+}

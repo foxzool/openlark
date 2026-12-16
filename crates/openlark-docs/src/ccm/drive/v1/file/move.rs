@@ -222,3 +222,65 @@ mod tests {
         assert_eq!(MoveFileResponse::data_format(), ResponseFormat::Data);
     }
 }
+
+#[cfg(test)]
+mod offline_nineteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_drive_file_move_execute_and_validation() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(
+            MoveFileRequest::new(config.clone(), "", "docx", "folder")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            MoveFileRequest::new(config.clone(), "file", "docx", "")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            MoveFileRequest::new(config.clone(), "file", "", "folder")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            MoveFileRequest::new(config, "file", "nope", "folder")
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/drive/v1/files/file/move"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "task_id": "task_1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        MoveFileRequest::new(config.clone(), "file", "docx", "folder")
+            .execute()
+            .await
+            .expect("move");
+        MoveFileRequest::new(config, "file", "docx", "folder")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("move options");
+    }
+}

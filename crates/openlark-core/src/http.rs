@@ -892,4 +892,33 @@ mod test {
                 .is_err()
         );
     }
+
+    #[tracing_test::traced_test]
+    #[tokio::test]
+    async fn offline_nineteenth_unit_traced_request_and_empty_token_types() {
+        let server = wiremock::MockServer::start().await;
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .and(wiremock::matchers::path("/open-apis/traced"))
+            .respond_with(
+                wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                    "code": 0, "msg": "success", "data": {}
+                })),
+            )
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        crate::http::Transport::<OfflineEmpty>::request(
+            crate::api::ApiRequest::<OfflineEmpty>::get("/open-apis/traced")
+                .with_supported_access_token_types(Vec::new()),
+            &config,
+            None,
+        )
+        .await
+        .expect("traced request");
+    }
 }
