@@ -122,3 +122,40 @@ mod tests {
         let _ = request;
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_first_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_list() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(
+                r"^/open-apis/trust_party/v1/collaboration_tenants",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        CollaborationTenantListRequestBuilder::new(config.clone())
+            .page_size(10)
+            .page_token("tok")
+            .execute()
+            .await
+            .expect("list");
+        CollaborationTenantListRequestBuilder::new(config)
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}
