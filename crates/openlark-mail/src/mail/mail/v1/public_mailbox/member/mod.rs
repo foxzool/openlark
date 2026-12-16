@@ -68,3 +68,18 @@ pub use models::{
 pub mod batch_create;
 pub mod batch_delete;
 pub mod clear;
+
+#[cfg(test)]
+mod offline_thirty_sixth_unit {
+    use super::*;
+
+    #[test]
+    fn offline_public_mailbox_member_resource() {
+        let config = Arc::new(Config::builder().app_id("ci").app_secret("ci").build());
+        let resource = Member::new(config, "pm_001".to_string());
+        let _ = resource.create();
+        let _ = resource.get("mem_001");
+        let _ = resource.list();
+        let _ = resource.delete("mem_001");
+    }
+}
