@@ -55,7 +55,7 @@
 
 | 文档 | 说明 |
 |------|------|
-| [`TEST_ARCHITECTURE_SUMMARY.md`](TEST_ARCHITECTURE_SUMMARY.md) | 测试架构 |
+| [`TEST_ARCHITECTURE_SUMMARY.md`](TEST_ARCHITECTURE_SUMMARY.md) | 测试架构（2026-03 当时快照；当前行覆盖率见文首说明） |
 | [`API_E2E_TEST_STRATEGY.md`](API_E2E_TEST_STRATEGY.md) | E2E 策略 |
 | [`hr-testing-guide.md`](hr-testing-guide.md) | HR 测试 |
 | [`CI_TEST_TARGET_COVERAGE.md`](CI_TEST_TARGET_COVERAGE.md) | CI 目标覆盖 |
