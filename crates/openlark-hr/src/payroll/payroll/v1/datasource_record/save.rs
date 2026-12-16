@@ -263,3 +263,18 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn datasource_record_save_rejects_empty_records() {
+        assert!(
+            SaveRequest::new(Config::default(), "src47".into(), vec![])
+                .execute()
+                .await
+                .is_err()
+        );
+    }
+}

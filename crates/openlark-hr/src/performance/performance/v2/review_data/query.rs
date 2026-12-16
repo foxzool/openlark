@@ -808,3 +808,25 @@ mod offline_thirty_fourth_unit {
             .expect("query");
     }
 }
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn review_data_query_rejects_empty_ids() {
+        assert!(
+            QueryRequest::new(Config::default())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            QueryRequest::new(Config::default())
+                .semester_ids(vec!["sem47".into()])
+                .execute()
+                .await
+                .is_err()
+        );
+    }
+}

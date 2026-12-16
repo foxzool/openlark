@@ -56,3 +56,18 @@ impl RoleMemberService {
         )
     }
 }
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+
+    #[test]
+    fn role_member_batch_remove_builder() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let service = RoleMemberService::new(config, "ns47", "role47");
+        let _builder = service.batch_remove_authorization();
+    }
+}

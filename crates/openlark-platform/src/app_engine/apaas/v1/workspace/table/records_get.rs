@@ -228,3 +228,49 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn records_get_query_filters() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path(
+                "/open-apis/apaas/v1/workspaces/ws47/tables/user/records",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "items": "[]",
+                    "has_more": false,
+                    "total": 0
+                }
+            })))
+            .mount(&server)
+            .await;
+        TableRecordsGetRequestBuilder::new(cfg(server.uri()), "ws47", "user")
+            .page_token("next")
+            .page_size(10)
+            .select("name")
+            .filter("age=gt.1")
+            .order("name")
+            .execute()
+            .await
+            .expect("records get");
+    }
+}

@@ -205,3 +205,44 @@ mod tests {
         assert!(body.contains("name=\"image_type\""));
     }
 }
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn image_create_rejects_missing_type_and_uploads_with_name() {
+        assert!(
+            CreateImageRequest::new(Config::default())
+                .execute(vec![1, 2, 3])
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/im/v1/images"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": { "image_key": "img47" }
+            })))
+            .mount(&server)
+            .await;
+        CreateImageRequest::new(cfg(server.uri()))
+            .image_type(ImageType::Avatar)
+            .file_name("avatar.png")
+            .execute(vec![9, 8, 7])
+            .await
+            .expect("image");
+    }
+}

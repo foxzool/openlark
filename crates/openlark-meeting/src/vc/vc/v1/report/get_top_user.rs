@@ -183,3 +183,42 @@ mod tests {
         assert!(query.contains("order_by=1"));
     }
 }
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn top_user_unit_and_user_id_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/vc/v1/reports/get_top_user"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        GetTopUserReportRequest::new(cfg(server.uri()))
+            .start_time("1")
+            .end_time("2")
+            .limit(5)
+            .order_by(1)
+            .unit(0)
+            .user_id_type("open_id")
+            .execute()
+            .await
+            .expect("top user");
+    }
+}

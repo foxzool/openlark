@@ -170,3 +170,46 @@ mod tests {
         assert_eq!(orders[0].status, Some(OrderStatus::Refund));
     }
 }
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn order_list_page_token_tenant_and_status() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/pay/v1/order/list"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "total": 0, "has_more": false, "order_list": [] }
+            })))
+            .mount(&server)
+            .await;
+        ListOrdersRequest::new(cfg(server.uri()))
+            .page_size(10)
+            .status(OrderListStatus::Normal)
+            .page_token("next")
+            .tenant_key("tenant47")
+            .execute_with_options(
+                RequestOption::builder()
+                    .tenant_access_token("tenant-token")
+                    .build(),
+            )
+            .await
+            .expect("order list");
+    }
+}

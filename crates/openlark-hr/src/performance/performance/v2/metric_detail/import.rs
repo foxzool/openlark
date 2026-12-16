@@ -360,3 +360,18 @@ mod offline_forty_third_unit {
         .expect("options");
     }
 }
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn metric_import_rejects_empty_metrics() {
+        assert!(
+            ImportRequest::new(Config::default(), "sem47".into(), "tk47".into())
+                .execute()
+                .await
+                .is_err()
+        );
+    }
+}

@@ -226,3 +226,45 @@ mod tests {
         assert!(err.to_string().contains("explorer"));
     }
 }
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn upload_prepare_execute_and_negative_size() {
+        assert_eq!(UploadPrepareResponse::data_format(), ResponseFormat::Data);
+        assert!(
+            UploadPrepareRequest::new(Config::default(), "a.bin", "fld", -1)
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/drive/v1/files/upload_prepare"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "upload_id": "up47", "block_size": 4, "block_num": 1 }
+            })))
+            .mount(&server)
+            .await;
+        UploadPrepareRequest::new(cfg(server.uri()), "a.bin", "fld47", 16)
+            .execute()
+            .await
+            .expect("upload prepare");
+    }
+}

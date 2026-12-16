@@ -446,3 +446,42 @@ mod tests {
         assert!(format!("{request_builder:?}").contains("RequestBuilder"));
     }
 }
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+    use reqwest::Client;
+    use serde_json::json;
+
+    #[test]
+    fn rejects_non_string_underscore_file_name() {
+        let body = serde_json::to_vec(&json!({ "__file_name": 7 })).expect("json");
+        let result = MultipartBuilder::build_multipart(
+            Client::new().post("http://127.0.0.1/upload"),
+            &body,
+            b"bytes",
+            "file",
+        );
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn skips_null_fields_and_accepts_string_file_name() {
+        let body = serde_json::to_vec(&json!({
+            "file_name": "a.txt",
+            "skip": null,
+            "flag": true,
+            "count": 2,
+            "items": [1],
+            "meta": { "k": "v" }
+        }))
+        .expect("json");
+        let result = MultipartBuilder::build_multipart(
+            Client::new().post("http://127.0.0.1/upload"),
+            &body,
+            b"bytes",
+            "file",
+        );
+        assert!(result.is_ok());
+    }
+}

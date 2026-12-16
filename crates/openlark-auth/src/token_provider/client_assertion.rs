@@ -197,3 +197,57 @@ fn string_field(value: &serde_json::Value, key: &str) -> Option<String> {
 fn oauth_failure(detail: String) -> openlark_core::CoreError {
     configuration_error(format!("{CLIENT_ASSERTION_OAUTH_FAILED_PREFIX}{detail}"))
 }
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[test]
+    fn explicit_oauth_host_without_port_sets_aud() {
+        let endpoint = resolve_oauth_endpoint(
+            "https://open.feishu.cn",
+            Some("https://accounts.example.com"),
+        )
+        .expect("explicit host");
+        assert_eq!(endpoint.aud, "accounts.example.com");
+        assert_eq!(endpoint.origin, "https://accounts.example.com");
+    }
+
+    #[test]
+    fn parse_oauth_token_covers_error_details() {
+        assert!(parse_oauth_token(400, "not-json").is_err());
+        assert!(parse_oauth_token(400, r#"{"error":"bad_grant"}"#).is_err());
+        assert!(parse_oauth_token(401, r#"{"code":1}"#).is_err());
+        let ok =
+            parse_oauth_token(200, r#"{"access_token":"tok","expires_in":60}"#).expect("token");
+        assert_eq!(ok.0, "tok");
+        assert_eq!(ok.1, 60);
+    }
+
+    #[tokio::test]
+    async fn exchange_rejects_non_utf8_body() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/oauth/v3/token"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_raw(vec![0xff, 0xfe, 0xfd], "application/json"),
+            )
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("cli_demo")
+            .app_secret("secret")
+            .base_url(server.uri())
+            .build();
+        let err = exchange_tenant_token(
+            &config,
+            &format!("{}/oauth/v3/token", server.uri()),
+            "assertion",
+        )
+        .await
+        .expect_err("non utf8");
+        assert!(err.to_string().contains("UTF-8") || err.to_string().contains("utf"));
+    }
+}

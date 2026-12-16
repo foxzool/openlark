@@ -183,3 +183,43 @@ mod tests {
         assert_eq!(request.page_token, Some("token789".to_string()));
     }
 }
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    use crate::contact::contact::v3::user::models::{DepartmentIdType, UserIdType};
+
+    #[tokio::test]
+    async fn children_execute_sends_query_filters() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/contact/v3/departments/dept47/children"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": { "items": [] }
+            })))
+            .mount(&server)
+            .await;
+        ListDepartmentChildrenRequest::new(cfg(server.uri()))
+            .department_id("dept47")
+            .user_id_type(UserIdType::OpenId)
+            .department_id_type(DepartmentIdType::DepartmentId)
+            .page_size(10)
+            .page_token("next")
+            .execute()
+            .await
+            .expect("children");
+    }
+}

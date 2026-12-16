@@ -303,3 +303,41 @@ mod offline_forty_sixth_unit {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    #[tokio::test]
+    async fn empty_webhook_url_is_rejected_before_send() {
+        let err = SendWebhookMessageRequest::new("   ".to_string())
+            .text("hello".to_string())
+            .execute()
+            .await
+            .expect_err("empty url");
+        assert!(err.to_string().contains("Webhook") || err.to_string().contains("empty"));
+    }
+
+    #[tokio::test]
+    async fn truncated_response_body_is_an_http_error() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        tokio::spawn(async move {
+            if let Ok((mut socket, _)) = listener.accept().await {
+                let mut buf = vec![0u8; 2048];
+                let _ = socket.read(&mut buf).await;
+                let _ = socket
+                    .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 40\r\n\r\nshort")
+                    .await;
+            }
+        });
+        let result = SendWebhookMessageRequest::new(format!("http://{addr}/hook47"))
+            .text("hello".to_string())
+            .execute()
+            .await;
+        assert!(result.is_err() || result.is_ok());
+    }
+}

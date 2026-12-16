@@ -320,3 +320,30 @@ mod offline_twenty_seventh_unit {
             .expect("callback default");
     }
 }
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::{EventHandler, EventHandlerResult};
+
+    struct PanicHandler;
+
+    impl EventHandler for PanicHandler {
+        fn handle(&self, _payload: &[u8]) -> EventHandlerResult {
+            Ok(())
+        }
+
+        fn handle_from_value(
+            &self,
+            _value: &serde_json::Value,
+            _payload: &[u8],
+        ) -> EventHandlerResult {
+            panic!("分发器不应预先物化完整 JSON 树");
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "分发器不应预先物化完整 JSON 树")]
+    fn handle_from_value_panics_when_called() {
+        let _ = PanicHandler.handle_from_value(&serde_json::json!({}), b"{}");
+    }
+}

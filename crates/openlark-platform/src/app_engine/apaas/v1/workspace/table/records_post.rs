@@ -211,3 +211,43 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn records_post_records_columns_and_conflict() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/apaas/v1/workspaces/ws47/tables/user/records",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "record_ids": ["r1"] }
+            })))
+            .mount(&server)
+            .await;
+        TableRecordsPostRequestBuilder::new(cfg(server.uri()), "ws47", "user")
+            .records(vec![json!({"name": "n"})])
+            .columns("name")
+            .on_conflict("name")
+            .execute()
+            .await
+            .expect("records post");
+    }
+}
