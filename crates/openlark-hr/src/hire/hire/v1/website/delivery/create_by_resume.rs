@@ -630,7 +630,13 @@ mod offline_forty_first_unit {
         CreateByResumeRequest::new(
             offline_mock_config(server.uri()),
             "post1",
-            resume(),
+            WebsiteDeliveryResume {
+                basic_info: WebsiteDeliveryBasicInfo {
+                    name: Some("张三".into()),
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
             "user1",
         )
         .website_id("web1")
@@ -651,5 +657,56 @@ mod offline_forty_first_unit {
         .execute_with_options(openlark_core::req_option::RequestOption::default())
         .await
         .expect("options");
+    }
+}
+
+#[cfg(test)]
+mod offline_fiftieth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = CreateByResumeRequest::new(
+            cfg(server.uri()),
+            "post1",
+            WebsiteDeliveryResume {
+                basic_info: WebsiteDeliveryBasicInfo {
+                    name: Some("张三".into()),
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+            "user1",
+        )
+        .website_id("web1")
+        .application_preferred_city_code_list(vec!["CT_1".into()])
+        .channel_id("ch1")
+        .execute()
+        .await;
     }
 }

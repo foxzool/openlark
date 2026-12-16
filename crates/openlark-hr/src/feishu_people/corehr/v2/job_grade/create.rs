@@ -208,3 +208,71 @@ mod tests {
         assert!(err.is_err());
     }
 }
+
+#[cfg(test)]
+mod offline_fiftieth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = CreateRequest::new(cfg(server.uri()))
+            .grade_order(9999)
+            .code("A01234")
+            .names(vec![I18nText {
+                lang: Some("zh-CN".to_string()),
+                value: Some("中文示例".to_string()),
+            }])
+            .descriptions(vec![I18nText {
+                lang: Some("zh-CN".to_string()),
+                value: Some("中文示例".to_string()),
+            }])
+            .client_token("12454646")
+            .execute()
+            .await;
+    }
+
+    #[tokio::test]
+    async fn unit50_body_setter_and_grade_order_range() {
+        let plain = Config::builder().app_id("ci").app_secret("ci").build();
+        let body = CreateBody {
+            grade_order: 100000,
+            code: None,
+            names: vec![I18nText {
+                lang: Some("zh-CN".into()),
+                value: Some("职等".into()),
+            }],
+            descriptions: None,
+        };
+        let err = CreateRequest::new(plain)
+            .body(body)
+            .execute()
+            .await
+            .expect_err("grade_order");
+        assert!(err.to_string().contains("grade_order"));
+    }
+}

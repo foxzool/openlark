@@ -325,3 +325,86 @@ mod offline_twenty_eighth_unit {
             .expect("options");
     }
 }
+
+#[cfg(test)]
+mod offline_fiftieth_unit {
+    use super::*;
+    use crate::baike::baike::v1::models::DisplayStatus;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let req = CreateEntityReq {
+            main_keys: vec![Term {
+                key: "词条".into(),
+                display_status: DisplayStatus {
+                    allow_highlight: true,
+                    allow_search: true,
+                },
+            }],
+            aliases: None,
+            description: Some("释义".into()),
+            related_meta: None,
+            outer_info: None,
+            rich_text: None,
+        };
+        let _ = CreateEntityRequest::new(cfg(server.uri()), req)
+            .user_id_type(UserIdType::OpenId)
+            .execute()
+            .await;
+    }
+
+    #[tokio::test]
+    async fn unit50_blank_alias_key_is_rejected() {
+        let req = CreateEntityReq {
+            main_keys: vec![Term {
+                key: "词条".into(),
+                display_status: DisplayStatus {
+                    allow_highlight: true,
+                    allow_search: true,
+                },
+            }],
+            aliases: Some(vec![Term {
+                key: "  ".into(),
+                display_status: DisplayStatus {
+                    allow_highlight: true,
+                    allow_search: true,
+                },
+            }]),
+            description: Some("释义".into()),
+            related_meta: None,
+            outer_info: None,
+            rich_text: None,
+        };
+        let err =
+            CreateEntityRequest::new(Config::builder().app_id("ci").app_secret("ci").build(), req)
+                .execute()
+                .await
+                .expect_err("blank alias");
+        assert!(err.to_string().contains("aliases") || err.to_string().contains("key"));
+    }
+}

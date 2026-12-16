@@ -532,3 +532,18 @@ mod construction_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_fiftieth_unit {
+    use super::*;
+
+    #[test]
+    fn unit50_config_accessor_returns_canonical_config() {
+        let config = Config::builder()
+            .app_id("sec50")
+            .app_secret("sec50")
+            .build();
+        let client = SecurityClient::new(config);
+        assert_eq!(client.config().app_id(), "sec50");
+    }
+}

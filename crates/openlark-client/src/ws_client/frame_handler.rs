@@ -898,4 +898,19 @@ mod tests {
             payload
         );
     }
+
+    #[test]
+    fn unit50_ack_null_invalid_base64_and_noop_handle() {
+        let null_ack: EventAck =
+            serde_json::from_str(r#"{"code":200,"headers":{},"data":null}"#).expect("null data");
+        assert!(null_ack.data.is_none());
+        let bad = serde_json::from_str::<EventAck>(r#"{"code":200,"headers":{},"data":"!!!!"}"#);
+        assert!(bad.is_err());
+        NoopHandler.handle(b"payload").expect("noop handle");
+        let frame = create_control_frame("pong", Some(br#"{"PingInterval":12}"#.to_vec()));
+        let _ = FrameHandler::interpret_control_frame(&frame);
+        let event_handler = EventDispatcherHandler::builder().build();
+        let card = create_data_frame("card", Some(b"card".to_vec()));
+        assert!(FrameHandler::handle_data_frame(card, &event_handler).is_none());
+    }
 }

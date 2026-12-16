@@ -275,3 +275,53 @@ mod tests {
         assert!(err.to_string().contains("job_post_id"), "实际: {err}");
     }
 }
+
+#[cfg(test)]
+mod offline_fiftieth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = CreateByAttachmentRequest::new(cfg(server.uri()))
+            .website_id("test001".to_string())
+            .job_post_id("6960663240925956636".to_string())
+            .user_id("6960663240925956634".to_string())
+            .resume_file_id("7095614894070434092".to_string())
+            .channel_id("6891560630172518670".to_string())
+            .application_preferred_city_code_list(vec!["CT_100121".to_string()])
+            .mobile_country_code("+86".to_string())
+            .mobile("182900291190".to_string())
+            .email("foo@bytedance.com".to_string())
+            .identification(WebsiteDeliveryAttachmentIdentification {
+                identification_type: Some(1),
+                identification_number: Some("11002030131312312".to_string()),
+            })
+            .execute()
+            .await;
+    }
+}

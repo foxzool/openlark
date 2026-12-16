@@ -155,3 +155,51 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_fiftieth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = CreateFieldGroupRequest::new(cfg(server.uri()))
+            .app_token("app_token")
+            .table_id("table_id")
+            .field_groups(vec![CreateFieldGroupItem {
+                id: None,
+                name: "编组".into(),
+                children: vec![FieldGroupChild {
+                    child_type: "field".into(),
+                    id: "fld1".into(),
+                }],
+                description: None,
+            }])
+            .execute()
+            .await;
+    }
+}

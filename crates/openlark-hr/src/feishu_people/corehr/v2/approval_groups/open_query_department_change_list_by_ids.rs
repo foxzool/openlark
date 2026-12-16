@@ -506,3 +506,74 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_fiftieth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = OpenQueryDepartmentChangeListByIdsRequest::new(cfg(server.uri()))
+            .process_id("6893014062142064211")
+            .department_id_type("open_department_id")
+            .department_change_ids(vec!["6893014064442064111".to_string()])
+            .need_department_path(false)
+            .execute()
+            .await;
+    }
+
+    #[tokio::test]
+    async fn unit50_user_id_type_and_department_change_ids() {
+        let plain = Config::builder().app_id("ci").app_secret("ci").build();
+        let empty = OpenQueryDepartmentChangeListByIdsRequest::new(plain.clone())
+            .process_id("process50")
+            .user_id_type("open_id")
+            .department_change_ids(vec![])
+            .execute()
+            .await
+            .expect_err("empty ids");
+        assert!(empty.to_string().contains("department_change_ids"));
+        let many = (0..101).map(|i| format!("id{i}")).collect();
+        let over = OpenQueryDepartmentChangeListByIdsRequest::new(plain)
+            .process_id("process50")
+            .department_change_ids(many)
+            .execute()
+            .await
+            .expect_err("too many ids");
+        assert!(over.to_string().contains("department_change_ids"));
+
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = OpenQueryDepartmentChangeListByIdsRequest::new(cfg(server.uri()))
+            .process_id("process50")
+            .user_id_type("open_id")
+            .department_change_ids(vec!["change50".to_string()])
+            .execute()
+            .await;
+    }
+}

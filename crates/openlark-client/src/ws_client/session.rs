@@ -590,3 +590,63 @@ mod offline_twenty_sixth_unit {
         assert!(result.is_err());
     }
 }
+
+#[cfg(test)]
+mod offline_fiftieth_unit {
+    use super::*;
+
+    #[test]
+    fn unit50_invalid_state_display() {
+        assert_eq!(
+            InvalidStateKind::ExpectedActive { actual: "Closing" }.to_string(),
+            "session is Closing, expected Active"
+        );
+        assert_eq!(
+            InvalidStateKind::DataWhileClosing.to_string(),
+            "received data frame while session is Closing"
+        );
+        assert_eq!(
+            InvalidStateKind::AlreadyClosed.to_string(),
+            "session already Closed"
+        );
+        assert_eq!(
+            InvalidStateKind::WorkerGone.to_string(),
+            "handler worker is gone"
+        );
+    }
+}
+
+#[cfg(all(test, feature = "websocket"))]
+mod offline_fiftieth_duplex {
+    use super::*;
+    use futures_util::SinkExt;
+    use tokio::io::duplex;
+    use tokio_tungstenite::WebSocketStream;
+    use tokio_tungstenite::tungstenite::protocol::Message;
+    use tokio_tungstenite::tungstenite::protocol::Role;
+
+    #[tokio::test]
+    async fn unit50_data_while_closing_on_duplex() {
+        let (client_io, peer_io) = duplex(4096);
+        let conn = WebSocketStream::from_raw_socket(client_io, Role::Client, None).await;
+        let mut peer = WebSocketStream::from_raw_socket(peer_io, Role::Server, None).await;
+        let session = Session::new(
+            1,
+            super::super::client::ClientConfig { ping_interval: 30 },
+            conn,
+            super::super::EventDispatcherHandler::builder().build(),
+            SessionOptions {
+                heartbeat_timeout: Duration::from_secs(30),
+            },
+        );
+        let peer_task = tokio::spawn(async move {
+            let _ = peer.send(Message::Close(None)).await;
+            let _ = peer.send(Message::Binary(vec![1, 2, 3].into())).await;
+        });
+        let result = tokio::time::timeout(Duration::from_secs(5), session.run())
+            .await
+            .expect("session finished");
+        assert!(result.is_err());
+        let _ = peer_task.await;
+    }
+}

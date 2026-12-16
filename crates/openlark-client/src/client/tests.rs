@@ -1060,4 +1060,15 @@ mod client_assertion_build {
                 .contains(CLIENT_ASSERTION_NEEDS_AUTH_FEATURE)
         );
     }
+
+    #[test]
+    fn unit50_core_and_api_config_accessors() {
+        let client = Client::builder()
+            .app_id("client50")
+            .app_secret("client50")
+            .build()
+            .expect("client");
+        assert_eq!(client.core_config().app_id(), "client50");
+        assert_eq!(client.api_config().app_id(), "client50");
+    }
 }

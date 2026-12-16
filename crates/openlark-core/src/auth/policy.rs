@@ -521,4 +521,42 @@ mod tests {
         let result = validate_token_type(&types, &option);
         assert!(result.is_err());
     }
+
+    #[test]
+    fn unit50_empty_token_types_follow_explicit_tokens() {
+        let types: Vec<AccessTokenType> = vec![];
+        let user = RequestOption {
+            user_access_token: Some("user".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            determine_token_type(&types, &user, true),
+            AccessTokenType::User
+        );
+        let tenant = RequestOption {
+            tenant_access_token: Some("tenant".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            determine_token_type(&types, &tenant, true),
+            AccessTokenType::Tenant
+        );
+        let app = RequestOption {
+            app_access_token: Some("app".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            determine_token_type(&types, &app, true),
+            AccessTokenType::App
+        );
+
+        let cache_off_user = RequestOption {
+            user_access_token: Some("user".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            determine_token_type(&[AccessTokenType::User], &cache_off_user, false),
+            AccessTokenType::User
+        );
+    }
 }

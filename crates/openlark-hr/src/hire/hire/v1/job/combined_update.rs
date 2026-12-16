@@ -1071,3 +1071,46 @@ mod offline_forty_ninth_unit {
             .await;
     }
 }
+#[cfg(test)]
+mod offline_fiftieth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    use crate::hire::hire::v1::job::combined_create::JobManager;
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let body = CombinedUpdateRequestBody::new(
+            JobManager {
+                id: None,
+                recruiter_id: "rec49".into(),
+                hiring_manager_id_list: vec!["hm50".into()],
+                assistant_id_list: None,
+            },
+            true,
+            "type49",
+        );
+        let _ = CombinedUpdateRequest::new(cfg(server.uri()), body)
+            .job_id("job49")
+            .execute()
+            .await;
+    }
+}
