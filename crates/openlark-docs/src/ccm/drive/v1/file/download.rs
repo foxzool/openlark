@@ -243,3 +243,75 @@ mod tests {
         // 不设置 range 也可以正常下载整个文件
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_second_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn config() -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_drive_file_download_validation_and_execute() {
+        assert!(
+            DownloadFileRequest::new(config(), "")
+                .execute()
+                .await
+                .is_err()
+        );
+        for range in [
+            "0-100",
+            "bytes=0100",
+            "bytes=-100",
+            "bytes=abc-100",
+            "bytes=0-xyz",
+        ] {
+            assert!(
+                DownloadFileRequest::new(config(), "file_tok")
+                    .range(range)
+                    .execute()
+                    .await
+                    .is_err(),
+                "{range}"
+            );
+        }
+
+        let server = MockServer::start().await;
+        let payload = b"hello-file".to_vec();
+        Mock::given(method("GET"))
+            .and(path("/open-apis/drive/v1/files/file_tok/download"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(payload.clone()))
+            .mount(&server)
+            .await;
+        let ready = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = DownloadFileRequest::new(ready.clone(), "file_tok")
+            .range("bytes=0-9")
+            .execute()
+            .await
+            .expect("download");
+        assert_eq!(resp.data.expect("bytes"), payload);
+
+        let too_small = DownloadFileRequest::new(ready.clone(), "file_tok")
+            .max_size(1)
+            .execute()
+            .await;
+        assert!(too_small.is_err());
+
+        DownloadFileRequest::new(ready, "file_tok")
+            .range("bytes=0-")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("download options");
+    }
+}

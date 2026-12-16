@@ -243,3 +243,56 @@ mod tests {
         assert_eq!(builder.mobile.as_deref(), Some("13xxxxxxx"));
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_second_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_identity_create_execute_and_validation() {
+        let blank = IdentityCreateRequestBuilder::new(Config::default());
+        assert!(blank.execute().await.is_err());
+        let missing_code =
+            IdentityCreateRequestBuilder::new(Config::default()).identity_name("张三");
+        assert!(missing_code.execute().await.is_err());
+        assert_eq!(HumanAuthenticationUserIdType::OpenId.as_str(), "open_id");
+        assert_eq!(HumanAuthenticationUserIdType::UnionId.as_str(), "union_id");
+        assert_eq!(HumanAuthenticationUserIdType::UserId.as_str(), "user_id");
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(
+                r"^/open-apis/human_authentication/v1/identities",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "verify_uid": "ou_verify" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = IdentityCreateRequestBuilder::new(config.clone())
+            .user_id("ou_xxx")
+            .user_id_type(HumanAuthenticationUserIdType::OpenId)
+            .identity_name("张三")
+            .identity_code("4xxxxxxxx")
+            .mobile("13xxxxxxx")
+            .execute()
+            .await
+            .expect("create");
+        assert_eq!(resp.verify_uid, "ou_verify");
+        IdentityCreateRequestBuilder::new(config)
+            .identity_name("张三")
+            .identity_code("4xxxxxxxx")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("create options");
+    }
+}

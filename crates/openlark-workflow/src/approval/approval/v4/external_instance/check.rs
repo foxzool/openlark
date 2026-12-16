@@ -151,3 +151,68 @@ mod tests {
         assert_eq!(request.body.instances[0].tasks[0].task_id, "112253");
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_second_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn item() -> ExternalInstanceCheckItemV4 {
+        ExternalInstanceCheckItemV4 {
+            instance_id: "123".into(),
+            update_time: "1591603040000".into(),
+            tasks: vec![ExternalInstanceCheckTaskV4 {
+                task_id: "112".into(),
+                update_time: "1591603040000".into(),
+            }],
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_external_instance_check_execute_and_validation() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        assert!(
+            CheckExternalInstanceRequestV4::new(config)
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/approval/v4/external_instances/check"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "diff_instances": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        CheckExternalInstanceRequestV4::new(config.clone())
+            .instances(vec![item()])
+            .execute()
+            .await
+            .expect("check");
+        CheckExternalInstanceRequestV4::new(config)
+            .add_instance(item())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("check options");
+        assert_eq!(
+            CheckExternalInstanceResponseV4::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

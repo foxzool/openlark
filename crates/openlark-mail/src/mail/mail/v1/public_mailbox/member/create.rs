@@ -102,3 +102,67 @@ mod tests {
         assert_eq!(request.body.member_type, Some(1));
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_second_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_public_mailbox_member_create() {
+        let config = Arc::new(
+            openlark_core::config::Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        assert!(
+            CreatePublicMailboxMemberRequest::new(config, "mailbox_123")
+                .email("  ")
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/mail/v1/public_mailboxes/mailbox_123/members",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": {
+                    "member_id": "m_1",
+                    "email": "member@example.com",
+                    "member_type": 1,
+                    "create_time": "1"
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            openlark_core::config::Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        CreatePublicMailboxMemberRequest::new(config.clone(), "mailbox_123")
+            .email("member@example.com")
+            .member_type(1)
+            .execute()
+            .await
+            .expect("create");
+        CreatePublicMailboxMemberRequest::new(config, "mailbox_123")
+            .email("member@example.com")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("create options");
+        assert_eq!(
+            CreatePublicMailboxMemberResponse::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}
