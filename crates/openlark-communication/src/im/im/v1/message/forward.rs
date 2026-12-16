@@ -186,3 +186,68 @@ mod tests {
         assert_eq!(request.uuid, Some("test-uuid-456".to_string()));
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_message_forward() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        let body = ForwardMessageBody {
+            receive_id: "ou_1".into(),
+        };
+        assert!(
+            ForwardMessageRequest::new(config.clone())
+                .execute(body.clone())
+                .await
+                .is_err()
+        );
+        assert!(
+            ForwardMessageRequest::new(config.clone())
+                .message_id("om_1")
+                .execute(body.clone())
+                .await
+                .is_err()
+        );
+        assert!(
+            ForwardMessageRequest::new(config)
+                .message_id("om_1")
+                .receive_id_type(ReceiveIdType::OpenId)
+                .execute(ForwardMessageBody {
+                    receive_id: "".into(),
+                })
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"^/open-apis/im/v1/messages/om_1/forward"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ForwardMessageRequest::new(config.clone())
+            .message_id("om_1")
+            .receive_id_type(ReceiveIdType::OpenId)
+            .uuid("u1")
+            .execute(body.clone())
+            .await
+            .expect("forward");
+        ForwardMessageRequest::new(config)
+            .message_id("om_1")
+            .receive_id_type(ReceiveIdType::ChatId)
+            .execute_with_options(body, openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("forward options");
+    }
+}

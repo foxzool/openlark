@@ -147,3 +147,53 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_follower_batch_delete() {
+        let config = Arc::new(Config::builder().app_id("ci").app_secret("ci").build());
+        assert!(
+            BatchDeleteTaskFollowerRequestV1::new(config, "task_123")
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/task/v1/tasks/task_123/batch_delete_follower",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "followers": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        BatchDeleteTaskFollowerRequestV1::new(config.clone(), "task_123")
+            .id_list(vec!["ou_1"])
+            .execute()
+            .await
+            .expect("delete");
+        BatchDeleteTaskFollowerRequestV1::new(config, "task_123")
+            .id_list(vec!["ou_1"])
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("delete options");
+        assert_eq!(
+            BatchDeleteTaskFollowerResponseV1::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

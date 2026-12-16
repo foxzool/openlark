@@ -104,3 +104,57 @@ mod tests {
         assert_eq!(request.body.name, Some("更新的字段名".to_string()));
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_custom_field_update() {
+        let config = Arc::new(Config::builder().app_id("ci").app_secret("ci").build());
+        assert!(
+            UpdateCustomFieldRequest::new(config, "  ".into())
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/task/v2/custom_fields/f1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": {
+                    "field_guid": "f1",
+                    "name": "n",
+                    "config": { "type": "text" },
+                    "updated_at": "1"
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        UpdateCustomFieldRequest::new(config.clone(), "f1".into())
+            .name("n")
+            .config(crate::v2::custom_field::models::CustomFieldConfig::default())
+            .execute()
+            .await
+            .expect("update");
+        UpdateCustomFieldRequest::new(config, "f1".into())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("update options");
+        assert_eq!(
+            UpdateCustomFieldResponse::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

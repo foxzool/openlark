@@ -299,3 +299,54 @@ mod tests {
         assert_eq!(request.r#type, FieldType::Number);
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_bitable_field_update() {
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path("/open-apis/bitable/v1/apps/app/tables/tbl/fields/fld"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": {
+                    "field": {
+                        "field_name": "任务名称",
+                        "type": 1,
+                        "is_primary": false,
+                        "field_id": "fld"
+                    }
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        UpdateFieldRequest::new(config.clone())
+            .app_token("app".into())
+            .table_id("tbl".into())
+            .field_id("fld".into())
+            .field_name("任务名称".into())
+            .field_type(FieldType::Text)
+            .execute()
+            .await
+            .expect("update");
+        UpdateFieldRequest::new(config)
+            .app_token("app".into())
+            .table_id("tbl".into())
+            .field_id("fld".into())
+            .field_name("任务名称".into())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("update options");
+        assert_eq!(UpdateFieldResponse::data_format(), ResponseFormat::Data);
+    }
+}

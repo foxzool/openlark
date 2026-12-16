@@ -66,3 +66,58 @@ mod tests {
         let _request = UserMailboxTemplateGetRequest::new(config);
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_template_get() {
+        let config = Arc::new(Config::builder().app_id("ci").app_secret("ci").build());
+        assert!(
+            UserMailboxTemplateGetRequest::new(config.clone())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            UserMailboxTemplateGetRequest::new(config)
+                .user_mailbox_id("mb_1")
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path(
+                "/open-apis/mail/v1/user_mailboxes/mb_1/templates/tpl_1",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        UserMailboxTemplateGetRequest::new(config.clone())
+            .user_mailbox_id("mb_1")
+            .template_id("tpl_1")
+            .execute()
+            .await
+            .expect("get");
+        UserMailboxTemplateGetRequest::new(config)
+            .user_mailbox_id("mb_1")
+            .template_id("tpl_1")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("get options");
+    }
+}

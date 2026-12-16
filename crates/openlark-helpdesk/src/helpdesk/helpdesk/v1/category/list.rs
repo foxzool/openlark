@@ -256,3 +256,43 @@ mod tests {
         assert!(query.contains("asc=true"));
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_category_list_builder_and_helper() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(r"^/open-apis/helpdesk/v1/categories"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "categories": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        ListCategoryRequest::new(config.clone())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("list options");
+        ListCategoryRequestBuilder::new(config.clone())
+            .lang("zh_cn")
+            .order_by(1)
+            .asc(false)
+            .execute()
+            .await
+            .expect("builder");
+        list_categories(&config).await.expect("helper");
+        assert_eq!(ListCategoryResponse::data_format(), ResponseFormat::Data);
+    }
+}

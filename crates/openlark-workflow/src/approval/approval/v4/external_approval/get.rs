@@ -109,3 +109,55 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_external_approval_get() {
+        let config = Arc::new(Config::builder().app_id("ci").app_secret("ci").build());
+        assert!(
+            GetExternalApprovalRequestV4::new(config, "  ")
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/approval/v4/external_approvals/code1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": {
+                    "approval_code": "code1",
+                    "name": "ext",
+                    "form": [],
+                    "create_time": 1
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        GetExternalApprovalRequestV4::new(config.clone(), "code1")
+            .execute()
+            .await
+            .expect("get");
+        GetExternalApprovalRequestV4::new(config, "code1")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("get options");
+        assert_eq!(
+            GetExternalApprovalResponseV4::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

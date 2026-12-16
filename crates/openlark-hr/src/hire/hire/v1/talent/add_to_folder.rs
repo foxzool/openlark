@@ -100,3 +100,39 @@ mod tests {
         let _ = request;
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_talent_add_to_folder() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/hire/v1/talents/add_to_folder"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "talent_id": "t1", "folder_id": "f1", "success": true }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        AddToFolderRequest::new(config.clone())
+            .request_body(serde_json::json!({ "talent_id": "t1", "folder_id": "f1" }))
+            .execute()
+            .await
+            .expect("add");
+        AddToFolderRequest::new(config)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("add options");
+        assert_eq!(AddToFolderResponse::data_format(), ResponseFormat::Data);
+    }
+}
