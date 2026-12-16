@@ -575,3 +575,52 @@ mod tests {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_first_unit {
+    use super::*;
+    use crate::api::{ApiRequest, HttpMethod};
+    use crate::constants::{AccessTokenType, AppType};
+
+    fn cfg(base: &str) -> Config {
+        Config::builder()
+            .app_id("test_app_id")
+            .app_secret("test_app_secret")
+            .app_type(AppType::SelfBuild)
+            .base_url(base)
+            .build()
+    }
+
+    #[test]
+    fn unit51_cannot_be_base_url_has_no_path_segments() {
+        let config = cfg("mailto:ci@example.com");
+        let api_req = ApiRequest::<()>::get("/open-apis/test");
+        let err = UnifiedRequestBuilder::build_url(&config, &api_req).expect_err("path");
+        assert!(err.to_string().contains("invalid base url path"));
+    }
+
+    #[tokio::test]
+    async fn unit51_build_head_and_options_requests() {
+        let config = cfg("https://open.feishu.cn");
+        let option = RequestOption::default();
+        let mut head = ApiRequest::<()>::get("https://open.feishu.cn/open-apis/test");
+        head.method = HttpMethod::Head;
+        let built =
+            UnifiedRequestBuilder::build(&mut head, AccessTokenType::None, &config, &option)
+                .await
+                .expect("head")
+                .build()
+                .expect("head request");
+        assert_eq!(built.method(), reqwest::Method::HEAD);
+
+        let mut options = ApiRequest::<()>::get("https://open.feishu.cn/open-apis/test");
+        options.method = HttpMethod::Options;
+        let built =
+            UnifiedRequestBuilder::build(&mut options, AccessTokenType::None, &config, &option)
+                .await
+                .expect("options")
+                .build()
+                .expect("options request");
+        assert_eq!(built.method(), reqwest::Method::OPTIONS);
+    }
+}

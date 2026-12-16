@@ -1107,3 +1107,327 @@ fn offline_thirtieth_unit_gate() {
     card.event.context = None;
     assert!(super::gate::normalize_card(&card).is_none());
 }
+
+struct BlankBot {
+    id: String,
+}
+
+impl Outbound for BlankBot {
+    fn bot_open_id(&self) -> BoxFut<'_, Result<String, ChannelError>> {
+        let id = self.id.clone();
+        Box::pin(async move { Ok(id) })
+    }
+
+    fn send_text(
+        &self,
+        _to: MessageRecipient,
+        _text: String,
+    ) -> BoxFut<'_, Result<SentMessage, ChannelError>> {
+        Box::pin(async { Err(ChannelError::BotIdentity) })
+    }
+
+    fn send_card(
+        &self,
+        _to: MessageRecipient,
+        _card: CardDocument,
+    ) -> BoxFut<'_, Result<SentMessage, ChannelError>> {
+        Box::pin(async { Err(ChannelError::BotIdentity) })
+    }
+
+    fn reply_text(
+        &self,
+        _message_id: String,
+        _text: String,
+        _in_thread: bool,
+    ) -> BoxFut<'_, Result<SentMessage, ChannelError>> {
+        Box::pin(async { Err(ChannelError::BotIdentity) })
+    }
+
+    fn reply_card(
+        &self,
+        _message_id: String,
+        _card: CardDocument,
+        _in_thread: bool,
+    ) -> BoxFut<'_, Result<SentMessage, ChannelError>> {
+        Box::pin(async { Err(ChannelError::BotIdentity) })
+    }
+
+    fn patch_card(
+        &self,
+        _message_id: String,
+        _body: Value,
+    ) -> BoxFut<'_, Result<(), ChannelError>> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
+struct WaitingBot {
+    entered: Arc<AtomicUsize>,
+    release: Mutex<Option<oneshot::Receiver<()>>>,
+}
+
+impl Outbound for WaitingBot {
+    fn bot_open_id(&self) -> BoxFut<'_, Result<String, ChannelError>> {
+        self.entered.fetch_add(1, Ordering::SeqCst);
+        let release = self.release.lock().expect("release").take();
+        Box::pin(async move {
+            if let Some(release) = release {
+                let _ = release.await;
+            }
+            Ok("ou_bot".to_string())
+        })
+    }
+
+    fn send_text(
+        &self,
+        _to: MessageRecipient,
+        _text: String,
+    ) -> BoxFut<'_, Result<SentMessage, ChannelError>> {
+        Box::pin(async { Err(ChannelError::BotIdentity) })
+    }
+
+    fn send_card(
+        &self,
+        _to: MessageRecipient,
+        _card: CardDocument,
+    ) -> BoxFut<'_, Result<SentMessage, ChannelError>> {
+        Box::pin(async { Err(ChannelError::BotIdentity) })
+    }
+
+    fn reply_text(
+        &self,
+        _message_id: String,
+        _text: String,
+        _in_thread: bool,
+    ) -> BoxFut<'_, Result<SentMessage, ChannelError>> {
+        Box::pin(async { Err(ChannelError::BotIdentity) })
+    }
+
+    fn reply_card(
+        &self,
+        _message_id: String,
+        _card: CardDocument,
+        _in_thread: bool,
+    ) -> BoxFut<'_, Result<SentMessage, ChannelError>> {
+        Box::pin(async { Err(ChannelError::BotIdentity) })
+    }
+
+    fn patch_card(
+        &self,
+        _message_id: String,
+        _body: Value,
+    ) -> BoxFut<'_, Result<(), ChannelError>> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn unit51_channel_helpers_without_live_connect() {
+    let blank: Arc<dyn Outbound> = Arc::new(BlankBot { id: "  ".into() });
+    let channel = LarkChannel::builder(config())
+        .with_outbound(blank)
+        .on_message(|_message, _channel| async { Ok(()) })
+        .build()
+        .expect("channel");
+    let err = channel.ensure_bot().await.expect_err("blank bot");
+    assert!(matches!(err, ChannelError::BotIdentity));
+
+    let fake = FakeOutbound::recording();
+    let outbound: Arc<dyn Outbound> = fake;
+    let channel = LarkChannel::builder(config())
+        .with_outbound(outbound)
+        .on_message(|_message, _channel| async { Ok(()) })
+        .on_card_action(|_channel, _action| CardAck::toast("ok"))
+        .on_reject(|_message, _reason| async { Ok(()) })
+        .build()
+        .expect("channel");
+    channel.ensure_bot().await.expect("bot");
+    channel.ensure_bot().await.expect("bot cached");
+    assert!(channel.make_dispatcher().is_ok());
+    assert!(!format!("{channel:?}").is_empty());
+
+    channel
+        .on_im(text_message("om_drop", "p2p", "user-dm", Vec::new()))
+        .expect("drop before workers");
+    let _ = channel.inner.bot.set("ou_user".to_string());
+    channel
+        .on_im(text_message("om_self", "p2p", "user-dm", Vec::new()))
+        .expect("self message");
+
+    let hold = Arc::new(AtomicBool::new(true));
+    let hold_handler = Arc::clone(&hold);
+    let outbound: Arc<dyn Outbound> = FakeOutbound::recording();
+    let busy = LarkChannel::builder(config())
+        .with_outbound(outbound)
+        .on_message(move |_message, _channel| {
+            let hold = Arc::clone(&hold_handler);
+            async move {
+                while hold.load(Ordering::SeqCst) {
+                    tokio::task::yield_now().await;
+                }
+                Err(ChannelError::BotIdentity)
+            }
+        })
+        .on_reject({
+            let hold = Arc::clone(&hold);
+            move |_message, _reason| {
+                let hold = Arc::clone(&hold);
+                async move {
+                    while hold.load(Ordering::SeqCst) {
+                        tokio::task::yield_now().await;
+                    }
+                    Err(ChannelError::BotIdentity)
+                }
+            }
+        })
+        .build()
+        .expect("busy");
+    let _ = busy.inner.bot.set("ou_bot".to_string());
+    busy.ensure_workers().expect("workers");
+    busy.ensure_workers().expect("workers again");
+    for index in 0..(super::MESSAGE_QUEUE + 2) {
+        busy.on_im(text_message(
+            &format!("om_q_{index}"),
+            "p2p",
+            "user-dm",
+            Vec::new(),
+        ))
+        .expect("enqueue");
+    }
+    for index in 0..(super::REJECT_QUEUE + 2) {
+        busy.on_im(text_message(
+            &format!("om_r_{index}"),
+            "group",
+            "oc_room",
+            Vec::new(),
+        ))
+        .expect("reject");
+    }
+    hold.store(false, Ordering::SeqCst);
+    wait_until(|| busy.inner.dropped.load(Ordering::Relaxed) > 0).await;
+
+    let panic_channel = LarkChannel::builder(config())
+        .with_outbound(FakeOutbound::recording())
+        .on_card_action(|_channel, _action| panic!("card boom"))
+        .build()
+        .expect("panic channel");
+    let button: CardActionTrigger = serde_json::from_str(BUTTON_FIXTURE).expect("fixture");
+    let ack = panic_channel
+        .on_card(button.clone())
+        .expect("panic card")
+        .expect("toast");
+    assert_eq!(
+        ack.toast.expect("toast").content.as_deref(),
+        Some("内部错误")
+    );
+
+    let after_channel = LarkChannel::builder(config())
+        .with_outbound(FakeOutbound::recording())
+        .on_card_action(|_channel, _action| CardAck::toast("later").after(async { Ok(()) }))
+        .build()
+        .expect("after channel");
+    let _ = after_channel.on_card(button.clone()).expect("after card");
+
+    let message_only = LarkChannel::builder(config())
+        .with_outbound(FakeOutbound::recording())
+        .on_message(|_message, _channel| async { Ok(()) })
+        .build()
+        .expect("message only");
+    assert!(
+        message_only
+            .on_card(button)
+            .expect("no card handler")
+            .is_none()
+    );
+
+    let mut dedup = super::Dedup::default();
+    for index in 0..(super::DEDUP_LIMIT + 2) {
+        assert!(dedup.insert(&format!("k{index}")));
+    }
+
+    let stream_channel = channel_with(FakeOutbound::recording());
+    let stream = super::CardStream::start(
+        Arc::clone(&stream_channel.inner.outbound),
+        MessageId::new("om_stream").expect("id"),
+    )
+    .await
+    .expect("stream");
+    stream.close().await.expect("close");
+    stream
+        .closed
+        .store(false, std::sync::atomic::Ordering::Release);
+    let err = stream
+        .update(CardDocument::from_value(json!({"schema": "2.0"})).expect("card"))
+        .await
+        .expect_err("sender gone");
+    assert!(matches!(err, ChannelError::StreamClosed));
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn unit51_connect_stops_before_open_and_rejects_second_connect() {
+    let (release_tx, release_rx) = oneshot::channel();
+    let entered = Arc::new(AtomicUsize::new(0));
+    let outbound: Arc<dyn Outbound> = Arc::new(WaitingBot {
+        entered: Arc::clone(&entered),
+        release: Mutex::new(Some(release_rx)),
+    });
+    let channel = LarkChannel::builder(config())
+        .with_outbound(outbound)
+        .on_message(|_message, _channel| async { Ok(()) })
+        .build()
+        .expect("channel");
+    let running = channel.clone();
+    let task = tokio::spawn(async move { running.connect().await });
+    wait_until(|| entered.load(Ordering::SeqCst) == 1).await;
+    let second = channel.connect().await.expect_err("already connected");
+    assert!(matches!(second, ChannelError::AlreadyConnected));
+    channel.shutdown();
+    release_tx.send(()).expect("release bot lookup");
+    task.await.expect("join").expect("stopped before open");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn unit51_live_reply_text_in_thread_uses_mock_http() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/open-apis/auth/v3/tenant_access_token/internal"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "code": 0,
+            "msg": "ok",
+            "tenant_access_token": "t-token",
+            "expire": 7200
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/open-apis/im/v1/messages/om_src/reply"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "code": 0,
+            "msg": "success",
+            "data": { "message_id": "om_thread" }
+        })))
+        .mount(&server)
+        .await;
+    let config = Arc::new(
+        Config::builder()
+            .app_id("cli_demo")
+            .app_secret("secret_demo")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build(),
+    );
+    let channel = LarkChannel::builder(config)
+        .on_message(|_message, _channel| async { Ok(()) })
+        .build()
+        .expect("channel");
+    let sent = channel
+        .reply_to(&MessageId::new("om_src").expect("id"))
+        .in_thread()
+        .text("thread")
+        .await
+        .expect("thread reply");
+    assert_eq!(sent.message_id.as_str(), "om_thread");
+}

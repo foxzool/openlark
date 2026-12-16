@@ -307,3 +307,50 @@ mod offline_fiftieth_unit {
             .await;
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_first_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = CreateRequest::new(cfg(server.uri()))
+            .name("test001".to_string())
+            .hiberarchy_common(HiberarchyCommon {
+                name: Some(vec![super::super::models::I18n {
+                    lang: Some("zh-CN".to_string()),
+                    value: Some("研发部".to_string()),
+                }]),
+                active: Some(true),
+                ..Default::default()
+            })
+            .effective_time("2020-05-01 00:00:00".to_string())
+            .execute()
+            .await;
+    }
+}

@@ -365,3 +365,50 @@ mod offline_fiftieth_unit {
         .await;
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_first_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = BatchCreateRequest::new(
+            cfg(server.uri()),
+            vec![RecurringPaymentForCreate {
+                unique_id: "u50".into(),
+                user_id: "ou_50".into(),
+                item_id: "item".into(),
+                each_amount: "1.00".into(),
+                start_date: "2024-08-01".into(),
+                end_date: "2025-08-01".into(),
+                currency_id: "cur".into(),
+                issuance_type: "with_salary".into(),
+                issuance_period: "year".into(),
+                remark: None,
+                issuance_country_region_id: None,
+            }],
+        )
+        .user_id_type("open_id".into())
+        .execute()
+        .await;
+    }
+}

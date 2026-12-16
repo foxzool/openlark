@@ -556,3 +556,70 @@ mod offline_twenty_sixth_unit {
         assert_eq!(header_token.status, 200);
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_first_unit {
+    use super::*;
+    use crate::ws_client::{EventDispatcherHandler, EventHandler};
+
+    struct Boom;
+
+    impl EventHandler for Boom {
+        fn handle(
+            &self,
+            _payload: &[u8],
+        ) -> std::result::Result<(), Box<dyn std::error::Error + Send + Sync>> {
+            Err("boom".into())
+        }
+    }
+
+    #[test]
+    fn unit51_plain_payload_empty_challenge_token_and_dispatcher_error() {
+        let keyed = HttpEventInbound::builder("tok", "enc-key")
+            .skip_sign_verify(true)
+            .build();
+        let plain = keyed
+            .handle(&HttpEventRequest::new(
+                HashMap::new(),
+                br#"{"schema":"2.0","header":{"event_type":"im.message.receive_v1"},"event":{}}"#
+                    .to_vec(),
+            ))
+            .expect("plain json with encrypt key");
+        assert_eq!(plain.status, 200);
+
+        let open = HttpEventInbound::builder("", "").build();
+        let challenge = open
+            .handle(&HttpEventRequest::new(
+                HashMap::new(),
+                br#"{"challenge":"c-51","type":"url_verification"}"#.to_vec(),
+            ))
+            .expect("challenge without token");
+        assert_eq!(challenge.status, 200);
+
+        let dispatcher = EventDispatcherHandler::builder()
+            .register_raw(EventDispatcherHandler::RAW_EVENT_KEY, Boom)
+            .expect("register")
+            .build();
+        let inbound = HttpEventInbound::builder("", "")
+            .dispatcher(dispatcher)
+            .build();
+        let err = inbound
+            .handle(&HttpEventRequest::new(
+                HashMap::new(),
+                br#"{"schema":"2.0","header":{"event_type":"im.message.receive_v1"},"event":{}}"#
+                    .to_vec(),
+            ))
+            .expect_err("dispatcher");
+        assert!(!err.to_string().is_empty());
+
+        let encrypted = HttpEventInbound::builder("tok", "")
+            .build()
+            .handle(&HttpEventRequest::new(
+                HashMap::new(),
+                br#"{"encrypt":"abc","type":"url_verification","token":"tok","challenge":"c"}"#
+                    .to_vec(),
+            ))
+            .expect_err("encrypt key");
+        assert!(encrypted.to_string().contains("encrypt"));
+    }
+}

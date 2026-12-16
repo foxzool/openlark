@@ -444,3 +444,21 @@ mod offline_forty_third_unit {
         let _ = ErrorContextBuilder::default().build();
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_first_unit {
+    use super::*;
+
+    #[test]
+    fn unit51_debug_format_falls_back_when_timestamp_is_out_of_range() {
+        let mut context = ErrorContext::new();
+        let far = std::time::UNIX_EPOCH
+            .checked_add(std::time::Duration::from_secs(400_000_000_000))
+            .expect("far timestamp");
+        context.timestamp = Some(far);
+        context.set_component("core");
+        let text = context.debug_format();
+        assert!(text.contains("时间:"));
+        assert!(text.contains("组件: core"));
+    }
+}

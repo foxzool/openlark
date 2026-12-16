@@ -395,3 +395,53 @@ mod offline_fiftieth_unit {
             .await;
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_first_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = BatchCreateUserFlowRequest::new(cfg(server.uri()))
+            .employee_type("employee_id".into())
+            .flow_records(vec![UserFlowRecord {
+                user_id: "ou_50".into(),
+                punch_time: "2024-01-01 09:00:00".into(),
+                punch_type: 1,
+                punch_method: 1,
+                punch_place_name: None,
+                punch_place_id: None,
+                longitude: None,
+                latitude: None,
+                wifi_name: None,
+                wifi_mac: None,
+                device_id: None,
+                device_name: None,
+                remark: None,
+                photo_list: None,
+                out_address: None,
+                out_remark: None,
+            }])
+            .execute()
+            .await;
+    }
+}

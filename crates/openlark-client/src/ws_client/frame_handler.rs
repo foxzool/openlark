@@ -913,4 +913,64 @@ mod tests {
         let card = create_data_frame("card", Some(b"card".to_vec()));
         assert!(FrameHandler::handle_data_frame(card, &event_handler).is_none());
     }
+
+    struct TraceSink;
+
+    impl log::Log for TraceSink {
+        fn enabled(&self, _metadata: &log::Metadata<'_>) -> bool {
+            true
+        }
+
+        fn log(&self, _record: &log::Record<'_>) {}
+
+        fn flush(&self) {}
+    }
+
+    static TRACE_SINK: TraceSink = TraceSink;
+
+    #[test]
+    fn unit51_frame_logs_and_ack_unit_visitor() {
+        let _ = log::set_logger(&TRACE_SINK);
+        log::set_max_level(log::LevelFilter::Trace);
+        let frame = create_control_frame("pong", Some(br#"{"PingInterval":9}"#.to_vec()));
+        let _ = FrameHandler::interpret_control_frame(&frame);
+        let missing = create_control_frame("", None);
+        let _ = FrameHandler::interpret_control_frame(&missing);
+        let unknown = create_control_frame("noop", None);
+        let _ = FrameHandler::interpret_control_frame(&unknown);
+        let event_handler = EventDispatcherHandler::builder().build();
+        let event = create_data_frame("event", Some(b"{}".to_vec()));
+        assert!(FrameHandler::handle_data_frame(event, &event_handler).is_some());
+        let card = create_data_frame("card", Some(b"card".to_vec()));
+        assert!(FrameHandler::handle_data_frame(card, &event_handler).is_none());
+        let other = create_data_frame("other", Some(b"{}".to_vec()));
+        assert!(FrameHandler::handle_data_frame(other, &event_handler).is_none());
+
+        struct UnitAck;
+        impl<'de> serde::Deserializer<'de> for UnitAck {
+            type Error = serde::de::value::Error;
+
+            fn deserialize_any<V>(self, visitor: V) -> Result<V::Value, Self::Error>
+            where
+                V: serde::de::Visitor<'de>,
+            {
+                visitor.visit_unit()
+            }
+
+            fn deserialize_option<V>(self, visitor: V) -> Result<V::Value, Self::Error>
+            where
+                V: serde::de::Visitor<'de>,
+            {
+                visitor.visit_unit()
+            }
+
+            serde::forward_to_deserialize_any! {
+                bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string
+                bytes byte_buf unit unit_struct newtype_struct seq tuple tuple_struct
+                map struct enum identifier ignored_any
+            }
+        }
+        let decoded = ack_data_base64::deserialize(UnitAck).expect("unit ack data");
+        assert!(decoded.is_none());
+    }
 }

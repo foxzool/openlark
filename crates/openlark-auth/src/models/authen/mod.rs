@@ -345,3 +345,23 @@ mod tests {
         assert!(deserialized_no_enterprise.enterprise_email.is_none());
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_first_unit {
+    use super::*;
+
+    #[test]
+    fn unit51_user_token_expiring_soon() {
+        let soon = UserTokenInfo::new("tok".into(), 60, "Bearer".into(), None, None);
+        assert!(soon.is_expiring_soon());
+        let later = UserTokenInfo::new(
+            "tok".into(),
+            3600,
+            "Bearer".into(),
+            Some("refresh".into()),
+            None,
+        );
+        assert!(!later.is_expiring_soon());
+        assert!(!later.is_expired());
+    }
+}

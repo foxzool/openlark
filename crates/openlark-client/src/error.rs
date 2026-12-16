@@ -693,3 +693,40 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_first_unit {
+    use super::*;
+    use openlark_core::error::{BuilderKind, CoreError};
+
+    #[test]
+    fn unit51_internal_and_too_large_suggestions() {
+        let internal = CoreError::builder(BuilderKind::Internal)
+            .message("unit51")
+            .build();
+        assert_eq!(internal.suggestion(), "联系技术支持，提供错误详情");
+        assert!(
+            internal
+                .recovery_steps()
+                .iter()
+                .any(|step| step.contains("系统日志"))
+        );
+
+        let too_large = CoreError::response_too_large(10, 20);
+        assert_eq!(
+            too_large.suggestion(),
+            "减小请求数据量或增大 max_response_size 配置"
+        );
+        assert!(
+            too_large
+                .recovery_steps()
+                .iter()
+                .any(|step| step.contains("max_response_size"))
+        );
+
+        let contextual = validation_error("email", "邮箱格式不正确");
+        let report = ErrorAnalyzer::new(&contextual).detailed_report();
+        assert!(report.contains("上下文信息"));
+        assert!(report.contains("发生时间"));
+    }
+}

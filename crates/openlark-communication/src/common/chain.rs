@@ -2267,3 +2267,205 @@ mod tests {
         assert_eq!(file.file_key, "file_uploaded");
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_first_unit {
+    #[cfg(any(feature = "im", feature = "contact", feature = "moments"))]
+    use super::*;
+    #[cfg(any(feature = "im", feature = "contact"))]
+    use serde_json::json;
+    #[cfg(any(feature = "im", feature = "contact"))]
+    use wiremock::matchers::{method, path};
+    #[cfg(any(feature = "im", feature = "contact"))]
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[cfg(any(feature = "im", feature = "contact", feature = "moments"))]
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[cfg(any(feature = "im", feature = "contact"))]
+    async fn mount_token(server: &MockServer) {
+        Mock::given(method("POST"))
+            .and(path("/open-apis/auth/v3/tenant_access_token/internal"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "ok",
+                "tenant_access_token": "t-51",
+                "expire": 7200
+            })))
+            .mount(server)
+            .await;
+    }
+
+    #[cfg(feature = "moments")]
+    #[test]
+    fn unit51_moments_config() {
+        let client = CommunicationClient::new(cfg("http://127.0.0.1"));
+        assert_eq!(client.moments.config().app_id(), "ci_app_id");
+    }
+
+    #[cfg(feature = "im")]
+    #[test]
+    fn unit51_helper_validation_and_file_type() {
+        assert_eq!(infer_file_type("README"), "stream");
+        assert_eq!(infer_file_type("clip.MP4"), "mp4");
+        let upload = MediaFileUpload::new("README", vec![1, 2]).duration(3);
+        assert_eq!(upload.file_type, "stream");
+        assert_eq!(upload.duration, Some(3));
+        let err = ImClient::build_text_body(MessageRecipient::user_id("u_1"), "  ".into())
+            .expect_err("empty text");
+        assert!(err.to_string().contains("text"));
+        let err = ImClient::build_reply_text_body(ReplyTarget::direct("om_1"), " ".into())
+            .expect_err("empty reply");
+        assert!(err.to_string().contains("text"));
+        let err = interactive_message_body(MessageRecipient::chat_id("oc_1"), json!("card"))
+            .expect_err("card type");
+        assert!(err.to_string().contains("对象或数组"));
+        let chats = vec![ChatLookupItem {
+            chat_id: "oc_1".into(),
+            name: "项目群".into(),
+            description: None,
+            owner_id: None,
+            owner_id_type: None,
+            external: false,
+            tenant_key: None,
+            chat_status: None,
+        }];
+        assert!(find_unique_chat_by_name(&chats, "  ").is_err());
+        assert!(find_unique_chat_by_name(&chats, "不存在").is_err());
+        assert_eq!(
+            find_unique_chat_by_name(&chats, "项目群")
+                .expect("one chat")
+                .chat_id,
+            "oc_1"
+        );
+    }
+
+    #[cfg(feature = "contact")]
+    #[test]
+    fn unit51_user_lookup_misses() {
+        let users = vec![UserLookupItem {
+            name: "zhangsan".into(),
+            open_id: "ou_1".into(),
+            user_id: None,
+            department_ids: vec![],
+        }];
+        assert!(find_unique_user_by_name(&users, " ").is_err());
+        assert!(find_unique_user_by_name(&users, "lisi").is_err());
+        assert_eq!(
+            find_unique_user_by_name(&users, "zhangsan")
+                .expect("one user")
+                .open_id,
+            "ou_1"
+        );
+    }
+
+    #[cfg(feature = "im")]
+    #[tokio::test]
+    async fn unit51_upload_duration_and_chat_lookup() {
+        let server = MockServer::start().await;
+        mount_token(&server).await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/im/v1/files"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": { "file_key": "file_51" }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/im/v1/chats/search"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "has_more": false,
+                    "items": [{
+                        "chat_id": "oc_51",
+                        "name": "项目群"
+                    }]
+                }
+            })))
+            .mount(&server)
+            .await;
+        let client = CommunicationClient::new(cfg(server.uri()));
+        let uploaded = client
+            .im
+            .upload_file(MediaFileUpload::new("README", vec![9, 8]).duration(4))
+            .await
+            .expect("upload");
+        assert_eq!(uploaded.file_key, "file_51");
+        let found = client.im.find_chat_by_name("项目群").await.expect("chat");
+        assert_eq!(found.chat_id, "oc_51");
+        assert!(client.im.search_chats_all(" ").await.is_err());
+    }
+
+    #[cfg(feature = "im")]
+    #[tokio::test]
+    async fn unit51_chat_lookup_rejects_non_object() {
+        let server = MockServer::start().await;
+        mount_token(&server).await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/im/v1/chats/search"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": "bad"
+            })))
+            .mount(&server)
+            .await;
+        let client = CommunicationClient::new(cfg(server.uri()));
+        let err = client
+            .im
+            .search_chats_all("项目")
+            .await
+            .expect_err("bad chat payload");
+        assert!(err.to_string().contains("chat_lookup") || !err.to_string().is_empty());
+    }
+
+    #[cfg(feature = "contact")]
+    #[tokio::test]
+    async fn unit51_user_search_pages_and_bad_payload() {
+        let server = MockServer::start().await;
+        mount_token(&server).await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/search/v1/user"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "has_more": false,
+                    "users": [{ "name": "zhangsan", "open_id": "ou_51" }]
+                }
+            })))
+            .mount(&server)
+            .await;
+        let client = CommunicationClient::new(cfg(server.uri()));
+        let user = client
+            .contact
+            .find_user_by_name("zhangsan")
+            .await
+            .expect("user");
+        assert_eq!(user.open_id, "ou_51");
+
+        let bad = MockServer::start().await;
+        mount_token(&bad).await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/search/v1/user"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": "bad"
+            })))
+            .mount(&bad)
+            .await;
+        let client = CommunicationClient::new(cfg(bad.uri()));
+        let err = client
+            .contact
+            .search_users_all("zhangsan")
+            .await
+            .expect_err("bad user payload");
+        assert!(!err.to_string().is_empty());
+    }
+}

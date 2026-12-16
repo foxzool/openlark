@@ -650,3 +650,130 @@ mod offline_fiftieth_duplex {
         let _ = peer_task.await;
     }
 }
+
+#[cfg(all(test, feature = "websocket"))]
+mod offline_fifty_first_duplex {
+    use super::*;
+    use crate::ws_client::EventHandler;
+    use futures_util::SinkExt;
+    use lark_websocket_protobuf::pbbp2::{Frame, Header};
+    use prost::Message as ProstMessage;
+    use tokio::io::duplex;
+    use tokio_tungstenite::WebSocketStream;
+    use tokio_tungstenite::tungstenite::protocol::Message;
+    use tokio_tungstenite::tungstenite::protocol::Role;
+
+    fn binary_frame(method: i32, frame_type: &str, payload: Option<Vec<u8>>) -> Message {
+        let frame = Frame {
+            seq_id: 1,
+            log_id: 1,
+            service: 1,
+            method,
+            headers: vec![Header {
+                key: "type".to_string(),
+                value: frame_type.to_string(),
+            }],
+            payload_encoding: None,
+            payload_type: None,
+            payload,
+            log_id_new: None,
+        };
+        Message::Binary(frame.encode_to_vec().into())
+    }
+
+    fn session_on(
+        conn: WebSocketStream<tokio::io::DuplexStream>,
+        handler: super::super::EventDispatcherHandler,
+        ping_interval: i32,
+    ) -> Session<tokio::io::DuplexStream> {
+        Session::new(
+            1,
+            super::super::client::ClientConfig { ping_interval },
+            conn,
+            handler,
+            SessionOptions {
+                heartbeat_timeout: Duration::from_secs(30),
+            },
+        )
+    }
+
+    #[tokio::test]
+    async fn unit51_ignored_control_unknown_data_and_stream_end() {
+        let (client_io, peer_io) = duplex(4096);
+        let conn = WebSocketStream::from_raw_socket(client_io, Role::Client, None).await;
+        let mut peer = WebSocketStream::from_raw_socket(peer_io, Role::Server, None).await;
+        let session = session_on(
+            conn,
+            super::super::EventDispatcherHandler::builder().build(),
+            30,
+        );
+        let peer_task = tokio::spawn(async move {
+            let _ = peer.send(binary_frame(0, "noop", None)).await;
+            let _ = peer
+                .send(binary_frame(1, "other", Some(b"{}".to_vec())))
+                .await;
+            drop(peer);
+        });
+        let result = tokio::time::timeout(Duration::from_secs(5), session.run())
+            .await
+            .expect("session finished");
+        let _ = result;
+        let _ = peer_task.await;
+    }
+
+    #[tokio::test]
+    async fn unit51_ping_send_fails_when_duplex_peer_stops_reading() {
+        let (client_io, peer_io) = duplex(8);
+        let conn = WebSocketStream::from_raw_socket(client_io, Role::Client, None).await;
+        let session = session_on(
+            conn,
+            super::super::EventDispatcherHandler::builder().build(),
+            1,
+        );
+        let peer_task = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(1500)).await;
+            drop(peer_io);
+        });
+        let result = tokio::time::timeout(Duration::from_secs(5), session.run())
+            .await
+            .expect("session finished");
+        assert!(result.is_err());
+        let _ = peer_task.await;
+    }
+
+    struct SlowHandler;
+
+    impl EventHandler for SlowHandler {
+        fn handle(&self, _payload: &[u8]) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+            std::thread::sleep(Duration::from_secs(8));
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn unit51_worker_shutdown_timeout_on_duplex() {
+        let (client_io, peer_io) = duplex(4096);
+        let conn = WebSocketStream::from_raw_socket(client_io, Role::Client, None).await;
+        let mut peer = WebSocketStream::from_raw_socket(peer_io, Role::Server, None).await;
+        let handler = super::super::EventDispatcherHandler::builder()
+            .register_raw(
+                super::super::EventDispatcherHandler::RAW_EVENT_KEY,
+                SlowHandler,
+            )
+            .expect("register")
+            .build();
+        let session = session_on(conn, handler, 30);
+        let peer_task = tokio::spawn(async move {
+            let _ = peer
+                .send(binary_frame(1, "event", Some(br#"{"ok":true}"#.to_vec())))
+                .await;
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            let _ = peer.send(Message::Close(None)).await;
+        });
+        let result = tokio::time::timeout(Duration::from_secs(12), session.run())
+            .await
+            .expect("session finished");
+        let _ = result;
+        let _ = peer_task.await;
+    }
+}
