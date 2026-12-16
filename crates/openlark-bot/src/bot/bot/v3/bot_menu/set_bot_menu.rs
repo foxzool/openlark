@@ -254,3 +254,66 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_plain_config() -> Config {
+        Config::builder().app_id("ci").app_secret("ci").build()
+    }
+
+    #[tokio::test]
+    async fn offline_set_bot_menu_remaining() {
+        let menu: BotMenu = serde_json::from_value(serde_json::json!({
+            "bot_menu_items": [{
+                "name": "菜单",
+                "i18n_name": {}
+            }]
+        }))
+        .expect("menu");
+        let err = SetBotMenuRequest::new(offline_plain_config())
+            .bot_menu(menu)
+            .execute()
+            .await
+            .expect_err("empty i18n");
+        assert!(err.to_string().contains("i18n_name"));
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/bot/v3/bot_menu"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "bot_menu": { "bot_menu_id": "1" } }
+            })))
+            .mount(&server)
+            .await;
+
+        let menu: BotMenu = serde_json::from_value(serde_json::json!({
+            "bot_menu_items": [{
+                "name": "菜单",
+                "i18n_name": { "zh_cn": "菜单" }
+            }]
+        }))
+        .expect("menu");
+        SetBotMenuRequest::new(offline_mock_config(server.uri()))
+            .bot_menu(menu)
+            .execute_with_options(
+                RequestOption::builder()
+                    .tenant_access_token("tenant")
+                    .build(),
+            )
+            .await
+            .expect("set");
+    }
+}

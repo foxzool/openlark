@@ -164,3 +164,44 @@ mod offline_twenty_eighth_unit {
             .expect("options");
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_room_list_builder_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/vc/v1/rooms"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "rooms": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+
+        ListRoomRequestBuilder::new(offline_mock_config(server.uri()))
+            .query_param("page_size", "10")
+            .build()
+            .execute()
+            .await
+            .expect("list");
+        ListRoomRequestBuilder::new(offline_mock_config(server.uri()))
+            .query_param("page_token", "tok44")
+            .build()
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

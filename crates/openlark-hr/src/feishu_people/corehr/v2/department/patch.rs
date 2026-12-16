@@ -326,3 +326,54 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_department_patch_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/corehr/v2/departments/dept44"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "data": {} }
+            })))
+            .mount(&server)
+            .await;
+
+        PatchRequest::new(offline_mock_config(server.uri()))
+            .department_id("dept44")
+            .body(PatchBody {
+                effective_time: "2020-05-01 00:00:00".into(),
+                ..PatchBody::default()
+            })
+            .client_token("tok44")
+            .user_id_type("open_id")
+            .execute()
+            .await
+            .expect("patch");
+        PatchRequest::new(offline_mock_config(server.uri()))
+            .department_id("dept44")
+            .body(PatchBody {
+                effective_time: "2020-05-02 00:00:00".into(),
+                ..PatchBody::default()
+            })
+            .client_token("tok45")
+            .user_id_type("user_id")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

@@ -45,3 +45,18 @@ impl BadgeGrantService {
         delete::DeleteBadgeGrantRequestBuilder::new(self.config.clone())
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+
+    #[test]
+    fn offline_badge_grant_accessors() {
+        let service =
+            BadgeGrantService::new(Config::builder().app_id("ci").app_secret("ci").build());
+        let _ = service.create();
+        let _ = service.get();
+        let _ = service.update();
+        let _ = service.delete();
+    }
+}

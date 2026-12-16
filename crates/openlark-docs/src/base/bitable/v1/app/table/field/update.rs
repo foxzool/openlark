@@ -350,3 +350,55 @@ mod offline_twenty_fifth_unit {
         assert_eq!(UpdateFieldResponse::data_format(), ResponseFormat::Data);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_bitable_field_update_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path("/open-apis/bitable/v1/apps/app/tables/tbl/fields/fld"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "field": { "field_name": "任务", "type": 1, "is_primary": false, "field_id": "fld" } }
+            })))
+            .mount(&server)
+            .await;
+
+        UpdateFieldRequest::new(offline_mock_config(server.uri()))
+            .app_token("app".into())
+            .table_id("tbl".into())
+            .field_id("fld".into())
+            .field_name("任务".into())
+            .field_type(FieldType::Text)
+            .property(serde_json::json!({}))
+            .description(serde_json::json!({ "text": "说明" }))
+            .ui_type("Text".into())
+            .execute()
+            .await
+            .expect("update");
+        UpdateFieldRequest::new(offline_mock_config(server.uri()))
+            .app_token("app".into())
+            .table_id("tbl".into())
+            .field_id("fld".into())
+            .field_name("任务".into())
+            .property(serde_json::json!({ "formatter": "0" }))
+            .description(serde_json::json!("plain"))
+            .ui_type("Number".into())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

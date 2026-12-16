@@ -308,3 +308,32 @@ mod tests {
         assert!(result.is_err());
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+
+    fn offline_plain_config() -> Config {
+        Config::builder().app_id("ci").app_secret("ci").build()
+    }
+
+    #[tokio::test]
+    async fn offline_payroll_datasource_query_remaining() {
+        assert!(
+            QueryRequest::new(offline_plain_config())
+                .source_code("src".into())
+                .page_size(0)
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            QueryRequest::new(offline_plain_config())
+                .source_code("src".into())
+                .page_size(101)
+                .execute()
+                .await
+                .is_err()
+        );
+    }
+}

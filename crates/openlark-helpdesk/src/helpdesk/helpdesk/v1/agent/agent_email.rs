@@ -146,3 +146,46 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_arc_mock(base: String) -> std::sync::Arc<Config> {
+        std::sync::Arc::new(offline_mock_config(base))
+    }
+
+    #[tokio::test]
+    async fn offline_agent_email_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/helpdesk/v1/agent_emails"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "data": { "agent_emails": [] } }
+            })))
+            .mount(&server)
+            .await;
+
+        GetAgentEmailRequest::new(offline_arc_mock(server.uri()))
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+        get_agent_email(&offline_mock_config(server.uri()))
+            .await
+            .expect("free");
+        get_agent_email_with_options(&offline_mock_config(server.uri()), RequestOption::default())
+            .await
+            .expect("free options");
+    }
+}

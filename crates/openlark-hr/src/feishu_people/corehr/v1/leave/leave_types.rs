@@ -255,3 +255,57 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_plain_config() -> Config {
+        Config::builder().app_id("ci").app_secret("ci").build()
+    }
+
+    #[tokio::test]
+    async fn offline_leave_types_remaining() {
+        assert!(
+            LeaveTypesRequest::new(offline_plain_config())
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/corehr/v1/leaves/leave_types"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "leave_type_list": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+
+        LeaveTypesRequest::new(offline_mock_config(server.uri()))
+            .page_size(10)
+            .page_token("tok44".into())
+            .user_id_type("open_id".into())
+            .execute()
+            .await
+            .expect("list");
+        LeaveTypesRequest::new(offline_mock_config(server.uri()))
+            .page_size(20)
+            .page_token("tok45".into())
+            .user_id_type("user_id".into())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

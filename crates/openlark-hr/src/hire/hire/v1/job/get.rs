@@ -459,3 +459,43 @@ mod tests {
         assert!(result.is_err());
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_hire_job_get_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/hire/v1/jobs/job44"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "job_id": "job44" }
+            })))
+            .mount(&server)
+            .await;
+
+        assert_eq!(GetResponse::data_format(), ResponseFormat::Data);
+        GetRequest::new(offline_mock_config(server.uri()))
+            .job_id("job44".into())
+            .execute()
+            .await
+            .expect("get");
+        GetRequest::new(offline_mock_config(server.uri()))
+            .job_id("job44".into())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

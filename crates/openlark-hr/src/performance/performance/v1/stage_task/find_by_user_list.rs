@@ -283,3 +283,57 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_plain_config() -> Config {
+        Config::builder().app_id("ci").app_secret("ci").build()
+    }
+
+    #[tokio::test]
+    async fn offline_stage_task_find_remaining() {
+        assert!(
+            FindByUserListRequest::new(offline_plain_config(), "sem44".into())
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/performance/v1/stage_tasks/find_by_user_list",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+
+        FindByUserListRequest::new(offline_mock_config(server.uri()), "sem44".into())
+            .add_user_id("u44".into())
+            .user_id_type("open_id".into())
+            .execute()
+            .await
+            .expect("find");
+        FindByUserListRequest::new(offline_mock_config(server.uri()), "sem44".into())
+            .add_user_id("u45".into())
+            .user_id_type("user_id".into())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

@@ -64,3 +64,17 @@ impl AuthenServiceV1 {
         OidcService::new(self.config.clone())
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+
+    #[test]
+    fn offline_authen_v1_accessors() {
+        let service = AuthenServiceV1::new(Config::builder().app_id("ci").app_secret("ci").build());
+        let _ = service.user_info();
+        let _ = service.access_token();
+        let _ = service.refresh_access_token();
+        let _ = service.oidc();
+    }
+}

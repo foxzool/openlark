@@ -1771,3 +1771,30 @@ mod offline_twenty_sixth_unit {
         assert_eq!(detailed.error_type(), ErrorType::Network);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+    use crate::error::traits::ErrorTrait;
+
+    #[test]
+    fn offline_error_remaining_branches() {
+        let business = business_error("biz-44");
+        assert_eq!(ErrorTrait::user_message(&business), Some("biz-44"));
+        let skipped = validation_error("field", "invalid")
+            .with_standard_context("op", "core", "resource", None);
+        assert!(skipped.context().request_id().is_none());
+        let blank = validation_error("field", "invalid").with_standard_context(
+            "op",
+            "core",
+            "resource",
+            Some("   ".into()),
+        );
+        assert!(blank.context().request_id().is_none());
+        let detailed = network_error_with_details("down", Some("/ep".into()), Some("rid".into()));
+        assert_eq!(detailed.context().get_context("endpoint"), Some("/ep"));
+        assert_eq!(detailed.context().request_id(), Some("rid"));
+        let plain = network_error_with_details("down", None, None);
+        assert!(plain.context().get_context("endpoint").is_none());
+    }
+}

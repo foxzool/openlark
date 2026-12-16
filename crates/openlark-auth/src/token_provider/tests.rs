@@ -1220,3 +1220,50 @@ async fn user_token_without_refresh_seed_is_configuration_error() {
         "错误应指引配置 refresh token 或显式传入 user_access_token，got: {msg}"
     );
 }
+
+#[test]
+fn offline_forty_fourth_clone_provider() {
+    let provider = AuthTokenProvider::new(Config::builder().app_id("ci").app_secret("ci").build());
+    let cloned = provider.clone();
+    let _ = cloned;
+}
+
+#[tokio::test]
+async fn offline_forty_fourth_marketplace_tenant_requires_app_ticket() {
+    let provider = AuthTokenProvider::new(marketplace_config("http://127.0.0.1:9"));
+    let err = provider
+        .get_token(TokenRequest::tenant().tenant_key("tenant_44"))
+        .await
+        .expect_err("marketplace tenant token without app_ticket");
+    assert!(err.to_string().contains("app_ticket"));
+}
+
+#[derive(Debug)]
+struct OfflineFortyFourthAssertion;
+
+impl openlark_core::auth::ClientAssertionProvider for OfflineFortyFourthAssertion {
+    fn retrieve_assertion<'a>(
+        &'a self,
+        _aud: &'a str,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = openlark_core::SDKResult<String>> + Send + 'a>,
+    > {
+        Box::pin(async { Ok("assertion".to_string()) })
+    }
+}
+
+#[tokio::test]
+async fn offline_forty_fourth_client_assertion_rejects_custom_base() {
+    let config = Config::builder()
+        .app_id("cli_44")
+        .app_secret("secret")
+        .base_url("https://open.feishu.cn")
+        .oauth_base_url("not-a-url")
+        .client_assertion_provider(OfflineFortyFourthAssertion)
+        .build();
+    let err = AuthTokenProvider::new(config)
+        .get_token(TokenRequest::tenant())
+        .await
+        .expect_err("custom base url");
+    assert!(err.to_string().contains("oauth") || err.to_string().contains("base"));
+}

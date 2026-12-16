@@ -248,3 +248,76 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_plain_config() -> Config {
+        Config::builder().app_id("ci").app_secret("ci").build()
+    }
+
+    fn shift() -> UserTmpDailyShift {
+        UserTmpDailyShift {
+            group_id: "g44".into(),
+            user_id: "u44".into(),
+            date: 20_241_201,
+            shift_name: "临时".into(),
+            punch_time_simple_rules: vec![PunchTimeSimpleRule {
+                on_time: "9:00".into(),
+                off_time: "18:00".into(),
+            }],
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_user_daily_shift_batch_create_temp_remaining() {
+        assert!(
+            BatchCreateTempRequest::new(offline_plain_config(), "employee_id".into(), vec![])
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/attendance/v1/user_daily_shifts/batch_create_temp",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "user_tmp_daily_shifts": [] }
+            })))
+            .mount(&server)
+            .await;
+
+        BatchCreateTempRequest::new(
+            offline_mock_config(server.uri()),
+            "employee_id".into(),
+            vec![shift()],
+        )
+        .operator_id("op44".into())
+        .execute()
+        .await
+        .expect("create");
+        BatchCreateTempRequest::new(
+            offline_mock_config(server.uri()),
+            "employee_id".into(),
+            vec![shift()],
+        )
+        .operator_id("op45".into())
+        .execute_with_options(openlark_core::req_option::RequestOption::default())
+        .await
+        .expect("options");
+    }
+}

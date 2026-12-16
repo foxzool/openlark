@@ -337,3 +337,61 @@ mod offline_twenty_eighth_unit {
             .expect("options");
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+
+    fn offline_plain_config() -> Config {
+        Config::builder().app_id("ci").app_secret("ci").build()
+    }
+
+    fn term(key: &str) -> Term {
+        Term {
+            key: key.into(),
+            display_status: crate::baike::baike::v1::models::DisplayStatus {
+                allow_highlight: true,
+                allow_search: true,
+            },
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_entity_update_remaining_validation() {
+        let config = offline_plain_config();
+        let two = UpdateEntityReq {
+            main_keys: vec![term("a"), term("b")],
+            description: Some("释义".into()),
+            ..UpdateEntityReq::default()
+        };
+        assert!(
+            UpdateEntityRequest::new(config.clone(), "e44", two)
+                .execute()
+                .await
+                .is_err()
+        );
+        let blank = UpdateEntityReq {
+            main_keys: vec![term("  ")],
+            description: Some("释义".into()),
+            ..UpdateEntityReq::default()
+        };
+        assert!(
+            UpdateEntityRequest::new(config.clone(), "e44", blank)
+                .execute()
+                .await
+                .is_err()
+        );
+        let alias = UpdateEntityReq {
+            main_keys: vec![term("词条")],
+            aliases: Some(vec![term(" ")]),
+            description: Some("释义".into()),
+            ..UpdateEntityReq::default()
+        };
+        assert!(
+            UpdateEntityRequest::new(config, "e44", alias)
+                .execute()
+                .await
+                .is_err()
+        );
+    }
+}

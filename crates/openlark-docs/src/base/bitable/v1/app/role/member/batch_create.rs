@@ -169,3 +169,76 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_plain_config() -> Config {
+        Config::builder().app_id("ci").app_secret("ci").build()
+    }
+
+    #[tokio::test]
+    async fn offline_role_member_batch_create_remaining() {
+        assert!(
+            BatchCreateRoleMemberRequest::new(offline_plain_config())
+                .app_token("app44".into())
+                .role_id("role44".into())
+                .add_member(RoleMemberId {
+                    id_type: Default::default(),
+                    id: " ".into(),
+                })
+                .execute()
+                .await
+                .is_err()
+        );
+        let members = (0..101)
+            .map(|i| RoleMemberId {
+                id_type: Default::default(),
+                id: format!("ou_{i}"),
+            })
+            .collect();
+        assert!(
+            BatchCreateRoleMemberRequest::new(offline_plain_config())
+                .app_token("app44".into())
+                .role_id("role44".into())
+                .member_list(members)
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/bitable/v1/apps/app44/roles/role44/members/batch_create",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+
+        BatchCreateRoleMemberRequest::new(offline_mock_config(server.uri()))
+            .app_token("app44".into())
+            .role_id("role44".into())
+            .add_member(RoleMemberId {
+                id_type: Default::default(),
+                id: "ou44".into(),
+            })
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("create");
+    }
+}

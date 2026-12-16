@@ -179,3 +179,52 @@ mod tests {
         assert!(endpoint.to_url().contains("task_123"));
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_arc_mock(base: String) -> std::sync::Arc<Config> {
+        std::sync::Arc::new(offline_mock_config(base))
+    }
+
+    #[tokio::test]
+    async fn offline_task_create_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/task/v2/tasks"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "task_guid": "t44", "summary": "任务", "status": "todo", "created_at": "1", "updated_at": "1" }
+            })))
+            .mount(&server)
+            .await;
+
+        CreateTaskRequest::new(offline_arc_mock(server.uri()))
+            .summary("任务")
+            .custom_fields(serde_json::json!([{ "guid": "f44" }]))
+            .subtasks(vec![serde_json::json!({ "summary": "子任务" })])
+            .repeat_rule(serde_json::json!({ "rule": "FREQ=DAILY" }))
+            .execute()
+            .await
+            .expect("create");
+        CreateTaskRequest::new(offline_arc_mock(server.uri()))
+            .summary("任务")
+            .custom_fields(serde_json::json!([]))
+            .subtasks(vec![])
+            .repeat_rule(serde_json::json!({}))
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}
