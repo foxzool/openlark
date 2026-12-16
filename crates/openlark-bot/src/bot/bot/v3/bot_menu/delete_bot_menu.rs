@@ -135,3 +135,42 @@ mod tests {
             .expect("删除菜单应成功");
     }
 }
+
+#[cfg(test)]
+mod offline_forty_second_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_delete_bot_menu_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("DELETE"))
+            .and(path("/open-apis/bot/v3/bot_menu"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success"
+            })))
+            .mount(&server)
+            .await;
+
+        DeleteBotMenuRequest::new(offline_mock_config(server.uri()))
+            .user_id_type("open_id")
+            .user_id("ou_42")
+            .execute()
+            .await
+            .expect("execute");
+        assert_eq!(
+            DeleteBotMenuResponse::empty_success(),
+            Some(DeleteBotMenuResponse {})
+        );
+    }
+}

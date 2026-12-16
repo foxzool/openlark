@@ -56,3 +56,55 @@ mod tests {
         let _request = MinuteArtifactsRequest::new(config);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_second_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_arc_mock(base: String) -> std::sync::Arc<Config> {
+        std::sync::Arc::new(offline_mock_config(base))
+    }
+
+    #[tokio::test]
+    async fn offline_minute_artifacts() {
+        assert!(
+            MinuteArtifactsRequest::new(std::sync::Arc::new(
+                Config::builder().app_id("ci").app_secret("ci").build()
+            ))
+            .execute()
+            .await
+            .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/minutes/v1/minutes/min_42/artifacts"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "ok": true }
+            })))
+            .mount(&server)
+            .await;
+
+        MinuteArtifactsRequest::new(offline_arc_mock(server.uri()))
+            .minute_token("min_42")
+            .execute()
+            .await
+            .expect("artifacts");
+        MinuteArtifactsRequest::new(offline_arc_mock(server.uri()))
+            .minute_token("min_42")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

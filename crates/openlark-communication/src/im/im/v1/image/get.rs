@@ -96,3 +96,56 @@ mod tests {
         assert_eq!(request2.image_key, "img_222");
     }
 }
+
+#[cfg(test)]
+mod offline_forty_second_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_plain_config() -> Config {
+        Config::builder().app_id("ci").app_secret("ci").build()
+    }
+
+    #[tokio::test]
+    async fn offline_download_remaining() {
+        assert!(
+            GetImageRequest::new(offline_plain_config())
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/im/v1/images/img_42"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .insert_header("content-type", "application/octet-stream")
+                    .set_body_bytes(b"bytes-42".to_vec()),
+            )
+            .mount(&server)
+            .await;
+
+        let bytes = GetImageRequest::new(offline_mock_config(server.uri()))
+            .image_key("img_42")
+            .execute()
+            .await
+            .expect("download");
+        assert_eq!(bytes, b"bytes-42");
+        GetImageRequest::new(offline_mock_config(server.uri()))
+            .image_key("img_42")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

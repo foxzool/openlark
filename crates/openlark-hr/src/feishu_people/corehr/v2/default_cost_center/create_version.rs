@@ -196,3 +196,79 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_second_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_plain_config() -> Config {
+        Config::builder().app_id("ci").app_secret("ci").build()
+    }
+
+    #[tokio::test]
+    async fn offline_default_cost_center_remaining() {
+        assert!(
+            CreateVersionRequest::new(offline_plain_config())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            CreateVersionRequest::new(offline_plain_config())
+                .employment_id("emp_42")
+                .default_cost_center(CreateDefaultCostCenter::default())
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/corehr/v2/default_cost_centers/create_version",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "wk_id": "wk_42", "wk_tid": "tid_42" }
+            })))
+            .mount(&server)
+            .await;
+
+        CreateVersionRequest::new(offline_mock_config(server.uri()))
+            .body(CreateVersionBody {
+                employment_id: "emp_42".into(),
+                default_cost_center: Some(CreateDefaultCostCenter {
+                    effective_time: "2024-12-01".into(),
+                    cost_center_id: Some("cc_42".into()),
+                    is_inherit: Some(false),
+                    reason: Some("调整".into()),
+                }),
+            })
+            .client_token("tok_42")
+            .user_id_type("open_id")
+            .execute()
+            .await
+            .expect("create");
+        CreateVersionRequest::new(offline_mock_config(server.uri()))
+            .employment_id("emp_42")
+            .default_cost_center(CreateDefaultCostCenter {
+                effective_time: "2024-12-02".into(),
+                ..CreateDefaultCostCenter::default()
+            })
+            .client_token("tok_43")
+            .user_id_type("user_id")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

@@ -197,3 +197,87 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_second_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_plain_config() -> Config {
+        Config::builder().app_id("ci").app_secret("ci").build()
+    }
+
+    fn sample_record(user_id: &str, punch_time: &str) -> UserFlowRecord {
+        UserFlowRecord {
+            user_id: user_id.into(),
+            punch_time: punch_time.into(),
+            punch_type: 1,
+            punch_method: 1,
+            punch_place_name: None,
+            punch_place_id: None,
+            longitude: None,
+            latitude: None,
+            wifi_name: None,
+            wifi_mac: None,
+            device_id: None,
+            device_name: None,
+            remark: None,
+            photo_list: None,
+            out_address: None,
+            out_remark: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_user_flow_batch_create_remaining() {
+        assert!(
+            BatchCreateUserFlowRequest::new(offline_plain_config())
+                .employee_type("employee_id".into())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            BatchCreateUserFlowRequest::new(offline_plain_config())
+                .employee_type("employee_id".into())
+                .flow_records(vec![sample_record("  ", "2024-01-01 09:00:00")])
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            BatchCreateUserFlowRequest::new(offline_plain_config())
+                .employee_type("employee_id".into())
+                .flow_records(vec![sample_record("u_42", "  ")])
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/attendance/v1/user_flows/batch_create"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "results": [] }
+            })))
+            .mount(&server)
+            .await;
+
+        BatchCreateUserFlowRequest::new(offline_mock_config(server.uri()))
+            .employee_type("employee_id".into())
+            .flow_records(vec![sample_record("u_42", "2024-01-01 09:00:00")])
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

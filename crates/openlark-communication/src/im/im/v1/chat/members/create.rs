@@ -133,3 +133,61 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_second_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_plain_config() -> Config {
+        Config::builder().app_id("ci").app_secret("ci").build()
+    }
+
+    #[tokio::test]
+    async fn offline_chat_members_remaining() {
+        let body: CreateChatMembersBody =
+            serde_json::from_value(serde_json::json!({ "id_list": ["ou_42"] })).expect("body");
+        assert!(
+            CreateChatMembersRequest::new(offline_plain_config())
+                .execute(body.clone())
+                .await
+                .is_err()
+        );
+        let empty: CreateChatMembersBody =
+            serde_json::from_value(serde_json::json!({ "id_list": [] })).expect("empty");
+        assert!(
+            CreateChatMembersRequest::new(offline_plain_config())
+                .chat_id("oc_42")
+                .execute(empty)
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/im/v1/chats/oc_42/members"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { }
+            })))
+            .mount(&server)
+            .await;
+
+        CreateChatMembersRequest::new(offline_mock_config(server.uri()))
+            .chat_id("oc_42")
+            .member_id_type(MemberIdType::OpenId)
+            .succeed_type(SucceedType::Type1)
+            .execute_with_options(body, openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

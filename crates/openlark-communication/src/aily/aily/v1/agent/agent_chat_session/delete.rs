@@ -85,3 +85,66 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_second_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_arc_mock(base: String) -> std::sync::Arc<Config> {
+        std::sync::Arc::new(offline_mock_config(base))
+    }
+
+    fn offline_plain_config() -> Config {
+        Config::builder().app_id("ci").app_secret("ci").build()
+    }
+
+    #[tokio::test]
+    async fn offline_agent_chat_session_delete() {
+        assert!(
+            DeleteAgentChatSessionRequest::new(std::sync::Arc::new(offline_plain_config()))
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            DeleteAgentChatSessionRequest::new(std::sync::Arc::new(offline_plain_config()))
+                .agent_id("agent_42")
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("DELETE"))
+            .and(path("/open-apis/aily/v1/agents/agent_42/sessions/sess_42"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { }
+            })))
+            .mount(&server)
+            .await;
+
+        DeleteAgentChatSessionRequest::new(offline_arc_mock(server.uri()))
+            .agent_id("agent_42")
+            .agent_chat_session_id("sess_42")
+            .execute()
+            .await
+            .expect("delete");
+        DeleteAgentChatSessionRequest::new(offline_arc_mock(server.uri()))
+            .agent_id("agent_42")
+            .agent_chat_session_id("sess_42")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

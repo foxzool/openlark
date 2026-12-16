@@ -150,3 +150,47 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_second_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_aily_session_create() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/aily/v1/sessions"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "session_id": "sess_42" }
+            })))
+            .mount(&server)
+            .await;
+
+        CreateSessionRequest::new(offline_mock_config(server.uri()))
+            .execute(
+                CreateSessionBody::new()
+                    .channel_context("{}")
+                    .metadata("{}"),
+            )
+            .await
+            .expect("create");
+        CreateSessionRequest::new(offline_mock_config(server.uri()))
+            .execute_with_options(
+                CreateSessionBody::new(),
+                openlark_core::req_option::RequestOption::default(),
+            )
+            .await
+            .expect("options");
+    }
+}

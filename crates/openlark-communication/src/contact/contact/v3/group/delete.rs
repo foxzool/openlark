@@ -97,3 +97,53 @@ mod tests {
         assert_eq!(request2.group_id, "group_222");
     }
 }
+
+#[cfg(test)]
+mod offline_forty_second_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_plain_config() -> Config {
+        Config::builder().app_id("ci").app_secret("ci").build()
+    }
+
+    #[tokio::test]
+    async fn offline_delete_remaining() {
+        assert!(
+            DeleteGroupRequest::new(offline_plain_config())
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("DELETE"))
+            .and(path("/open-apis/contact/v3/group/g_42"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { }
+            })))
+            .mount(&server)
+            .await;
+
+        DeleteGroupRequest::new(offline_mock_config(server.uri()))
+            .group_id("g_42")
+            .execute()
+            .await
+            .expect("delete");
+        DeleteGroupRequest::new(offline_mock_config(server.uri()))
+            .group_id("g_42")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}
