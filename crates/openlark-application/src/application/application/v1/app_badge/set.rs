@@ -162,3 +162,70 @@ mod tests {
         assert!(v.get("badge").is_none());
     }
 }
+
+#[cfg(test)]
+mod offline_eighth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_set_app_badge_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/application/v6/app_badge/set"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        SetAppBadgeRequest::new(config.clone())
+            .user_id_type("open_id")
+            .user_id("ou_1")
+            .version("1")
+            .extra("{}")
+            .pc(ClientBadgeNum {
+                web_app: Some(1),
+                gadget: Some(2),
+            })
+            .mobile(ClientBadgeNum {
+                web_app: Some(3),
+                gadget: Some(4),
+            })
+            .execute()
+            .await
+            .expect("badge");
+        SetAppBadgeRequest::new(config)
+            .user_id("ou_1")
+            .version("1")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("badge options");
+        let blank = Arc::new(Config::builder().app_id("a").app_secret("b").build());
+        assert!(
+            SetAppBadgeRequest::new(blank.clone())
+                .user_id(" ")
+                .version("1")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            SetAppBadgeRequest::new(blank)
+                .user_id("ou_1")
+                .version(" ")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(SetAppBadgeResponse::empty_success().is_some());
+    }
+}

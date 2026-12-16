@@ -312,3 +312,72 @@ mod tests {
         assert!(query.contains("status=2"), "query 应包含 status=2: {query}");
     }
 }
+
+#[cfg(test)]
+mod offline_eighth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_list_agent_schedule_filters_and_helpers() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/helpdesk/v1/agent_schedules"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "items": [{ "agent_id": "ag_001" }], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        ListAgentScheduleRequest::new(config.clone())
+            .status(vec![1, 2])
+            .page_size(10)
+            .page_token("tok")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("list options");
+        ListAgentScheduleRequestBuilder::new(config.clone())
+            .status(vec![1])
+            .page_size(5)
+            .page_token("next")
+            .execute()
+            .await
+            .expect("builder execute");
+        list_agent_schedules(config.as_ref(), vec![3])
+            .await
+            .expect("helper");
+        assert!(
+            ListAgentScheduleRequest::new(config.clone())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            list_agent_schedules(config.as_ref(), Vec::new())
+                .await
+                .is_err()
+        );
+        assert!(
+            ListAgentScheduleQuery {
+                status: vec![1],
+                page_size: Some(0),
+                page_token: None,
+            }
+            .validate()
+            .is_err()
+        );
+        assert_eq!(
+            ListAgentScheduleResponse::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

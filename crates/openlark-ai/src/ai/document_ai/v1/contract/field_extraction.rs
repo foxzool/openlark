@@ -277,3 +277,109 @@ mod tests {
         assert!(body.validate().is_ok());
     }
 }
+
+#[cfg(test)]
+mod offline_eighth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn body() -> ContractFieldExtractionBody {
+        ContractFieldExtractionBody {
+            file: b"%PDF".to_vec(),
+            file_name: Some("c.pdf".into()),
+            pdf_page_limit: 10,
+            ocr_mode: "auto".into(),
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_contract_field_extraction_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/document_ai/v1/contract/field_extraction"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "file_id": "f1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ContractFieldExtractionRequest::new(config.clone())
+            .execute(body())
+            .await
+            .expect("execute");
+        ContractFieldExtractionRequest::new(config.clone())
+            .execute_with_options(body(), RequestOption::default())
+            .await
+            .expect("options");
+        ContractFieldExtractionRequestBuilder::new(config.clone())
+            .file(b"%PDF".to_vec())
+            .file_name("c.pdf")
+            .pdf_page_limit(10)
+            .ocr_mode("auto")
+            .execute()
+            .await
+            .expect("builder");
+        ContractFieldExtractionRequestBuilder::new(config.clone())
+            .file(b"%PDF".to_vec())
+            .pdf_page_limit(8)
+            .ocr_mode("force")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("builder options");
+        contract_field_extraction(&config, body())
+            .await
+            .expect("helper");
+        contract_field_extraction_with_options(&config, body(), RequestOption::default())
+            .await
+            .expect("helper options");
+        assert!(
+            ContractFieldExtractionBody {
+                file: Vec::new(),
+                file_name: None,
+                pdf_page_limit: 10,
+                ocr_mode: "auto".into(),
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            ContractFieldExtractionBody {
+                file: b"x".to_vec(),
+                file_name: None,
+                pdf_page_limit: 10,
+                ocr_mode: " ".into(),
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            ContractFieldExtractionBody {
+                file: b"x".to_vec(),
+                file_name: None,
+                pdf_page_limit: 0,
+                ocr_mode: "auto".into(),
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            ContractFieldExtractionRequest::new(config)
+                .execute(ContractFieldExtractionBody {
+                    file: Vec::new(),
+                    file_name: None,
+                    pdf_page_limit: 1,
+                    ocr_mode: "auto".into(),
+                })
+                .await
+                .is_err()
+        );
+        let empty = <ContractFieldExtractionResponse as openlark_core::api::ApiResponseTrait>::empty_success();
+        assert!(empty.is_some());
+    }
+}

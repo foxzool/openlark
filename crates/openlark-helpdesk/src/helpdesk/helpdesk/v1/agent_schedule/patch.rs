@@ -310,3 +310,77 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_eighth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn body() -> PatchAgentScheduleBody {
+        PatchAgentScheduleBody {
+            work_date: Some("2024-01-16".into()),
+            start_time: Some("09:00:00".into()),
+            end_time: Some("18:00:00".into()),
+            day_of_week: Some(2),
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_patch_agent_schedule_builders_and_helpers() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/helpdesk/v1/agents/ag_001/schedules"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "data": { "agent_id": "ag_001", "work_date": "2024-01-16" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let builder = PatchAgentScheduleRequestBuilder::new(config.clone(), "ag_001".into())
+            .work_date("2024-01-16")
+            .start_time("09:00:00")
+            .end_time("18:00:00")
+            .day_of_week(2);
+        assert_eq!(builder.body().day_of_week, Some(2));
+        builder.execute().await.expect("builder execute");
+        builder
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("builder options");
+        PatchAgentScheduleRequest::new(config.clone(), "ag_001".into())
+            .execute_with_options(body(), RequestOption::default())
+            .await
+            .expect("request options");
+        patch_agent_schedule(config.as_ref(), "ag_001".into(), body())
+            .await
+            .expect("helper");
+        patch_agent_schedule_with_options(
+            config.as_ref(),
+            "ag_001".into(),
+            body(),
+            RequestOption::default(),
+        )
+        .await
+        .expect("helper options");
+        let bad = PatchAgentScheduleBody {
+            start_time: Some("18:00:00".into()),
+            end_time: Some("09:00:00".into()),
+            ..Default::default()
+        };
+        assert!(
+            PatchAgentScheduleRequest::new(config, "ag_001".into())
+                .execute(bad)
+                .await
+                .is_err()
+        );
+    }
+}

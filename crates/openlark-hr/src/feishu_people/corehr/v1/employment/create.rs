@@ -308,3 +308,73 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_eighth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_employment_create_setters_and_options() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v1/employments"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "employment_id": "emp_1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let created = CreateRequest::new(config)
+            .employee_id("test001".into())
+            .effective_time("2020-01-01 00:00:00".into())
+            .person_id("person".into())
+            .primary_employment(false)
+            .employment_status("hired".into())
+            .department_id("dep".into())
+            .position_id("pos".into())
+            .start_date("2020-01-01".into())
+            .end_date("2021-01-01".into())
+            .status(1)
+            .employment_type(1)
+            .probation_start_date("2020-01-01".into())
+            .probation_end_date("2020-04-01".into())
+            .probation_duration(3)
+            .work_location("loc".into())
+            .custom_fields(vec![CustomField {
+                field_api_name: "custom".into(),
+                field_value: serde_json::json!("v"),
+            }])
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("create options");
+        assert_eq!(created.employment_id, "emp_1");
+        let blank = Config::builder().app_id("a").app_secret("b").build();
+        assert!(
+            CreateRequest::new(blank.clone())
+                .employee_id("e".into())
+                .effective_time("2020-01-01 00:00:00".into())
+                .person_id("p".into())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            CreateRequest::new(blank)
+                .employee_id(" ".into())
+                .effective_time("t".into())
+                .person_id("p".into())
+                .employment_status("hired".into())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert_eq!(CreateResponse::data_format(), ResponseFormat::Data);
+    }
+}
