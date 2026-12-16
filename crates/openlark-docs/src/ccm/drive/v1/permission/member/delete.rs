@@ -331,3 +331,66 @@ mod tests {
         assert_eq!(request.member_kind, None);
     }
 }
+
+#[cfg(test)]
+mod offline_seventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(uri: &str) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(uri)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_delete_permission_member_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("DELETE"))
+            .and(path(
+                "/open-apis/drive/v1/permissions/file_token/members/ou_xxx",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = cfg(&server.uri());
+        DeletePermissionMemberRequest::new(
+            config.clone(),
+            "file_token",
+            "ou_xxx",
+            "docx",
+            "openid",
+        )
+        .perm_type("container")
+        .member_kind("user")
+        .execute()
+        .await
+        .expect("delete member");
+        DeletePermissionMemberRequest::new(config, "file_token", "ou_xxx", "docx", "openid")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("delete options");
+        let blank = cfg("http://127.0.0.1:9");
+        for request in [
+            DeletePermissionMemberRequest::new(blank.clone(), "", "ou", "docx", "openid"),
+            DeletePermissionMemberRequest::new(blank.clone(), "tok", "", "docx", "openid"),
+            DeletePermissionMemberRequest::new(blank.clone(), "tok", "ou", "", "openid"),
+            DeletePermissionMemberRequest::new(blank.clone(), "tok", "ou", "docx", ""),
+            DeletePermissionMemberRequest::new(blank.clone(), "tok", "ou", "bad", "openid"),
+            DeletePermissionMemberRequest::new(blank.clone(), "tok", "ou", "docx", "bad"),
+            DeletePermissionMemberRequest::new(blank.clone(), "tok", "ou", "docx", "openid")
+                .perm_type("bad"),
+            DeletePermissionMemberRequest::new(blank.clone(), "tok", "ou", "docx", "openid")
+                .member_kind("bad"),
+            DeletePermissionMemberRequest::new(blank, "tok", "ou", "wiki", "wikispaceid"),
+        ] {
+            assert!(request.execute().await.is_err());
+        }
+    }
+}

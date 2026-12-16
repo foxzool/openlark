@@ -509,3 +509,92 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_seventh_unit {
+    use super::*;
+    use std::collections::HashMap;
+
+    struct Bad;
+
+    impl serde::Serialize for Bad {
+        fn serialize<S>(&self, _serializer: S) -> Result<S::Ok, S::Error>
+        where
+            S: serde::Serializer,
+        {
+            Err(serde::ser::Error::custom("no"))
+        }
+    }
+
+    #[test]
+    fn offline_api_request_helpers() {
+        assert_eq!(HttpMethod::Head.as_str(), "HEAD");
+        assert_eq!(HttpMethod::Options.as_str(), "OPTIONS");
+        assert_eq!(HttpMethod::Get.to_string(), "GET");
+        let text: RequestData = "hi".into();
+        assert!(matches!(text, RequestData::Text(_)));
+        let owned: RequestData = String::from("hi").into();
+        assert!(matches!(owned, RequestData::Text(_)));
+        let json: RequestData = serde_json::json!({"a": 1}).into();
+        assert!(matches!(json, RequestData::Json(_)));
+        let binary: RequestData = vec![1u8, 2].into();
+        assert!(matches!(binary, RequestData::Binary(_)));
+        let mut form = HashMap::new();
+        form.insert("a".into(), "b".into());
+        let form_data: RequestData = form.into();
+        assert!(matches!(form_data, RequestData::Form(_)));
+
+        let mut request: ApiRequest<()> = ApiRequest::put("/open-apis/example")
+            .header("x", "1")
+            .query("k", "v")
+            .query_opt("skip", None::<String>)
+            .query_opt("keep", Some("1"))
+            .query_multi("status", ["1", "2"])
+            .body("plain")
+            .file_content(vec![9])
+            .file_part_name("image")
+            .timeout(Duration::from_millis(5))
+            .json_body(&Bad);
+        assert!(request.build_url().contains("status="));
+        assert_eq!(request.method(), &HttpMethod::Put);
+        assert!(request.api_path().starts_with("/open-apis/"));
+        assert_eq!(
+            request.supported_access_token_types(),
+            vec![
+                crate::constants::AccessTokenType::User,
+                crate::constants::AccessTokenType::Tenant
+            ]
+        );
+        let bare: ApiRequest<()> = ApiRequest::get("https://example.com/raw");
+        assert_eq!(bare.api_path(), "https://example.com/raw");
+        assert_eq!(bare.build_url(), "https://example.com/raw");
+        request.headers_mut().insert("y".into(), "2".into());
+        request.query_mut().insert("z".into(), "3".into());
+        assert_eq!(request.file(), vec![9]);
+        let mut headers = HashMap::new();
+        headers.insert("h".into(), "v".into());
+        let option = crate::req_option::RequestOption::builder()
+            .header(headers)
+            .build();
+        let applied = ApiRequest::<()>::delete("/open-apis/x")
+            .request_option(option)
+            .query_param("a", "b")
+            .query_params([("c", "d")])
+            .body(RequestData::Binary(vec![1]))
+            .timeout(Duration::from_secs(1));
+        assert!(!applied.to_bytes().is_empty());
+        let form_req = ApiRequest::<()>::post("/x").body(RequestData::Form({
+            let mut map = HashMap::new();
+            map.insert("a".into(), "b c".into());
+            map
+        }));
+        assert!(!form_req.to_bytes().is_empty());
+        let text_req = ApiRequest::<()>::post("/x").body(RequestData::Text("t".into()));
+        assert_eq!(text_req.to_bytes(), b"t");
+        let json_req = ApiRequest::<()>::post("/x").body(RequestData::Json(serde_json::json!(1)));
+        assert_eq!(json_req.to_bytes(), b"1");
+        let empty = ApiRequest::<()>::default();
+        assert!(empty.to_bytes().is_empty());
+        assert_eq!(*empty.method(), HttpMethod::Get);
+    }
+}

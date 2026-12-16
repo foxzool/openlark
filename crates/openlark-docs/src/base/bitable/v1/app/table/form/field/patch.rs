@@ -285,3 +285,58 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_seventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_patch_form_field_builder_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path(
+                "/open-apis/bitable/v1/apps/app001/tables/tbl001/forms/form001/fields/fld001",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "field": { "title": "标题", "required": true, "visible": true } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let request = PatchFormFieldQuestionRequestBuilder::new(config)
+            .app_token("app001".into())
+            .table_id("tbl001".into())
+            .form_id("form001".into())
+            .field_id("fld001".into())
+            .pre_field_id("fld000".into())
+            .title("标题".into())
+            .description("说明".into())
+            .required(true)
+            .visible(true)
+            .build();
+        request
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("patch field");
+        assert!(
+            PatchFormFieldQuestionRequest::new(
+                Config::builder().app_id("a").app_secret("b").build()
+            )
+            .execute()
+            .await
+            .is_err()
+        );
+        assert_eq!(
+            PatchFormFieldQuestionResponse::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

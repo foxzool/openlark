@@ -403,3 +403,99 @@ mod tests {
         assert_eq!(ErrorSeverity::Critical.to_string(), "严重错误");
     }
 }
+
+#[cfg(test)]
+mod offline_seventh_unit {
+    use super::*;
+    use crate::error::CoreError;
+
+    #[test]
+    fn offline_error_trait_helpers() {
+        assert_eq!(ErrorSeverity::Warning.as_level(), 1);
+        assert_eq!(ErrorSeverity::from_level(0), ErrorSeverity::Info);
+        assert_eq!(ErrorSeverity::from_level(9), ErrorSeverity::Error);
+        assert!(ErrorSeverity::Error.requires_user_intervention());
+        assert!(ErrorSeverity::Warning.is_auto_recoverable());
+        for ty in [
+            ErrorType::Api,
+            ErrorType::Configuration,
+            ErrorType::Serialization,
+            ErrorType::Business,
+            ErrorType::Timeout,
+            ErrorType::RateLimit,
+            ErrorType::ServiceUnavailable,
+            ErrorType::Internal,
+            ErrorType::ResponseTooLarge,
+        ] {
+            assert!(!ty.to_string().is_empty());
+        }
+        assert_eq!(
+            ErrorType::from(ErrorCode::NetworkTimeout),
+            ErrorType::Network
+        );
+        assert_eq!(
+            ErrorType::from(ErrorCode::Unauthorized),
+            ErrorType::Authentication
+        );
+        assert_eq!(
+            ErrorType::from(ErrorCode::BadRequest),
+            ErrorType::Validation
+        );
+        assert_eq!(ErrorType::from(ErrorCode::NotFound), ErrorType::Api);
+        assert_eq!(
+            ErrorType::from(ErrorCode::TooManyRequests),
+            ErrorType::RateLimit
+        );
+        assert_eq!(
+            ErrorType::from(ErrorCode::GatewayTimeout),
+            ErrorType::Timeout
+        );
+        assert_eq!(
+            ErrorType::from(ErrorCode::ServiceUnavailable),
+            ErrorType::ServiceUnavailable
+        );
+        assert_eq!(
+            ErrorType::from(ErrorCode::ConfigurationError),
+            ErrorType::Configuration
+        );
+        assert_eq!(
+            ErrorType::from(ErrorCode::ResponseTooLarge),
+            ErrorType::ResponseTooLarge
+        );
+        assert_eq!(ErrorType::from(ErrorCode::Success), ErrorType::Api);
+        assert_eq!(ErrorType::from(ErrorCode::Unknown), ErrorType::Internal);
+
+        let err = CoreError::validation_msg("bad");
+        assert!(ErrorTrait::error_code(&err).is_none());
+        assert!(ErrorTrait::is_user_error(&err));
+        assert!(!ErrorTrait::is_api_error(&err));
+        let api = CoreError::validation_msg("x");
+        let _ = ErrorTrait::is_system_error(&api);
+        let _ = ErrorTrait::is_network_error(&api);
+        let _ = ErrorTrait::is_auth_error(&api);
+        let _ = ErrorTrait::is_validation_error(&api);
+        let _ = ErrorTrait::is_timeout_error(&api);
+        let _ = ErrorTrait::is_rate_limited(&api);
+        let _ = ErrorTrait::is_config_error(&api);
+        let _ = ErrorTrait::is_serialization_error(&api);
+        let _ = ErrorTrait::is_business_error(&api);
+        let _ = ErrorTrait::is_service_unavailable_error(&api);
+
+        let mut ctx = ErrorContext::new();
+        ctx.set_user_message("用户");
+        ctx.set_request_id("req");
+        ctx.set_operation("op");
+        ctx.set_component("comp");
+        ctx.add_context("k", "v");
+        assert_eq!(ErrorContextTrait::user_message(&ctx), Some("用户"));
+        assert_eq!(ErrorContextTrait::request_id(&ctx), Some("req"));
+        assert_eq!(ErrorContextTrait::operation(&ctx), Some("op"));
+        assert_eq!(ErrorContextTrait::component(&ctx), Some("comp"));
+        assert!(ErrorContextTrait::timestamp(&ctx).is_some());
+        assert_eq!(ErrorContextTrait::get_context(&ctx, "k"), Some("v"));
+        assert!(ErrorContextTrait::has_context(&ctx, "k"));
+        assert!(!ErrorContextTrait::all_context(&ctx).is_empty());
+        assert!(!ErrorContextTrait::is_empty(&ctx));
+        assert!(ErrorContextTrait::is_empty(&ErrorContext::new()));
+    }
+}

@@ -430,3 +430,50 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_seventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_compensation_standard_match_all_queries() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/corehr/v1/compensation_standards/match"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "standard_id": "std" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        MatchRequest::new(config)
+            .reference_object_id("obj".into())
+            .reference_object_api("cpst_item".into())
+            .user_id_type("open_id".into())
+            .department_id_type("department_id".into())
+            .employment_id("emp".into())
+            .department_id("dep".into())
+            .work_location_id("loc".into())
+            .company_id("co".into())
+            .job_family_id("fam".into())
+            .job_id("job".into())
+            .job_level_id("lvl".into())
+            .employee_type_id("type".into())
+            .recruitment_type("experienced_professionals".into())
+            .cpst_change_reason_id("reason".into())
+            .cpst_plan_id("plan".into())
+            .cpst_salary_level_id("grade".into())
+            .effective_time("1".into())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("match");
+        assert_eq!(MatchResponse::data_format(), ResponseFormat::Data);
+    }
+}
