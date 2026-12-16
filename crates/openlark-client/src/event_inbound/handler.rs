@@ -449,3 +449,110 @@ mod tests {
         assert_eq!(v["toast"]["type"], "success");
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_sixth_unit {
+    use super::*;
+    use crate::event_inbound::crypto::test_support::encrypt_event_for_test;
+    use std::collections::HashMap;
+
+    #[test]
+    fn offline_inbound_validation_branches() {
+        let inbound = HttpEventInbound::builder("tok", "").build();
+        let bad_utf8 = inbound
+            .handle(&HttpEventRequest::new(HashMap::new(), vec![0xff, 0xfe]))
+            .expect_err("utf8");
+        assert!(bad_utf8.to_string().contains("utf-8"));
+
+        let bad_json = inbound
+            .handle(&HttpEventRequest::new(HashMap::new(), b"not-json".to_vec()))
+            .expect_err("json");
+        assert!(bad_json.to_string().contains("json"));
+
+        let encrypted = inbound
+            .handle(&HttpEventRequest::new(
+                HashMap::new(),
+                br#"{"encrypt":"abc","type":"url_verification","token":"tok","challenge":"c"}"#
+                    .to_vec(),
+            ))
+            .expect_err("encrypt key");
+        assert!(
+            encrypted.to_string().contains("EncryptKey")
+                || encrypted.to_string().contains("encrypt")
+        );
+
+        let key = "enc-key-1";
+        let keyed = HttpEventInbound::builder("tok", key).build();
+        let blank = keyed
+            .handle(&HttpEventRequest::new(
+                HashMap::new(),
+                br#"{"encrypt":""}"#.to_vec(),
+            ))
+            .expect_err("blank");
+        assert!(blank.to_string().contains("blank"));
+
+        let plain =
+            br#"{"schema":"2.0","header":{"event_type":"im.message.receive_v1"},"event":{}}"#;
+        let encrypt = encrypt_event_for_test(plain, key, &[3u8; 16]);
+        let envelope = format!(r#"{{"encrypt":"{encrypt}"}}"#);
+        let missing_ts = keyed
+            .handle(&HttpEventRequest::new(
+                HashMap::new(),
+                envelope.clone().into_bytes(),
+            ))
+            .expect_err("timestamp");
+        assert!(missing_ts.to_string().contains("Timestamp"));
+
+        let mut only_ts = HashMap::new();
+        only_ts.insert("X-Lark-Request-Timestamp".into(), "1".into());
+        let missing_nonce = keyed
+            .handle(&HttpEventRequest::new(
+                only_ts,
+                envelope.clone().into_bytes(),
+            ))
+            .expect_err("nonce");
+        assert!(missing_nonce.to_string().contains("Nonce"));
+
+        let mut no_sig = HashMap::new();
+        no_sig.insert("X-Lark-Request-Timestamp".into(), "1".into());
+        no_sig.insert("X-Lark-Request-Nonce".into(), "n".into());
+        let missing_sig = keyed
+            .handle(&HttpEventRequest::new(no_sig, envelope.into_bytes()))
+            .expect_err("signature");
+        assert!(missing_sig.to_string().contains("Signature"));
+
+        let skipped = HttpEventInbound::builder("tok", key)
+            .skip_sign_verify(true)
+            .build();
+        let skip_resp = skipped
+            .handle(&HttpEventRequest::new(
+                HashMap::new(),
+                format!(
+                    r#"{{"encrypt":"{}"}}"#,
+                    encrypt_event_for_test(plain, key, &[4u8; 16])
+                )
+                .into_bytes(),
+            ))
+            .expect("skip");
+        assert_eq!(skip_resp.status, 200);
+
+        let bad_token = inbound
+            .handle(&HttpEventRequest::new(
+                HashMap::new(),
+                br#"{"challenge":"c-1","token":"wrong","type":"url_verification"}"#.to_vec(),
+            ))
+            .expect_err("token");
+        assert!(
+            bad_token.to_string().contains("challenge") || bad_token.to_string().contains("auth")
+        );
+
+        let header_token = inbound
+            .handle(&HttpEventRequest::new(
+                HashMap::new(),
+                br#"{"challenge":"c-2","type":"url_verification","header":{"token":"tok"}}"#
+                    .to_vec(),
+            ))
+            .expect("header token");
+        assert_eq!(header_token.status, 200);
+    }
+}

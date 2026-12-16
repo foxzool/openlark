@@ -564,3 +564,29 @@ mod offline_eighteenth_unit {
         peer_task.await.expect("peer");
     }
 }
+
+#[cfg(all(test, feature = "websocket"))]
+mod offline_twenty_sixth_unit {
+    use super::*;
+    use tokio::io::duplex;
+    use tokio_tungstenite::WebSocketStream;
+    use tokio_tungstenite::tungstenite::protocol::Role;
+
+    #[tokio::test]
+    async fn offline_session_ping_send_fails_on_dropped_duplex_peer() {
+        let (client_io, peer_io) = duplex(64);
+        let conn = WebSocketStream::from_raw_socket(client_io, Role::Client, None).await;
+        drop(peer_io);
+        let session = Session::new(
+            1,
+            super::super::client::ClientConfig { ping_interval: 1 },
+            conn,
+            super::super::EventDispatcherHandler::builder().build(),
+            SessionOptions::default(),
+        );
+        let result = tokio::time::timeout(Duration::from_secs(5), session.run())
+            .await
+            .expect("session finished");
+        assert!(result.is_err());
+    }
+}

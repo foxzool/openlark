@@ -538,3 +538,164 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_sixth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn content() -> ContentBlock {
+        ContentBlock {
+            blocks: vec![ContentBlockElement {
+                block_element_type: Some("paragraph".into()),
+                paragraph: Some(ContentParagraph {
+                    style: None,
+                    elements: vec![ContentParagraphElement {
+                        paragraph_element_type: Some("textRun".into()),
+                        text_run: Some(ContentTextRun {
+                            text: Some("进展".into()),
+                            style: None,
+                        }),
+                        docs_link: None,
+                        person: None,
+                    }],
+                }),
+                gallery: None,
+            }],
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_okr_progress_record_create() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            CreateRequest::new(
+                config.clone(),
+                " ".into(),
+                "https://a.example".into(),
+                "t".into(),
+                2,
+                content()
+            )
+            .execute()
+            .await
+            .is_err()
+        );
+        assert!(
+            CreateRequest::new(
+                config.clone(),
+                "src".into(),
+                "ftp://a".into(),
+                "t".into(),
+                2,
+                content()
+            )
+            .execute()
+            .await
+            .is_err()
+        );
+        assert!(
+            CreateRequest::new(
+                config.clone(),
+                "src".into(),
+                "https://a.example".into(),
+                " ".into(),
+                2,
+                content()
+            )
+            .execute()
+            .await
+            .is_err()
+        );
+        assert!(
+            CreateRequest::new(
+                config.clone(),
+                "src".into(),
+                "https://a.example".into(),
+                "t".into(),
+                1,
+                content()
+            )
+            .execute()
+            .await
+            .is_err()
+        );
+        assert!(
+            CreateRequest::new(
+                config.clone(),
+                "src".into(),
+                "https://a.example".into(),
+                "t".into(),
+                2,
+                ContentBlock::default()
+            )
+            .execute()
+            .await
+            .is_err()
+        );
+        assert!(
+            CreateRequest::new(
+                config.clone(),
+                "src".into(),
+                "https://a.example".into(),
+                "t".into(),
+                2,
+                content()
+            )
+            .source_url_pc("bad".into())
+            .execute()
+            .await
+            .is_err()
+        );
+        assert!(
+            CreateRequest::new(
+                config,
+                "src".into(),
+                "https://a.example".into(),
+                "t".into(),
+                2,
+                content()
+            )
+            .source_url_mobile("bad".into())
+            .execute()
+            .await
+            .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"^/open-apis/okr/v1/progress_records"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "progress_id": "p1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = CreateRequest::new(
+            config,
+            "src".into(),
+            "https://a.example".into(),
+            "t".into(),
+            3,
+            content(),
+        )
+        .source_url_pc("https://pc.example".into())
+        .source_url_mobile("https://m.example".into())
+        .progress_rate(ProgressRateNew {
+            percent: Some(10.0),
+            status: Some(0),
+        })
+        .user_id_type("open_id".into())
+        .execute_with_options(openlark_core::req_option::RequestOption::default())
+        .await
+        .expect("create");
+        assert_eq!(resp.progress_id, "p1");
+    }
+}

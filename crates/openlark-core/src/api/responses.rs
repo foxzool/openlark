@@ -450,3 +450,36 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_sixth_unit {
+    use super::*;
+
+    #[test]
+    fn offline_response_constructors_and_default_decoders() {
+        let ok = Response::success("payload");
+        assert!(ok.is_success());
+        assert_eq!(ok.code(), 0);
+        assert_eq!(ok.message(), ok.msg());
+        assert_eq!(ok.data(), Some(&"payload"));
+        assert!(ok.raw().is_success());
+        assert_eq!(ok.clone().decode("ctx").expect("data"), "payload");
+
+        let empty = Response::<String>::success_empty();
+        assert!(empty.data().is_none());
+        let err = Response::<String>::error(999, "nope");
+        assert_eq!(err.code(), 999);
+        assert_eq!(err.message(), "nope");
+        let built = Response::new(Some(1), RawResponse::success());
+        assert_eq!(built.data(), Some(&1));
+
+        assert!(<String as ApiResponseTrait>::from_binary("a.txt".into(), b"x".to_vec()).is_none());
+        assert!(
+            <String as ApiResponseTrait>::from_custom(b"x".to_vec(), Some("text/plain")).is_none()
+        );
+        assert_eq!(
+            <Vec<u8> as ApiResponseTrait>::from_binary("a.bin".into(), b"abc".to_vec()),
+            Some(b"abc".to_vec())
+        );
+    }
+}

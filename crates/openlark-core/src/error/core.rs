@@ -1734,3 +1734,40 @@ mod tests {
         assert!(ErrorTrait::user_message(&ser).is_some());
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_sixth_unit {
+    use super::*;
+    use crate::error::traits::ErrorTrait;
+    use std::time::Duration;
+
+    #[test]
+    fn offline_response_too_large_and_retry_helpers() {
+        let err = CoreError::response_too_large(10, 20);
+        let cloned = err.clone();
+        assert_eq!(cloned.code(), ErrorCode::ResponseTooLarge);
+        assert!(cloned.retry_delay(0).is_none());
+        assert_eq!(
+            ErrorTrait::user_message(&cloned),
+            Some("响应数据过大，请减小请求范围")
+        );
+        assert_eq!(ErrorTrait::error_type(&cloned), ErrorType::ResponseTooLarge);
+        assert_eq!(ErrorTrait::severity(&cloned), cloned.severity());
+        assert_eq!(ErrorTrait::is_retryable(&cloned), cloned.is_retryable());
+        assert_eq!(ErrorTrait::retry_delay(&cloned, 1), cloned.retry_delay(1));
+
+        let unavailable = service_unavailable_error("svc", Some(Duration::from_secs(3)));
+        assert_eq!(unavailable.retry_delay(0), Some(Duration::from_secs(3)));
+        let unavailable_none = service_unavailable_error("svc", None);
+        assert_eq!(unavailable_none.retry_delay(0), None);
+
+        let internal = CoreError::builder(BuilderKind::Internal)
+            .message("boom")
+            .build();
+        assert_eq!(internal.code(), ErrorCode::InternalError);
+        let api = CoreError::api_builder().raw_code(500).build();
+        assert!(matches!(api, CoreError::Api(_)));
+        let detailed = network_error_with_details("down", Some("/ep".into()), Some("rid".into()));
+        assert_eq!(detailed.error_type(), ErrorType::Network);
+    }
+}

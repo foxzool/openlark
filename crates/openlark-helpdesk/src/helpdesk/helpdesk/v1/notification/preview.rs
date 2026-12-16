@@ -177,3 +177,53 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_sixth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn config(base: String) -> Arc<Config> {
+        Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(base)
+                .enable_token_cache(false)
+                .build(),
+        )
+    }
+
+    #[tokio::test]
+    async fn offline_notification_preview() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/helpdesk/v1/notifications/n1/preview"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "data": { "success": true, "content": "ok" } }
+            })))
+            .mount(&server)
+            .await;
+        let cfg = config(server.uri());
+        PreviewNotificationRequest::new(cfg.clone(), "n1".to_string())
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("request options");
+        PreviewNotificationRequestBuilder::new(cfg.clone(), "n1".to_string())
+            .execute()
+            .await
+            .expect("builder");
+        PreviewNotificationRequestBuilder::new(cfg.clone(), "n1".to_string())
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("builder options");
+        preview_notification(cfg.as_ref(), "n1".to_string())
+            .await
+            .expect("helper");
+        preview_notification_with_options(cfg.as_ref(), "n1".to_string(), RequestOption::default())
+            .await
+            .expect("helper options");
+    }
+}

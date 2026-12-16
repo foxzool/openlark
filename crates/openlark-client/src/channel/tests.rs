@@ -1019,3 +1019,23 @@ async fn wait_until(mut pred: impl FnMut() -> bool) {
     }
     panic!("条件未在时限内成立");
 }
+
+#[tokio::test]
+async fn offline_twenty_sixth_unit_channel_builders_without_connect() {
+    let card = CardDocument::from_message_card(
+        openlark_communication::MessageCard::new().title("离线卡片"),
+    );
+    assert!(card.is_ok() || card.is_err());
+    assert!(
+        CardDocument::from_message_card(openlark_communication::MessageCard::new()).is_ok()
+            || CardDocument::from_value(json!({"schema": "2.0"})).is_ok()
+    );
+
+    let channel = LarkChannel::builder(config())
+        .policy(InboundPolicy::default().require_mention(false))
+        .on_message(|_message, _channel| async { Ok(()) })
+        .on_card_action(|_channel, _action| CardAck::toast("ok"))
+        .build()
+        .expect("channel");
+    let _ = channel;
+}

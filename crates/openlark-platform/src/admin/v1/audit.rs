@@ -140,3 +140,34 @@ mod tests {
         assert!(err.to_string().contains("尚未接入"));
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_sixth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn offline_audit_stub_get_and_options() {
+        let config = Arc::new(PlatformConfig::default());
+        let api = AuditApi::new(config);
+        let query_err = api
+            .query()
+            .page_size(20)
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect_err("query stub");
+        assert!(query_err.to_string().contains("尚未接入"));
+        let get_err = api
+            .get()
+            .log_id("log-1")
+            .execute()
+            .await
+            .expect_err("get stub");
+        assert!(get_err.to_string().contains("尚未接入"));
+        let get_opt = api
+            .get()
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect_err("get options");
+        assert!(get_opt.to_string().contains("尚未接入"));
+    }
+}

@@ -157,3 +157,45 @@ mod tests {
         assert_eq!(endpoint.to_url(), "/open-apis/task/v1/tasks");
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_sixth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_task_list() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(r"^/open-apis/task/v1/tasks"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "tasks": [{
+                    "id": "t1", "summary": "s", "is_completed": false,
+                    "created_at": "1", "updated_at": "2"
+                }], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let resp = ListTaskRequestV1::new(config.clone())
+            .page_token("tok")
+            .page_size(10)
+            .execute()
+            .await
+            .expect("list");
+        assert_eq!(resp.tasks.len(), 1);
+        ListTaskRequestV1::new(config)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}
