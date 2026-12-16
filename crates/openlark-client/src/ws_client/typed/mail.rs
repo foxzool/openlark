@@ -133,14 +133,33 @@ mod tests {
                 Ok(())
             }
         }
-        let err = EventDispatcherHandler::builder()
+        assert!(crate::ws_client::EventHandler::handle(&Noop, b"{}").is_ok());
+        let handler = EventDispatcherHandler::builder()
             .register_mail_user_mailbox_event_message_received_v1(
                 |_event: MailUserMailboxEventMessageReceivedV1| Ok(()),
             )
             .expect("first")
+            .build();
+        handler
+            .do_without_validation(MESSAGE_RECEIVED_FIXTURE.as_bytes())
+            .expect("dispatch mail");
+        let err = EventDispatcherHandler::builder()
+            .register_mail_user_mailbox_event_message_received_v1(
+                |_event: MailUserMailboxEventMessageReceivedV1| Ok(()),
+            )
+            .expect("first again")
             .register_raw("mail.user_mailbox.event.message_received_v1", Noop)
             .expect_err("dup typed-then-raw");
         assert!(err.contains("already registered"));
+        let handler = EventDispatcherHandler::builder()
+            .register_mail_user_mailbox_event_message_received_v1(
+                |_event: MailUserMailboxEventMessageReceivedV1| Ok(()),
+            )
+            .expect("second register")
+            .build();
+        handler
+            .do_without_validation(MESSAGE_RECEIVED_FIXTURE.as_bytes())
+            .expect("dispatch mail again");
         let err = EventDispatcherHandler::builder()
             .register_raw("mail.user_mailbox.event.message_received_v1", Noop)
             .expect("raw first")

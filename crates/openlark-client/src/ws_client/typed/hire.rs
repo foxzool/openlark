@@ -1206,12 +1206,27 @@ mod tests {
                 Ok(())
             }
         }
-        let err = EventDispatcherHandler::builder()
+        assert!(crate::ws_client::EventHandler::handle(&Noop, b"{}").is_ok());
+        let handler = EventDispatcherHandler::builder()
             .register_hire_talent_deleted_v1(|_event: HireTalentDeletedV1| Ok(()))
             .expect("first")
+            .build();
+        handler
+            .do_without_validation(TALENT_DELETED_FIXTURE.as_bytes())
+            .expect("dispatch talent");
+        let err = EventDispatcherHandler::builder()
+            .register_hire_talent_deleted_v1(|_event: HireTalentDeletedV1| Ok(()))
+            .expect("first again")
             .register_raw("hire.talent.deleted_v1", Noop)
             .expect_err("dup typed-then-raw");
         assert!(err.contains("already registered"));
+        let handler = EventDispatcherHandler::builder()
+            .register_hire_offer_status_changed_v1(|_event: HireOfferStatusChangedV1| Ok(()))
+            .expect("offer register")
+            .build();
+        handler
+            .do_without_validation(OFFER_STATUS_CHANGED_FIXTURE.as_bytes())
+            .expect("dispatch offer");
         let err = EventDispatcherHandler::builder()
             .register_raw("hire.offer.status_changed_v1", Noop)
             .expect("raw first")

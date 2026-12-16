@@ -310,12 +310,27 @@ mod tests {
                 Ok(())
             }
         }
-        let err = EventDispatcherHandler::builder()
+        assert!(crate::ws_client::EventHandler::handle(&Noop, b"{}").is_ok());
+        let handler = EventDispatcherHandler::builder()
             .register_task_task_updated_v1(|_event: TaskTaskUpdatedV1| Ok(()))
             .expect("first")
+            .build();
+        handler
+            .do_without_validation(TASK_UPDATED_FIXTURE.as_bytes())
+            .expect("dispatch task");
+        let err = EventDispatcherHandler::builder()
+            .register_task_task_updated_v1(|_event: TaskTaskUpdatedV1| Ok(()))
+            .expect("first again")
             .register_raw("task.task.updated_v1", Noop)
             .expect_err("dup typed-then-raw");
         assert!(err.contains("already registered"));
+        let handler = EventDispatcherHandler::builder()
+            .register_task_task_update_user_access_v2(|_event: TaskTaskUpdateUserAccessV2| Ok(()))
+            .expect("access register")
+            .build();
+        handler
+            .do_without_validation(TASK_UPDATE_USER_ACCESS_FIXTURE.as_bytes())
+            .expect("dispatch access");
         let err = EventDispatcherHandler::builder()
             .register_raw("task.task.update_user_access_v2", Noop)
             .expect("raw first")

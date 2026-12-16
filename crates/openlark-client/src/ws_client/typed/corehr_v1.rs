@@ -2117,14 +2117,33 @@ mod tests {
                 Ok(())
             }
         }
-        let err = EventDispatcherHandler::builder()
+        assert!(crate::ws_client::EventHandler::handle(&Noop, b"{}").is_ok());
+        let handler = EventDispatcherHandler::builder()
             .register_corehr_common_data_id_user_mapping_changed_v1(
                 |_event: CorehrCommonDataIdUserMappingChangedV1| Ok(()),
             )
             .expect("first")
+            .build();
+        handler
+            .do_without_validation(COREHR_COMMON_DATA_ID_USER_MAPPING_CHANGED_V1_FIXTURE.as_bytes())
+            .expect("dispatch mapping");
+        let err = EventDispatcherHandler::builder()
+            .register_corehr_common_data_id_user_mapping_changed_v1(
+                |_event: CorehrCommonDataIdUserMappingChangedV1| Ok(()),
+            )
+            .expect("first again")
             .register_raw("corehr.common_data.id.user_mapping_changed_v1", Noop)
             .expect_err("dup typed-then-raw");
         assert!(err.contains("already registered"));
+        let handler = EventDispatcherHandler::builder()
+            .register_corehr_common_data_id_user_mapping_changed_v1(
+                |_event: CorehrCommonDataIdUserMappingChangedV1| Ok(()),
+            )
+            .expect("second register")
+            .build();
+        handler
+            .do_without_validation(COREHR_COMMON_DATA_ID_USER_MAPPING_CHANGED_V1_FIXTURE.as_bytes())
+            .expect("dispatch mapping again");
         let err = EventDispatcherHandler::builder()
             .register_raw("corehr.common_data.id.user_mapping_changed_v1", Noop)
             .expect("raw first")

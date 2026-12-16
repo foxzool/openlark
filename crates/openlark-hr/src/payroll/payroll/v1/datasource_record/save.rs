@@ -199,6 +199,13 @@ mod tests {
         })();
 
         assert!(result.is_err());
+        let request = SaveRequest::new(create_test_config(), "src".to_string(), build_records());
+        let ok: SDKResult<()> = (|| {
+            validate_required!(request.source_code, "source_code");
+            validate_required_list!(request.records, 50, "records 不能为空且不能超过 50 条");
+            Ok(())
+        })();
+        assert!(ok.is_ok());
     }
 
     /// 端到端：Builder→execute→Transport→mock→assert 响应解析 + 实际请求形状。
@@ -290,5 +297,47 @@ mod offline_forty_eighth_unit {
             .await
             .expect_err("empty records");
         assert!(err.to_string().contains("records"));
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_ninth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit49_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = SaveRequest::new(
+            cfg(server.uri()),
+            "src49".into(),
+            vec![DatasourceRecord {
+                active_status: 1,
+                field_values: vec![DatasourceRecordFieldValue {
+                    field_code: "base_salary__c".into(),
+                    value: "1".into(),
+                    field_type: None,
+                }],
+            }],
+        )
+        .execute()
+        .await;
     }
 }

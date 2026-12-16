@@ -176,3 +176,39 @@ mod offline_forty_eighth_unit {
             .await;
     }
 }
+
+#[cfg(test)]
+mod offline_forty_ninth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn available_scope_default_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = std::sync::Arc::new(cfg(server.uri()));
+        let _ = UpdateMiaodaAvailableScopeRequest::new(config)
+            .execute(UpdateMiaodaAvailableScopeBody {
+                available_scope: AvailableScopeMode::DenyAll,
+                department_ids: None,
+                user_ids: None,
+            })
+            .await;
+    }
+}

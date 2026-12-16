@@ -3318,12 +3318,27 @@ mod tests {
                 Ok(())
             }
         }
-        let err = EventDispatcherHandler::builder()
+        assert!(crate::ws_client::EventHandler::handle(&Noop, b"{}").is_ok());
+        let handler = EventDispatcherHandler::builder()
             .register_vc_bot_meeting_activity_v1(|_event: VcBotMeetingActivityV1| Ok(()))
             .expect("first")
+            .build();
+        handler
+            .do_without_validation(VC_BOT_MEETING_ACTIVITY_V1_FIXTURE.as_bytes())
+            .expect("dispatch activity");
+        let err = EventDispatcherHandler::builder()
+            .register_vc_bot_meeting_activity_v1(|_event: VcBotMeetingActivityV1| Ok(()))
+            .expect("first again")
             .register_raw("vc.bot.meeting_activity_v1", Noop)
             .expect_err("dup typed-then-raw");
         assert!(err.contains("already registered"));
+        let handler = EventDispatcherHandler::builder()
+            .register_vc_bot_meeting_activity_v1(|_event: VcBotMeetingActivityV1| Ok(()))
+            .expect("second register")
+            .build();
+        handler
+            .do_without_validation(VC_BOT_MEETING_ACTIVITY_V1_FIXTURE.as_bytes())
+            .expect("dispatch activity again");
         let err = EventDispatcherHandler::builder()
             .register_raw("vc.bot.meeting_activity_v1", Noop)
             .expect("raw first")

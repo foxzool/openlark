@@ -1504,12 +1504,27 @@ mod tests {
                 Ok(())
             }
         }
-        let err = EventDispatcherHandler::builder()
+        assert!(crate::ws_client::EventHandler::handle(&Noop, b"{}").is_ok());
+        let handler = EventDispatcherHandler::builder()
             .register_contact_user_created_v3(|_event: ContactUserCreatedV3| Ok(()))
             .expect("first")
+            .build();
+        handler
+            .do_without_validation(USER_CREATED_FIXTURE.as_bytes())
+            .expect("dispatch user");
+        let err = EventDispatcherHandler::builder()
+            .register_contact_user_created_v3(|_event: ContactUserCreatedV3| Ok(()))
+            .expect("first again")
             .register_raw("contact.user.created_v3", Noop)
             .expect_err("dup typed-then-raw");
         assert!(err.contains("already registered"));
+        let handler = EventDispatcherHandler::builder()
+            .register_contact_scope_updated_v3(|_event: ContactScopeUpdatedV3| Ok(()))
+            .expect("scope register")
+            .build();
+        handler
+            .do_without_validation(SCOPE_UPDATED_FIXTURE.as_bytes())
+            .expect("dispatch scope");
         let err = EventDispatcherHandler::builder()
             .register_raw("contact.scope.updated_v3", Noop)
             .expect("raw first")

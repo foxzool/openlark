@@ -331,3 +331,40 @@ mod offline_forty_eighth_unit {
         assert!(err.to_string().contains("bot_menu"));
     }
 }
+
+#[cfg(test)]
+mod offline_forty_ninth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn bot_menu_none_items_and_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": { "bot_menu": { "bot_menu_id": "1" } }
+            })))
+            .mount(&server)
+            .await;
+        let _ = SetBotMenuRequest::new(cfg(server.uri()))
+            .user_id_type("open_id")
+            .user_id("ou_49")
+            .bot_menu(BotMenu {
+                bot_menu_id: None,
+                bot_menu_items: None,
+            })
+            .execute()
+            .await;
+    }
+}

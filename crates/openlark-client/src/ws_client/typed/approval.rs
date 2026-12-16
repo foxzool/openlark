@@ -322,12 +322,27 @@ mod tests {
                 Ok(())
             }
         }
-        let err = EventDispatcherHandler::builder()
+        assert!(crate::ws_client::EventHandler::handle(&Noop, b"{}").is_ok());
+        let handler = EventDispatcherHandler::builder()
             .register_approval_approval_updated_v4(|_event: ApprovalApprovalUpdatedV4| Ok(()))
             .expect("first")
+            .build();
+        handler
+            .do_without_validation(APPROVAL_UPDATED_FIXTURE.as_bytes())
+            .expect("dispatch updated");
+        let err = EventDispatcherHandler::builder()
+            .register_approval_approval_updated_v4(|_event: ApprovalApprovalUpdatedV4| Ok(()))
+            .expect("first again")
             .register_raw("approval.approval.updated_v4", Noop)
             .expect_err("dup typed-then-raw");
         assert!(err.contains("already registered"));
+        let handler = EventDispatcherHandler::builder()
+            .register_approval_task_status_changed_v4(|_event: ApprovalTaskStatusChangedV4| Ok(()))
+            .expect("task register")
+            .build();
+        handler
+            .do_without_validation(TASK_STATUS_CHANGED_FIXTURE.as_bytes())
+            .expect("dispatch task");
         let err = EventDispatcherHandler::builder()
             .register_raw("approval.task.status_changed_v4", Noop)
             .expect("raw first")

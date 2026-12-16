@@ -1293,12 +1293,27 @@ mod tests {
                 Ok(())
             }
         }
-        let err = EventDispatcherHandler::builder()
+        assert!(crate::ws_client::EventHandler::handle(&Noop, b"{}").is_ok());
+        let handler = EventDispatcherHandler::builder()
             .register_drive_file_deleted_v1(|_event: DriveFileDeletedV1| Ok(()))
             .expect("first")
+            .build();
+        handler
+            .do_without_validation(FILE_DELETED_FIXTURE.as_bytes())
+            .expect("dispatch deleted");
+        let err = EventDispatcherHandler::builder()
+            .register_drive_file_deleted_v1(|_event: DriveFileDeletedV1| Ok(()))
+            .expect("first again")
             .register_raw("drive.file.deleted_v1", Noop)
             .expect_err("dup typed-then-raw");
         assert!(err.contains("already registered"));
+        let handler = EventDispatcherHandler::builder()
+            .register_drive_notice_comment_add_v1(|_event: DriveNoticeCommentAddV1| Ok(()))
+            .expect("comment register")
+            .build();
+        handler
+            .do_without_validation(NOTICE_COMMENT_ADD_FIXTURE.as_bytes())
+            .expect("dispatch comment");
         let err = EventDispatcherHandler::builder()
             .register_raw("drive.notice.comment_add_v1", Noop)
             .expect("raw first")

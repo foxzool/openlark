@@ -364,12 +364,29 @@ mod tests {
                 Ok(())
             }
         }
-        let err = EventDispatcherHandler::builder()
+        assert!(crate::ws_client::EventHandler::handle(&Noop, b"{}").is_ok());
+        let handler = EventDispatcherHandler::builder()
             .register_calendar_calendar_changed_v4(|_event: CalendarCalendarChangedV4| Ok(()))
             .expect("first")
+            .build();
+        handler
+            .do_without_validation(CALENDAR_CHANGED_FIXTURE.as_bytes())
+            .expect("dispatch calendar");
+        let err = EventDispatcherHandler::builder()
+            .register_calendar_calendar_changed_v4(|_event: CalendarCalendarChangedV4| Ok(()))
+            .expect("first again")
             .register_raw("calendar.calendar.changed_v4", Noop)
             .expect_err("dup typed-then-raw");
         assert!(err.contains("already registered"));
+        let handler = EventDispatcherHandler::builder()
+            .register_calendar_calendar_event_changed_v4(
+                |_event: CalendarCalendarEventChangedV4| Ok(()),
+            )
+            .expect("event register")
+            .build();
+        handler
+            .do_without_validation(CALENDAR_EVENT_CHANGED_FIXTURE.as_bytes())
+            .expect("dispatch event");
         let err = EventDispatcherHandler::builder()
             .register_raw("calendar.calendar.event.changed_v4", Noop)
             .expect("raw first")

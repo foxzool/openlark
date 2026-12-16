@@ -238,6 +238,12 @@ mod tests {
             Ok(())
         })();
         assert!(result.is_err());
+        let request = ImportRequest::new(create_test_config(), "sem".to_string(), "tk".to_string());
+        let ok: SDKResult<()> = (|| {
+            validate_required!(request.semester_id.trim(), "semester_id");
+            Ok(())
+        })();
+        assert!(ok.is_ok());
     }
     /// 端到端：Builder→execute→Transport→mock→assert 响应解析 + 实际请求形状。
     #[tokio::test]
@@ -387,5 +393,41 @@ mod offline_forty_eighth_unit {
             .await
             .expect_err("empty metrics");
         assert!(err.to_string().contains("imported_metrics"));
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_ninth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit49_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = ImportRequest::new(cfg(server.uri()), "sem49".into(), "tk49".into())
+            .add_metric_detail(ImportedMetric {
+                reviewee_user_id: "ou_49".into(),
+                metric_id: "m49".into(),
+                fields: vec![],
+            })
+            .execute()
+            .await;
     }
 }
