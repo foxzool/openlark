@@ -258,3 +258,72 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_seventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn ready(config: Config) -> QueryUserTaskRequest {
+        QueryUserTaskRequest::new(config)
+            .employee_type("employee_id".into())
+            .user_ids(vec!["u1".into()])
+            .check_date_from(20260101)
+            .check_date_to(20260102)
+            .ignore_invalid_users(true)
+            .include_terminated_user(false)
+            .need_overtime_result(true)
+    }
+
+    #[tokio::test]
+    async fn offline_attendance_user_task_query() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            QueryUserTaskRequest::new(config.clone())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            QueryUserTaskRequest::new(config.clone())
+                .employee_type("employee_id".into())
+                .user_ids(vec!["u1".into()])
+                .check_date_from(0)
+                .check_date_to(20260102)
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            QueryUserTaskRequest::new(config)
+                .employee_type("employee_id".into())
+                .user_ids(vec!["u1".into()])
+                .check_date_from(20260103)
+                .check_date_to(20260102)
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"^/open-apis/attendance/v1/user_tasks/query"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "records": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ready(config.clone()).execute().await.expect("query");
+        ready(config)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

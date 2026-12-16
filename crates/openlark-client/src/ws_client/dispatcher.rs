@@ -270,3 +270,53 @@ mod tests {
             .expect("dispatch");
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_seventh_unit {
+    use super::*;
+
+    struct Noop;
+    impl EventHandler for Noop {
+        fn handle(&self, _payload: &[u8]) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+            Ok(())
+        }
+    }
+
+    struct NoopCallback;
+    impl CallbackEventHandler for NoopCallback {
+        fn handle(
+            &self,
+            _payload: &[u8],
+        ) -> Result<Option<serde_json::Value>, Box<dyn std::error::Error + Send + Sync>> {
+            Ok(None)
+        }
+    }
+
+    #[test]
+    fn offline_dispatcher_debug_empty_keys_and_default_handlers() {
+        assert!(
+            EventDispatcherHandler::builder()
+                .register_raw("  ", Noop)
+                .is_err()
+        );
+        assert!(
+            EventDispatcherHandler::builder()
+                .register_callback("", NoopCallback)
+                .is_err()
+        );
+        let handler = EventDispatcherHandler::builder()
+            .register_raw("im.message.receive_v1", Noop)
+            .expect("raw")
+            .register_callback("card.action.trigger", NoopCallback)
+            .expect("callback")
+            .build();
+        let debug = format!("{handler:?}");
+        assert!(debug.contains("EventDispatcherHandler"));
+        let payload = br#"{"header":{"event_type":"im.message.receive_v1"}}"#;
+        Noop.handle_from_value(&serde_json::json!({}), payload)
+            .expect("raw default");
+        NoopCallback
+            .handle_from_value(&serde_json::json!({}), payload)
+            .expect("callback default");
+    }
+}

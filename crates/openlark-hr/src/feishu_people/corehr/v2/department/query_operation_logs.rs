@@ -310,3 +310,74 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_seventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_department_query_operation_logs() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            QueryOperationLogsRequestBuilder::new(config.clone())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            QueryOperationLogsRequestBuilder::new(config.clone())
+                .page_size(0)
+                .department_ids(vec!["d1".into()])
+                .start_date("2026-01-01")
+                .end_date("2026-01-02")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            QueryOperationLogsRequestBuilder::new(config)
+                .page_size(10)
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(
+                r"^/open-apis/corehr/v2/departments/query_operation_logs",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "op_logs": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let body = QueryOperationLogsBody::new()
+            .department_ids(vec!["d1".into()])
+            .start_date("2026-01-01".into())
+            .end_date("2026-01-02".into());
+        QueryOperationLogsRequestBuilder::new(config.clone())
+            .body(body)
+            .page_size(10)
+            .page_token("tok")
+            .department_id_type("department_id")
+            .execute()
+            .await
+            .expect("query");
+        QueryOperationLogsRequestBuilder::new(config)
+            .department_ids(vec!["d1".into()])
+            .start_date("2026-01-01")
+            .end_date("2026-01-02")
+            .page_size(10)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

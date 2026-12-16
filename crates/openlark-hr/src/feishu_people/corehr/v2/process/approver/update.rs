@@ -208,3 +208,61 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_seventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_process_approver_update() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(UpdateRequest::new(config.clone()).execute().await.is_err());
+        assert!(
+            UpdateRequest::new(config)
+                .process_id("p1")
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path_regex(
+                r"^/open-apis/corehr/v2/processes/p1/approvers/a1",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "code": 0, "msg": "success" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        UpdateRequest::new(config.clone())
+            .process_id("p1")
+            .approver_id("a1")
+            .body(UpdateApproverBody {
+                status: 3,
+                ..Default::default()
+            })
+            .user_id("u1")
+            .system_approval(false)
+            .reason("ok")
+            .field_values_v2(vec![])
+            .user_id_type("open_id")
+            .department_id_type("department_id")
+            .execute()
+            .await
+            .expect("update");
+        UpdateRequest::new(config)
+            .process_id("p1")
+            .approver_id("a1")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

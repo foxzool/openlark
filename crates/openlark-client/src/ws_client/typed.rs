@@ -647,3 +647,53 @@ mod followup_tests {
         assert!(v2.contains("register_corehr_approval_groups_updated_v2"));
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_seventh_unit {
+    use super::*;
+
+    const CARD_FIXTURE: &str = r#"{
+      "schema":"2.0",
+      "header":{"event_id":"f7984f25108f8137722bb63c1d00bd823c2","event_type":"card.action.trigger","create_time":"1603977298000000","token":"tok","app_id":"cli_a511af62e2b5d07f","tenant_key":"736588c9260f175d"},
+      "event":{"operator":{"tenant_key":"736588c9260f175d","user_id":"on_8f6f0d15799e5c45","open_id":"ou_4063d88c980c9f2d"},"token":"c-295eed59e6dbb014b72cba6f2ff6d48da9971e99","action":{"value":{"key":"value"},"tag":"button","timezone":"8","name":"btn","form_value":{},"input_value":"","option":"","options":[],"checked":false},"host":"im_message","context":{"open_message_id":"om_dc0d7ab6d7b734d5bff5c0556e8e7616","open_chat_id":"oc_4d83f1dc8596c773a09e86f50a931b77"}}
+    }"#;
+
+    #[test]
+    fn offline_card_action_closure_and_adapter_none() {
+        let handler = EventDispatcherHandler::builder()
+            .register_card_action_trigger(|event: CardActionTrigger| {
+                assert_eq!(event.header.event_type, "card.action.trigger");
+                Ok(None)
+            })
+            .expect("register")
+            .build();
+        let ack = handler
+            .dispatch_with_response(CARD_FIXTURE.as_bytes())
+            .expect("dispatch");
+        assert!(ack.is_none());
+
+        let adapter = CardActionTriggerAdapter(|_event: CardActionTrigger| {
+            Ok(Some(CardActionTriggerResponse {
+                toast: Some(CardToast {
+                    r#type: "info".into(),
+                    title: None,
+                    content: Some("ok".into()),
+                }),
+                card: None,
+            }))
+        });
+        let value: serde_json::Value = serde_json::from_str(CARD_FIXTURE).expect("json");
+        let from_value = adapter
+            .handle_from_value(&value, CARD_FIXTURE.as_bytes())
+            .expect("from value")
+            .expect("response");
+        assert_eq!(from_value["toast"]["content"], "ok");
+        let none_adapter = CardActionTriggerAdapter(|_event: CardActionTrigger| Ok(None));
+        assert!(
+            none_adapter
+                .handle_from_value(&value, CARD_FIXTURE.as_bytes())
+                .expect("none")
+                .is_none()
+        );
+    }
+}

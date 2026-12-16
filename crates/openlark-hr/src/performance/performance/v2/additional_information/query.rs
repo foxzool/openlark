@@ -269,3 +269,59 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_seventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_additional_information_query() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            QueryRequest::new(config.clone(), " ".into())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            QueryRequest::new(config, "sem".into())
+                .item_ids((0..51).map(|i| i.to_string()).collect())
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(
+                r"^/open-apis/performance/v2/additional_informations/query",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "additional_informations": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        QueryRequest::new(config.clone(), "sem".into())
+            .item_ids(vec!["i1".into()])
+            .external_ids(vec!["e1".into()])
+            .add_reviewee_user_id("u1".into())
+            .user_id_type("open_id".into())
+            .page_token("tok".into())
+            .page_size(10)
+            .execute()
+            .await
+            .expect("query");
+        QueryRequest::new(config, "sem".into())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}
