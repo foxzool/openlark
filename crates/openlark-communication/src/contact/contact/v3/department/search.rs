@@ -204,3 +204,56 @@ mod tests {
         assert_eq!(request.page_token, Some("token789".to_string()));
     }
 }
+
+#[cfg(test)]
+mod offline_sixteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_department_search_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/contact/v3/departments/search"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "has_more": false, "items": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let body = SearchDepartmentsBody::new("研发");
+        SearchDepartmentsRequest::new(config.clone())
+            .user_id_type(UserIdType::OpenId)
+            .department_id_type(DepartmentIdType::OpenDepartmentId)
+            .page_size(20)
+            .page_token("tok")
+            .execute(body.clone())
+            .await
+            .expect("search");
+        SearchDepartmentsRequest::new(config)
+            .execute_with_options(body, openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("search options");
+        let blank = Config::builder().app_id("a").app_secret("b").build();
+        assert!(
+            SearchDepartmentsRequest::new(blank.clone())
+                .execute(SearchDepartmentsBody::new("  "))
+                .await
+                .is_err()
+        );
+        assert!(
+            SearchDepartmentsRequest::new(blank)
+                .page_size(51)
+                .execute(SearchDepartmentsBody::new("研发"))
+                .await
+                .is_err()
+        );
+    }
+}

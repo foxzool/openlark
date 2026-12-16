@@ -247,3 +247,55 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_sixteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_user_role_list_filters_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/hire/v1/user_roles"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ListRequest::new(config)
+            .page_token("tok")
+            .page_size(10)
+            .user_id("ou_1")
+            .role_id("role_1")
+            .update_start_time("1")
+            .update_end_time("2")
+            .user_id_type("open_id")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("list options");
+        let blank = Config::builder().app_id("a").app_secret("b").build();
+        assert!(
+            ListRequest::new(blank.clone())
+                .page_size(0)
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ListRequest::new(blank)
+                .page_size(101)
+                .execute()
+                .await
+                .is_err()
+        );
+        assert_eq!(ListResponse::data_format(), ResponseFormat::Data);
+    }
+}

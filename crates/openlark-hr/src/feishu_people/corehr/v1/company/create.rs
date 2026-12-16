@@ -194,3 +194,66 @@ mod tests {
         assert!(result.is_err());
     }
 }
+
+#[cfg(test)]
+mod offline_sixteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn hierarchy() -> HiberarchyCommon {
+        HiberarchyCommon {
+            active: Some(true),
+            effective_time: Some("2020-05-01 00:00:00".to_string()),
+            ..Default::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_company_create_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v1/companies"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "company_id": "com_1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        CreateRequest::new(config.clone())
+            .name("Acme".to_string())
+            .hiberarchy_common(hierarchy())
+            .code("C1".to_string())
+            .description("desc".to_string())
+            .execute()
+            .await
+            .expect("create");
+        CreateRequest::new(config)
+            .name("Acme".to_string())
+            .hiberarchy_common(hierarchy())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("create options");
+        let blank = Config::builder().app_id("a").app_secret("b").build();
+        assert!(
+            CreateRequest::new(blank.clone())
+                .hiberarchy_common(hierarchy())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            CreateRequest::new(blank)
+                .name("Acme".to_string())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert_eq!(CreateResponse::data_format(), ResponseFormat::Data);
+    }
+}

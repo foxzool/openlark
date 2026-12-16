@@ -287,3 +287,94 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_sixteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn item() -> UpdateRecordItem {
+        UpdateRecordItem {
+            record_id: "rec1".to_string(),
+            fields: serde_json::json!({ "name": "n" }),
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_batch_update_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/bitable/v1/apps/app/tables/tbl/records/batch_update",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "records": [{ "record_id": "rec1", "fields": { "name": "n" } }] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        BatchUpdateRecordRequest::new(config.clone())
+            .app_token("app".to_string())
+            .table_id("tbl".to_string())
+            .user_id_type("open_id".to_string())
+            .ignore_consistency_check(true)
+            .records(vec![item()])
+            .execute()
+            .await
+            .expect("batch update");
+        BatchUpdateRecordRequest::new(config)
+            .app_token("app".to_string())
+            .table_id("tbl".to_string())
+            .records(vec![item()])
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("batch update options");
+        let blank = Config::builder().app_id("a").app_secret("b").build();
+        assert!(
+            BatchUpdateRecordRequest::new(blank.clone())
+                .table_id("tbl".to_string())
+                .records(vec![item()])
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            BatchUpdateRecordRequest::new(blank.clone())
+                .app_token("app".to_string())
+                .records(vec![item()])
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            BatchUpdateRecordRequest::new(blank.clone())
+                .app_token("app".to_string())
+                .table_id("tbl".to_string())
+                .execute()
+                .await
+                .is_err()
+        );
+        let oversized: Vec<UpdateRecordItem> = (0..1001)
+            .map(|i| UpdateRecordItem {
+                record_id: format!("r{i}"),
+                fields: serde_json::json!({}),
+            })
+            .collect();
+        assert!(
+            BatchUpdateRecordRequest::new(blank)
+                .app_token("app".to_string())
+                .table_id("tbl".to_string())
+                .records(oversized)
+                .execute()
+                .await
+                .is_err()
+        );
+    }
+}

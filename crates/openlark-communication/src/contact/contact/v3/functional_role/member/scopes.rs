@@ -239,3 +239,69 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_sixteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn body() -> PatchMembersScopesBody {
+        PatchMembersScopesBody::new()
+            .member("ou_1")
+            .department("od_1")
+    }
+
+    #[tokio::test]
+    async fn offline_member_scopes_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path(
+                "/open-apis/contact/v3/functional_roles/role_1/members/scopes",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "results": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        PatchRoleMembersScopesRequest::new(config.clone())
+            .role_id("role_1")
+            .user_id_type(UserIdType::OpenId)
+            .department_id_type(DepartmentIdType::OpenDepartmentId)
+            .execute(body())
+            .await
+            .expect("scopes");
+        PatchRoleMembersScopesRequest::new(config)
+            .role_id("role_1")
+            .execute_with_options(body(), openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("scopes options");
+        let blank = Config::builder().app_id("a").app_secret("b").build();
+        assert!(
+            PatchRoleMembersScopesRequest::new(blank.clone())
+                .execute(body())
+                .await
+                .is_err()
+        );
+        assert!(
+            PatchRoleMembersScopesRequest::new(blank.clone())
+                .role_id("role_1")
+                .execute(PatchMembersScopesBody::new().department("od_1"))
+                .await
+                .is_err()
+        );
+        assert!(
+            PatchRoleMembersScopesRequest::new(blank)
+                .role_id("role_1")
+                .execute(PatchMembersScopesBody::new().member("ou_1"))
+                .await
+                .is_err()
+        );
+    }
+}

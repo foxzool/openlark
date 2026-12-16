@@ -221,3 +221,73 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_sixteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn hierarchy() -> super::super::models::HiberarchyCommon {
+        super::super::models::HiberarchyCommon {
+            active: Some(true),
+            ..Default::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_department_patch_options_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/corehr/v1/departments/dept_1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "result": true }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        PatchRequest::new(config)
+            .department_id("dept_1".to_string())
+            .hiberarchy_common(hierarchy())
+            .effective_time("2020-05-01 00:00:00".to_string())
+            .parent_department_id("parent".to_string())
+            .leader_user_ids(vec!["ou_1".to_string()])
+            .code("D1".to_string())
+            .description("desc".to_string())
+            .status(1)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("patch options");
+        let blank = Config::builder().app_id("a").app_secret("b").build();
+        assert!(
+            PatchRequest::new(blank.clone())
+                .effective_time("2020-05-01 00:00:00".to_string())
+                .name("n".to_string())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            PatchRequest::new(blank.clone())
+                .department_id("dept_1".to_string())
+                .name("n".to_string())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            PatchRequest::new(blank)
+                .department_id("dept_1".to_string())
+                .effective_time("2020-05-01 00:00:00".to_string())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert_eq!(PatchResponse::data_format(), ResponseFormat::Data);
+    }
+}

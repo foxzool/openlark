@@ -186,3 +186,61 @@ mod tests {
         assert_eq!(request.user_id_type.as_deref(), Some("open_id"));
     }
 }
+
+#[cfg(test)]
+mod offline_sixteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn ready(config: Arc<Config>) -> AddSignTaskRequestV4 {
+        AddSignTaskRequestV4::new(config)
+            .instance_code("ins")
+            .task_id("task")
+            .comment("ok")
+            .add_sign_user_ids(vec!["ou".to_string()])
+            .add_sign_type(1)
+            .approval_method(1)
+            .user_id_type("open_id")
+    }
+
+    #[tokio::test]
+    async fn offline_task_add_sign_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/approval/v4/tasks/add_sign"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        ready(config.clone()).execute().await.expect("add sign");
+        ready(config)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("add sign options");
+        let blank = Arc::new(Config::builder().app_id("a").app_secret("b").build());
+        assert!(
+            AddSignTaskRequestV4::new(blank.clone())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ready(blank)
+                .add_sign_user_ids(Vec::new())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert_eq!(AddSignTaskResponseV4::data_format(), ResponseFormat::Data);
+    }
+}
