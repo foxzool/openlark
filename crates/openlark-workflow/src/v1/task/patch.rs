@@ -413,3 +413,74 @@ mod tests {
         assert_eq!(endpoint.to_url(), "/open-apis/task/v1/tasks/task_123");
     }
 }
+
+#[cfg(test)]
+mod offline_next_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_patch_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/task/v1/tasks/task_1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "task": { "id": "task_1", "summary": "新标题" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let resp = UpdateTaskRequestV1::new(config.clone(), "task_1")
+            .rich_summary("富文本")
+            .rich_description("备注")
+            .due(TaskDueV1 {
+                time: Some("1".into()),
+                timezone: Some("Asia/Shanghai".into()),
+                is_all_day: Some(false),
+            })
+            .extra("Zg==")
+            .custom("{}")
+            .collaborator_ids(vec!["ou_1"])
+            .follower_ids(vec!["ou_2"])
+            .repeat_rule("FREQ=DAILY")
+            .origin(TaskOriginV1 {
+                platform_i18n_name: "{\"zh_cn\":\"来源\"}".into(),
+                href: Some(crate::v1::task::models::TaskHrefV1 {
+                    url: Some("https://example.com".into()),
+                    title: Some("链接".into()),
+                }),
+            })
+            .can_edit(true)
+            .followers(vec![TaskFollowerV1 {
+                id: Some("ou_2".into()),
+                id_list: Some(vec!["ou_2".into()]),
+            }])
+            .collaborators(vec![TaskCollaboratorV1 {
+                id: Some("ou_1".into()),
+                id_list: Some(vec!["ou_1".into()]),
+            }])
+            .summary("新标题")
+            .execute()
+            .await
+            .expect("patch task");
+        assert_eq!(resp.task.id.as_deref(), Some("task_1"));
+        UpdateTaskRequestV1::new(config.clone(), "task_1")
+            .update_fields(vec!["summary".into()])
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("patch options");
+        assert_eq!(UpdateTaskResponseV1::data_format(), ResponseFormat::Data);
+
+        let err = UpdateTaskRequestV1::new(config, "task_1").execute().await;
+        assert!(err.is_err());
+    }
+}

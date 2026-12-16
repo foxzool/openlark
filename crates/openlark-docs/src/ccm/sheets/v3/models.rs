@@ -428,3 +428,131 @@ pub struct PagedResponse<T> {
     /// 总数
     pub total: Option<i32>,
 }
+
+#[cfg(test)]
+mod offline_next_unit {
+    use super::*;
+
+    fn round_trip<T: serde::Serialize + serde::de::DeserializeOwned>(value: &T) {
+        let encoded = serde_json::to_value(value).unwrap();
+        let _: T = serde_json::from_value(encoded).unwrap();
+    }
+
+    #[test]
+    fn offline_model_round_trip() {
+        let grid = GridProperties {
+            frozen_row_count: Some(1),
+            frozen_column_count: Some(1),
+            hide_gridlines: Some(false),
+        };
+        let sheet = SheetInfo {
+            sheet_id: "sid".into(),
+            title: "表".into(),
+            index: 0,
+            sheet_color: Some("#fff".into()),
+            hidden: Some(false),
+            grid_properties: Some(grid.clone()),
+        };
+        round_trip(&SheetProperty {
+            title: "表".into(),
+            index: 0,
+            sheet_id: Some("sid".into()),
+            sheet_color: None,
+            hidden: None,
+            grid_properties: Some(grid),
+        });
+        round_trip(&sheet);
+        round_trip(&SpreadsheetInfo {
+            spreadsheet_token: "tok".into(),
+            title: "簿".into(),
+            create_time: "1".into(),
+            update_time: None,
+            time_zone: Some("Asia/Shanghai".into()),
+            locale: Some("zh_CN".into()),
+            sheets: Some(vec![sheet]),
+        });
+        round_trip(&TimeZone {
+            time_zone: "Asia/Shanghai".into(),
+        });
+        round_trip(&Locale {
+            locale: "zh_CN".into(),
+        });
+        let created = CreateSpreadsheetRequest::default();
+        assert_eq!(created.title, "未命名电子表格");
+        round_trip(&UpdateSpreadsheetRequest {
+            title: Some("新".into()),
+            time_zone: None,
+            locale: None,
+            properties: None,
+        });
+        let cond = FilterCondition {
+            filter_type: "text".into(),
+            compare_type: Some("equal".into()),
+            expected: vec!["a".into()],
+        };
+        round_trip(&CreateFilterRequest {
+            range: "A1:B2".into(),
+            conditions: Some(vec![cond.clone()]),
+        });
+        round_trip(&UpdateFilterRequest {
+            conditions: Some(vec![cond.clone()]),
+        });
+        round_trip(&FilterInfo {
+            filter_id: "f".into(),
+            range: "A1".into(),
+            conditions: Some(vec![cond]),
+            create_time: None,
+            update_time: None,
+        });
+        round_trip(&FilterViewInfo {
+            filter_view_id: "v".into(),
+            name: "视图".into(),
+            range: "A1".into(),
+            create_time: None,
+            update_time: None,
+        });
+        round_trip(&CreateFilterViewRequest {
+            filter_view_id: None,
+            name: Some("视图".into()),
+            range: "A1".into(),
+        });
+        round_trip(&UpdateFilterViewRequest {
+            name: Some("视图".into()),
+            range: None,
+        });
+        round_trip(&FilterViewCondition {
+            filter_view_id: "v".into(),
+            column_id: "A".into(),
+            operator: "equal".into(),
+            value: Some(serde_json::json!("x")),
+            ignore_case: Some(true),
+        });
+        round_trip(&CreateFloatImageRequest {
+            float_image_token: "img".into(),
+            range: "A1".into(),
+            float_image_id: None,
+            width: Some(10),
+            height: Some(10),
+            offset_x: Some(0),
+            offset_y: Some(0),
+        });
+        round_trip(&UpdateFloatImageRequest {
+            range: Some("A1".into()),
+            width: Some(10),
+            height: Some(10),
+            offset_x: Some(0),
+            offset_y: Some(0),
+        });
+        round_trip(&SheetsResponse::<SheetInfo> {
+            data: None,
+            error: None,
+            request_id: Some("req".into()),
+        });
+        round_trip(&PagedResponse::<SheetInfo> {
+            items: Some(vec![]),
+            has_more: Some(false),
+            page_token: None,
+            total: Some(0),
+        });
+    }
+}

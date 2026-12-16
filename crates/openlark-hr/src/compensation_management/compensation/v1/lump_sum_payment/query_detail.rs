@@ -577,3 +577,64 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_next_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_all_filters_and_options() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/compensation/v1/lump_sum_payment/query_detail",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "records": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let data = QueryDetailRequest::new(config)
+            .ids(vec!["id1".into()])
+            .record_ids(vec!["r1".into()])
+            .record_unique_ids(vec!["u1".into()])
+            .issuance_ways(vec!["with_cash".into()])
+            .issuance_statuses(vec!["not_issued".into()])
+            .user_ids(vec!["ou_1".into()])
+            .item_ids(vec!["item".into()])
+            .issuance_date_gte("2023-01-01".into())
+            .issuance_date_lte("2023-12-31".into())
+            .create_time_gte("2023-01-01 00:00:00".into())
+            .create_time_lte("2023-12-31 23:59:59".into())
+            .modify_time_gte("2023-01-01 00:00:00".into())
+            .modify_time_lte("2023-12-31 23:59:59".into())
+            .company_ids(vec!["c1".into()])
+            .service_company_ids(vec!["sc1".into()])
+            .department_ids(vec!["d1".into()])
+            .job_family_ids(vec!["jf".into()])
+            .job_level_ids(vec!["jl".into()])
+            .work_location_ids(vec!["wl".into()])
+            .employee_type_ids(vec!["et".into()])
+            .onboard_date_gte("2020-01-01".into())
+            .onboard_date_lte("2024-01-01".into())
+            .offboard_date_gte("2024-01-02".into())
+            .offboard_date_lte("2024-12-31".into())
+            .page_size(10)
+            .page_token("tok".into())
+            .user_id_type("open_id".into())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("query detail");
+        assert!(!data.has_more);
+        assert_eq!(QueryDetailResponse::data_format(), ResponseFormat::Data);
+    }
+}

@@ -56,3 +56,13 @@ macro_rules! assert_capability_catalog_unique {
         };
     };
 }
+
+#[cfg(test)]
+mod offline_next_unit {
+    #[test]
+    fn offline_catalog_macro_expands() {
+        assert_capability_catalog_unique! {
+            { feature: "auth", field: auth }
+        }
+    }
+}

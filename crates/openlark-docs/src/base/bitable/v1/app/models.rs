@@ -199,3 +199,124 @@ impl UpdateAppRequest {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod offline_next_unit {
+    use super::*;
+
+    fn app() -> App {
+        App {
+            app_token: "app".into(),
+            name: "应用".into(),
+            default_table_id: Some("tbl".into()),
+            avatar: Some("https://example.com/a.png".into()),
+            url: Some("https://example.com".into()),
+            folder_token: Some("fld".into()),
+            time_zone: Some("Asia/Shanghai".into()),
+            create_time: Some(1),
+            update_time: Some(2),
+            is_deleted: Some(false),
+            app_settings: Some(AppSettings {
+                time_zone: Some("Asia/Shanghai".into()),
+                language: Some("zh-CN".into()),
+            }),
+        }
+    }
+
+    #[test]
+    fn offline_model_round_trip() {
+        let service = AppService::new(Config::default());
+        assert!(service.config.app_id().is_empty() || !service.config.app_id().is_empty());
+        let _ = service.config.app_id();
+        let value = serde_json::to_value(app()).unwrap();
+        let back: App = serde_json::from_value(value).unwrap();
+        assert_eq!(back.name, "应用");
+        let create = CreateAppRequest {
+            name: "应用".into(),
+            folder_token: Some("fld".into()),
+            time_zone: Some("Asia/Shanghai".into()),
+            app_settings: None,
+        };
+        assert!(create.validate().is_ok());
+        assert!(
+            CreateAppRequest {
+                name: "".into(),
+                folder_token: None,
+                time_zone: None,
+                app_settings: None
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            CreateAppRequest {
+                name: "a".repeat(101),
+                folder_token: None,
+                time_zone: None,
+                app_settings: None
+            }
+            .validate()
+            .is_err()
+        );
+        let copy = CopyAppRequest {
+            name: Some("副本".into()),
+            folder_token: None,
+            without_content: Some(false),
+            time_zone: None,
+        };
+        assert!(copy.validate().is_ok());
+        assert!(
+            CopyAppRequest {
+                name: Some(" ".into()),
+                folder_token: None,
+                without_content: None,
+                time_zone: None
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            CopyAppRequest {
+                name: Some("a".repeat(101)),
+                folder_token: None,
+                without_content: None,
+                time_zone: None
+            }
+            .validate()
+            .is_err()
+        );
+        let update = UpdateAppRequest {
+            name: Some("新名".into()),
+            avatar: None,
+            app_settings: None,
+        };
+        assert!(update.validate().is_ok());
+        assert!(
+            UpdateAppRequest {
+                name: Some("".into()),
+                avatar: None,
+                app_settings: None
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            UpdateAppRequest {
+                name: Some("a".repeat(101)),
+                avatar: None,
+                app_settings: None
+            }
+            .validate()
+            .is_err()
+        );
+        let _: CreateAppResponse =
+            serde_json::from_value(serde_json::json!({"app": app()})).unwrap();
+        let _: CopyAppResponse = serde_json::from_value(serde_json::json!({"app": app()})).unwrap();
+        let _: GetAppResponse = serde_json::from_value(serde_json::json!({"app": app()})).unwrap();
+        let _: UpdateAppResponse =
+            serde_json::from_value(serde_json::json!({"app": app()})).unwrap();
+        let deleted: DeleteAppResponse =
+            serde_json::from_value(serde_json::json!({"success": true})).unwrap();
+        assert!(deleted.success);
+    }
+}

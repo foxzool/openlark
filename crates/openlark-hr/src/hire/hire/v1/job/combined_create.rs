@@ -564,3 +564,105 @@ mod tests {
         assert!(result.is_err());
     }
 }
+
+#[cfg(test)]
+mod offline_next_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn managers() -> JobManager {
+        JobManager {
+            id: None,
+            recruiter_id: "ou_r".into(),
+            hiring_manager_id_list: vec!["ou_h".into()],
+            assistant_id_list: Some(vec!["ou_a".into()]),
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_all_setters_and_options() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/hire/v1/jobs/combined_create"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "ok",
+                "data": { "job": { "id": "job_1", "title": "职位" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let body = CombinedCreateRequestBody::new(
+            "职位",
+            managers(),
+            "proc",
+            1,
+            "dep",
+            false,
+            "type",
+            "hire",
+        )
+        .code("C1")
+        .experience(1)
+        .expiry_time(1)
+        .customized_data_list(vec![CombinedJobObjectValueMap {
+            object_id: Some("obj".into()),
+            value: Some("v".into()),
+        }])
+        .min_level_id("min")
+        .min_salary(10)
+        .subject_id("sub")
+        .job_function_id("fn")
+        .head_count(2)
+        .max_salary(20)
+        .requirement("要求")
+        .description("描述")
+        .highlight_list(vec!["h1".into()])
+        .max_level_id("max")
+        .required_degree(7)
+        .job_category_id("cat")
+        .address_id_list(vec!["addr".into()])
+        .job_attribute(1)
+        .expiry_timestamp("2")
+        .interview_registration_schema_id("irs")
+        .onboard_registration_schema_id("ors")
+        .target_major_id_list(vec!["maj".into()])
+        .portal_website_apply_form_schema_id("form");
+        let resp = CombinedCreateRequest::new(config.clone(), body.clone())
+            .request_body(body)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("combined create");
+        assert_eq!(
+            resp.job.as_ref().and_then(|j| j.id.as_deref()),
+            Some("job_1")
+        );
+        assert_eq!(CombinedCreateResponse::data_format(), ResponseFormat::Data);
+
+        let err = CombinedCreateRequest::new(
+            config,
+            CombinedCreateRequestBody::new(
+                "职位",
+                JobManager {
+                    recruiter_id: "ou_r".into(),
+                    hiring_manager_id_list: vec![],
+                    ..JobManager::default()
+                },
+                "proc",
+                1,
+                "dep",
+                true,
+                "type",
+                "hire",
+            ),
+        )
+        .execute()
+        .await;
+        assert!(err.is_err());
+    }
+}
