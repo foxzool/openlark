@@ -96,3 +96,45 @@ mod tests {
         assert_eq!(request.body.description, Some("更新的描述".to_string()));
     }
 }
+
+#[cfg(test)]
+mod offline_twentieth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_public_mailbox_patch_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/mail/v1/public_mailboxes/mailbox_123"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "public_mailbox_id": "mailbox_123", "update_time": "1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            openlark_core::config::Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        PatchPublicMailboxRequest::new(config.clone(), "mailbox_123")
+            .name("n")
+            .description("d")
+            .execute()
+            .await
+            .expect("patch");
+        PatchPublicMailboxRequest::new(config, "mailbox_123")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("patch options");
+        assert_eq!(
+            PatchPublicMailboxResponse::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

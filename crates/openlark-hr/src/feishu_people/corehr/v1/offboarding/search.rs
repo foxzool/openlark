@@ -451,3 +451,55 @@ mod tests {
         assert!(result.is_err());
     }
 }
+
+#[cfg(test)]
+mod offline_twentieth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_offboarding_search_remaining_setters_and_options() {
+        let body = SearchRequestBody::default();
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let built = SearchRequest::new(config)
+            .body(body)
+            .apply_finished_time_start("1".to_string())
+            .apply_finished_time_end("2".to_string())
+            .expected_offboarding_date_start("2022-01-01".to_string())
+            .expected_offboarding_date_end("2022-01-02".to_string())
+            .offboarding_date_start("2022-01-03".to_string())
+            .offboarding_date_end("2022-01-04".to_string());
+        assert!(built.body.apply_finished_time_start.is_some());
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"^/open-apis/corehr/v1/offboardings/search"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "has_more": false, "items": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        SearchRequest::new(config)
+            .page_size(1)
+            .apply_finished_time_start("1".to_string())
+            .apply_finished_time_end("2".to_string())
+            .expected_offboarding_date_start("2022-01-01".to_string())
+            .expected_offboarding_date_end("2022-01-02".to_string())
+            .offboarding_date_start("2022-01-03".to_string())
+            .offboarding_date_end("2022-01-04".to_string())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("search options");
+        assert_eq!(SearchResponse::data_format(), ResponseFormat::Data);
+    }
+}

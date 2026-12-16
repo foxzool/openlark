@@ -233,3 +233,50 @@ mod tests {
         assert_eq!(item.meta_data.unwrap().is_agent, Some(false));
     }
 }
+
+#[cfg(test)]
+mod offline_twentieth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_bot_search_execute_and_options() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"^/open-apis/bot/v4/bot/search"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": {
+                    "code": 0, "msg": "success",
+                    "data": { "items": [], "has_more": false }
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        SearchBotRequest::new(config.clone())
+            .query("助手")
+            .page_size(10)
+            .page_token("tok")
+            .user_id_type("open_id")
+            .filter(BotSearchFilter {
+                chat_ids: Some(vec!["oc-1".to_string()]),
+                has_chatter: Some(false),
+            })
+            .execute()
+            .await
+            .expect("search");
+        SearchBotRequest::new(config)
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("search options");
+    }
+}

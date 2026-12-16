@@ -189,3 +189,51 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_twentieth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_job_patch_setters_options_and_validation() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(PatchRequest::new(config).execute().await.is_err());
+
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/corehr/v1/jobs/test001"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "result": true }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        PatchRequest::new(config.clone())
+            .job_id("test001".to_string())
+            .name("n".to_string())
+            .code("c".to_string())
+            .description("d".to_string())
+            .status(1)
+            .job_family_id("fam".to_string())
+            .job_level_id("lvl".to_string())
+            .custom_fields(vec![])
+            .execute()
+            .await
+            .expect("patch");
+        PatchRequest::new(config)
+            .job_id("test001".to_string())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("patch options");
+    }
+}

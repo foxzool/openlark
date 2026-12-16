@@ -259,3 +259,64 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_twentieth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_referral_job_post_list_filters_and_validation() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(
+            ListRequest::new(config.clone())
+                .page_size(0)
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ListRequest::new(config)
+                .page_size(11)
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(
+                r"^/open-apis/hire/v1/referral_websites/job_posts",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ListRequest::new(config.clone())
+            .process_type(1)
+            .page_token("tok")
+            .page_size(10)
+            .user_id_type("open_id")
+            .department_id_type("department_id")
+            .job_level_id_type("job_level_id")
+            .execute()
+            .await
+            .expect("list");
+        ListRequest::new(config)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("list options");
+        assert_eq!(ListResponse::data_format(), ResponseFormat::Data);
+    }
+}

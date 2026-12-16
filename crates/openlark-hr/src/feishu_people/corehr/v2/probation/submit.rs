@@ -319,3 +319,52 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_twentieth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_probation_submit_remaining_setters_and_validation() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(SubmitRequest::new(config).execute().await.is_err());
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"^/open-apis/corehr/v2/probation/submit"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        SubmitRequest::new(config)
+            .body(SubmitBody {
+                employment_id: "emp".to_string(),
+                conversion_mode: 1,
+                submission_type: "system".to_string(),
+                ..SubmitBody::default()
+            })
+            .actual_probation_end_date("2022-06-28")
+            .initiator_id("ou_1")
+            .notes("n")
+            .self_review("ok")
+            .custom_fields(vec![])
+            .client_token("tok")
+            .user_id_type("open_id")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("submit options");
+        assert_eq!(SubmitResponse::data_format(), ResponseFormat::Data);
+    }
+}

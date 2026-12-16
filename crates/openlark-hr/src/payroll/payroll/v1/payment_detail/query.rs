@@ -379,3 +379,75 @@ mod tests {
         assert!(result.is_err());
     }
 }
+
+#[cfg(test)]
+mod offline_twentieth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn config_only() -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_payment_detail_query_remaining_paths() {
+        assert!(
+            QueryRequest::new(config_only())
+                .page_index(0)
+                .page_size(10)
+                .employee_ids(vec!["e1".to_string()])
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            QueryRequest::new(config_only())
+                .page_index(1)
+                .employee_ids(vec!["e1".to_string()])
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            QueryRequest::new(config_only())
+                .page_index(1)
+                .page_size(0)
+                .employee_ids(vec!["e1".to_string()])
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/payroll/v1/payment_detail/query"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "payment_details": [], "total": 0 }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        QueryRequest::new(config)
+            .page_index(1)
+            .page_size(10)
+            .acct_item_ids(vec!["item".to_string()])
+            .employee_ids(vec!["e1".to_string()])
+            .pay_period_start_date("2022-01-01".to_string())
+            .pay_period_end_date("2022-01-31".to_string())
+            .activity_ids(vec!["act".to_string()])
+            .include_segment_data(true)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("query options");
+    }
+}

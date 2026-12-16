@@ -205,3 +205,58 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_twentieth_unit {
+    use super::*;
+    use crate::base::bitable::v1::app::AppService;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_bitable_app_update_execute_and_service() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(UpdateAppRequest::new(config).execute().await.is_err());
+
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path("/open-apis/bitable/v1/apps/app001"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "app": { "app_token": "app001", "name": "新名称" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        UpdateAppRequest::new(config.clone())
+            .app_token("app001")
+            .name("新名称")
+            .avatar("https://example.com/a.png")
+            .app_settings(AppSettings {
+                time_zone: Some("Asia/Shanghai".to_string()),
+                language: Some("zh".to_string()),
+            })
+            .execute()
+            .await
+            .expect("update");
+        let service = AppService::new(config);
+        let _ = service.update_builder("app001");
+        let _ = service.update_app(
+            "app001",
+            Some("n"),
+            Some("a"),
+            Some(AppSettings {
+                time_zone: None,
+                language: None,
+            }),
+        );
+    }
+}

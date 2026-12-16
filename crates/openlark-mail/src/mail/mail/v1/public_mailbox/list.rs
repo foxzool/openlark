@@ -101,3 +101,45 @@ mod tests {
         assert_eq!(request.page_size, Some(20));
     }
 }
+
+#[cfg(test)]
+mod offline_twentieth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_public_mailbox_list_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(r"^/open-apis/mail/v1/public_mailboxes"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "items": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            openlark_core::config::Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        PublicMailboxListRequest::new(config.clone())
+            .page_token("tok")
+            .page_size(10)
+            .execute()
+            .await
+            .expect("list");
+        PublicMailboxListRequest::new(config)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("list options");
+        assert_eq!(
+            PublicMailboxListResponse::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

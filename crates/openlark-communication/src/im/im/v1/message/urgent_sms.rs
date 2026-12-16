@@ -201,3 +201,70 @@ mod tests {
         assert_eq!(request2.user_id_type, Some(UserIdType::OpenId));
     }
 }
+
+#[cfg(test)]
+mod offline_twentieth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_urgent_sms_execute_and_validation() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(
+            UrgentSmsRequest::new(config.clone())
+                .execute(UrgentSmsBody::new().user_id_list(vec!["ou_1".to_string()]))
+                .await
+                .is_err()
+        );
+        assert!(
+            UrgentSmsRequest::new(config.clone())
+                .message_id("msg_1")
+                .execute(UrgentSmsBody::new())
+                .await
+                .is_err()
+        );
+        assert!(
+            UrgentSmsRequest::new(config)
+                .message_id("msg_1")
+                .execute(UrgentSmsBody::new().user_id_list(vec!["ou_1".to_string()]))
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path_regex(r"^/open-apis/im/v1/messages/msg_1/urgent_sms"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "invalid_user_id_list": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        UrgentSmsRequest::new(config.clone())
+            .message_id("msg_1")
+            .user_id_type(UserIdType::OpenId)
+            .execute(UrgentSmsBody::new().user_id_list(vec!["ou_1".to_string()]))
+            .await
+            .expect("sms");
+        UrgentSmsRequest::new(config)
+            .message_id("msg_1")
+            .user_id_type(UserIdType::OpenId)
+            .execute_with_options(
+                UrgentSmsBody::new().user_id_list(vec!["ou_1".to_string()]),
+                openlark_core::req_option::RequestOption::default(),
+            )
+            .await
+            .expect("sms options");
+        let _ = UrgentSmsBody::default();
+        assert_eq!(UrgentSmsResponse::data_format(), ResponseFormat::Data);
+    }
+}
