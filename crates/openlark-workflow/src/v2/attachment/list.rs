@@ -177,3 +177,54 @@ mod tests {
         assert_eq!(endpoint.to_url(), "/open-apis/task/v2/attachments");
     }
 }
+
+#[cfg(test)]
+mod offline_eleventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_list_attachments_filters_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/task/v2/attachments"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "has_more": false, "items": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        ListAttachmentsRequest::new(config.clone())
+            .page_size(10)
+            .page_token("tok")
+            .resource_type("task")
+            .resource_id("task_1")
+            .user_id_type("open_id")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("list options");
+        ListAttachmentsRequest::new(config)
+            .task_guid("task_1")
+            .execute()
+            .await
+            .expect("list execute");
+        assert!(
+            ListAttachmentsRequest::new(Arc::new(
+                Config::builder().app_id("a").app_secret("b").build()
+            ))
+            .execute()
+            .await
+            .is_err()
+        );
+        assert_eq!(ListAttachmentsResponse::data_format(), ResponseFormat::Data);
+    }
+}

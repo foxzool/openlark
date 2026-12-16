@@ -319,3 +319,86 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_eleventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn body() -> PatchAgentScheduleBody {
+        PatchAgentScheduleBody {
+            agent_schedule: AgentSchedule {
+                schedule: Some(vec![WeekdaySchedule {
+                    start_time: "00:00".into(),
+                    end_time: "24:00".into(),
+                    weekday: 1,
+                }]),
+                agent_skill_ids: Some(vec!["skill".into()]),
+            },
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_patch_agent_schedules_builders_and_helpers() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/helpdesk/v1/agents/ag_001/schedules"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "agent_id": "ag_001" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let builder = PatchAgentScheduleRequestBuilder::new(config.clone(), "ag_001".into())
+            .schedule(vec![WeekdaySchedule {
+                start_time: "00:00".into(),
+                end_time: "24:00".into(),
+                weekday: 1,
+            }])
+            .agent_skill_ids(vec!["skill".into()]);
+        assert!(builder.body().agent_schedule.schedule.is_some());
+        builder.execute().await.expect("builder");
+        builder
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("builder options");
+        PatchAgentScheduleRequest::new(config.clone(), "ag_001".into())
+            .execute_with_options(body(), RequestOption::default())
+            .await
+            .expect("request options");
+        patch_agent_schedule(&config, "ag_001".into(), body())
+            .await
+            .expect("helper");
+        patch_agent_schedule_with_options(
+            &config,
+            "ag_001".into(),
+            body(),
+            RequestOption::default(),
+        )
+        .await
+        .expect("helper options");
+        let bad = PatchAgentScheduleBody {
+            agent_schedule: AgentSchedule {
+                schedule: Some(vec![WeekdaySchedule {
+                    start_time: "00:00".into(),
+                    end_time: " ".into(),
+                    weekday: 1,
+                }]),
+                agent_skill_ids: None,
+            },
+        };
+        assert!(bad.validate().is_err());
+        assert!(
+            PatchAgentScheduleRequest::new(config, "ag_001".into())
+                .execute(bad)
+                .await
+                .is_err()
+        );
+    }
+}

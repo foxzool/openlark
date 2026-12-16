@@ -222,3 +222,64 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_eleventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_interviewer_list_filters_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/hire/v1/interviewers"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "items": [{ "user_id": "u1", "verify_status": 1 }], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let listed = ListRequest::new(config)
+            .page_size(20)
+            .page_token("tok")
+            .user_ids(vec!["u1".into()])
+            .verify_status(1)
+            .earliest_update_time("1")
+            .latest_update_time("2")
+            .user_id_type("open_id")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("list options");
+        assert_eq!(listed.items[0].user_id.as_deref(), Some("u1"));
+        let blank = Config::builder().app_id("a").app_secret("b").build();
+        assert!(
+            ListRequest::new(blank.clone())
+                .page_size(0)
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ListRequest::new(blank.clone())
+                .page_size(201)
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ListRequest::new(blank)
+                .user_ids(vec!["u".into(); 51])
+                .execute()
+                .await
+                .is_err()
+        );
+        assert_eq!(ListResponse::data_format(), ResponseFormat::Data);
+    }
+}

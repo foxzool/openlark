@@ -108,3 +108,62 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_eleventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_delete_instance_comment_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("DELETE"))
+            .and(path("/open-apis/approval/v4/instances/ins_1/comments/c_1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        DeleteInstanceCommentRequestV4::new(config.clone(), "ins_1", "c_1", "ou_1")
+            .user_id_type("open_id")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("delete options");
+        DeleteInstanceCommentRequestV4::new(config, "ins_1", "c_1", "ou_1")
+            .execute()
+            .await
+            .expect("delete execute");
+        let blank = Arc::new(Config::builder().app_id("a").app_secret("b").build());
+        assert!(
+            DeleteInstanceCommentRequestV4::new(blank.clone(), " ", "c", "u")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            DeleteInstanceCommentRequestV4::new(blank.clone(), "ins", " ", "u")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            DeleteInstanceCommentRequestV4::new(blank, "ins", "c", " ")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert_eq!(
+            DeleteInstanceCommentResponseV4::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

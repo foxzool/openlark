@@ -208,3 +208,60 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_eleventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_create_file_shortcut_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/drive/v1/files/create_shortcut"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": {
+                    "succ_shortcut_node": {
+                        "token": "sc",
+                        "name": "快捷",
+                        "type": "docx",
+                        "parent_token": "fld",
+                        "url": "https://example.com",
+                        "shortcut_info": { "target_type": "docx", "target_token": "dox" },
+                        "created_time": "1",
+                        "modified_time": "2",
+                        "owner_id": "ou"
+                    }
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        CreateFileShortcutRequest::new(config.clone(), "fld", "dox", "docx")
+            .user_id_type("open_id")
+            .execute()
+            .await
+            .expect("shortcut");
+        CreateFileShortcutRequest::new(config, "fld", "dox", "docx")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("shortcut options");
+        let blank = Config::builder().app_id("a").app_secret("b").build();
+        for request in [
+            CreateFileShortcutRequest::new(blank.clone(), "", "dox", "docx"),
+            CreateFileShortcutRequest::new(blank.clone(), "fld", "", "docx"),
+            CreateFileShortcutRequest::new(blank.clone(), "fld", "dox", ""),
+            CreateFileShortcutRequest::new(blank.clone(), "fld", "dox", "wiki"),
+            CreateFileShortcutRequest::new(blank, "fld", "dox", "docx").user_id_type("chat_id"),
+        ] {
+            assert!(request.execute().await.is_err());
+        }
+    }
+}

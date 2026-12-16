@@ -248,3 +248,87 @@ mod tests {
         assert_eq!(body.config.file_id, "fid");
     }
 }
+
+#[cfg(test)]
+mod offline_eleventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn body() -> FileRecognizeBody {
+        FileRecognizeBody {
+            speech: SpeechContent {
+                speech: "PdmrfE==".into(),
+            },
+            config: FileRecognizeConfig {
+                file_id: "fid".into(),
+                format: "pcm".into(),
+                engine_type: "16k_auto".into(),
+            },
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_file_recognize_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/speech_to_text/v1/speech/file_recognize"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "recognition_text": "你好" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        FileRecognizeRequest::new(config.clone())
+            .execute(body())
+            .await
+            .expect("execute");
+        FileRecognizeRequest::new(config.clone())
+            .execute_with_options(body(), RequestOption::default())
+            .await
+            .expect("options");
+        FileRecognizeRequestBuilder::new(config.clone())
+            .speech("PdmrfE==")
+            .file_id("fid")
+            .format("pcm")
+            .engine_type("16k_auto")
+            .execute()
+            .await
+            .expect("builder");
+        FileRecognizeRequestBuilder::new(config.clone())
+            .speech("PdmrfE==")
+            .file_id("fid")
+            .format("pcm")
+            .engine_type("16k_auto")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("builder options");
+        file_recognize(&config, body()).await.expect("helper");
+        file_recognize_with_options(&config, body(), RequestOption::default())
+            .await
+            .expect("helper options");
+        let mut bad = body();
+        bad.config.file_id.clear();
+        assert!(bad.validate().is_err());
+        let mut bad = body();
+        bad.config.format.clear();
+        assert!(bad.validate().is_err());
+        let mut bad = body();
+        bad.config.engine_type.clear();
+        assert!(
+            FileRecognizeRequest::new(config)
+                .execute(bad)
+                .await
+                .is_err()
+        );
+        assert!(
+            <FileRecognizeResponse as openlark_core::api::ApiResponseTrait>::empty_success()
+                .is_some()
+        );
+    }
+}

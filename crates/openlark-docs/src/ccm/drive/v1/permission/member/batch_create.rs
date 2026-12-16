@@ -322,3 +322,80 @@ mod tests {
         assert!(err.to_string().contains("full_access"));
     }
 }
+
+#[cfg(test)]
+mod offline_eleventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn member() -> PermissionMember {
+        let mut member = PermissionMember::new("openid", "ou_123", "view");
+        member.perm_type = Some("container".into());
+        member.r#type = Some("user".into());
+        member
+    }
+
+    #[tokio::test]
+    async fn offline_batch_create_permission_member_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/drive/v1/permissions/file_token/members/batch_create",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "members": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        BatchCreatePermissionMemberRequest::new(
+            config.clone(),
+            "file_token",
+            "docx",
+            vec![member()],
+        )
+        .need_notification(true)
+        .execute()
+        .await
+        .expect("batch create");
+        BatchCreatePermissionMemberRequest::new(config, "file_token", "docx", vec![member()])
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("batch options");
+        let blank = Config::builder().app_id("a").app_secret("b").build();
+        let mut empty_type = member();
+        empty_type.member_type.clear();
+        let mut empty_id = member();
+        empty_id.member_id.clear();
+        let mut empty_perm = member();
+        empty_perm.perm.clear();
+        let mut bad_perm_type = member();
+        bad_perm_type.perm_type = Some("bad".into());
+        let mut bad_kind = member();
+        bad_kind.r#type = Some("bad".into());
+        let mut wiki = PermissionMember::new("wikispaceid", "wiki", "view");
+        wiki.r#type = Some("user".into());
+        for request in [
+            BatchCreatePermissionMemberRequest::new(blank.clone(), "tok", "bad", vec![member()]),
+            BatchCreatePermissionMemberRequest::new(blank.clone(), "tok", "docx", vec![empty_type]),
+            BatchCreatePermissionMemberRequest::new(blank.clone(), "tok", "docx", vec![empty_id]),
+            BatchCreatePermissionMemberRequest::new(blank.clone(), "tok", "docx", vec![empty_perm]),
+            BatchCreatePermissionMemberRequest::new(
+                blank.clone(),
+                "tok",
+                "docx",
+                vec![bad_perm_type],
+            ),
+            BatchCreatePermissionMemberRequest::new(blank.clone(), "tok", "docx", vec![bad_kind]),
+            BatchCreatePermissionMemberRequest::new(blank, "tok", "wiki", vec![wiki]),
+        ] {
+            assert!(request.execute().await.is_err());
+        }
+    }
+}
