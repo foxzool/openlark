@@ -298,6 +298,86 @@ mod tests {
         assert_eq!(request.group_id, "group_123");
         assert_eq!(request.body.managers.len(), 2);
     }
+
+    #[tokio::test]
+    async fn manager_accessors_and_mock_execute() {
+        use serde_json::json;
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/mail/v1/mailgroups/group_123/managers/batch_create",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": { "success": true }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/mail/v1/mailgroups/group_123/managers/batch_delete",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": { "success": true }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/mail/v1/mailgroups/group_123/managers"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "items": [{ "email": "a@example.com", "create_time": "1" }] }
+            })))
+            .mount(&server)
+            .await;
+
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let manager = Manager::new(config, "group_123".to_string());
+        let created = manager
+            .batch_create()
+            .managers(vec!["a@example.com".into()])
+            .execute()
+            .await
+            .expect("batch create");
+        assert!(created.success);
+        let deleted = manager
+            .batch_delete()
+            .managers(vec!["a@example.com".into()])
+            .execute()
+            .await
+            .expect("batch delete");
+        assert!(deleted.success);
+        let listed = manager
+            .list()
+            .page_size(20)
+            .page_token("tok")
+            .execute()
+            .await
+            .expect("list");
+        assert_eq!(listed.items.len(), 1);
+        assert_eq!(
+            BatchCreateMailGroupManagerResponse::data_format(),
+            ResponseFormat::Data
+        );
+        assert_eq!(
+            BatchDeleteMailGroupManagerResponse::data_format(),
+            ResponseFormat::Data
+        );
+        assert_eq!(
+            MailGroupManagerListResponse::data_format(),
+            ResponseFormat::Data
+        );
+    }
 }
 
 pub mod batch_create;

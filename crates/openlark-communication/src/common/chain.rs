@@ -2034,5 +2034,236 @@ mod tests {
             )
             .await
             .expect("reply post");
+        client
+            .im
+            .send_image(MessageRecipient::open_id("ou_1"), "img_1")
+            .await
+            .expect("send image");
+        client
+            .im
+            .send_file(MessageRecipient::open_id("ou_1"), "file_1")
+            .await
+            .expect("send file");
+        client
+            .im
+            .send_card(
+                MessageRecipient::chat_id("oc_1"),
+                serde_json::json!({"type": "template"}),
+            )
+            .await
+            .expect("send card");
+        assert!(
+            client
+                .im
+                .send_image(MessageRecipient::open_id("ou_1"), " ")
+                .await
+                .is_err()
+        );
+        assert!(
+            client
+                .im
+                .send_file(MessageRecipient::open_id("ou_1"), " ")
+                .await
+                .is_err()
+        );
+    }
+
+    #[cfg(feature = "im")]
+    #[tokio::test]
+    async fn test_im_search_pagination_and_chat_info() {
+        use wiremock::matchers::{method, path, query_param};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/im/v1/chats/search"))
+            .and(query_param("page_token", "page_2"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "items": [{ "chat_id": "oc_2", "name": "其它群" }],
+                    "has_more": false,
+                    "page_token": null
+                }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/im/v1/chats/search"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "items": [{ "chat_id": "oc_1", "name": "项目群" }],
+                    "has_more": true,
+                    "page_token": "page_2"
+                }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/im/v1/chats/oc_1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "chat_id": "oc_1", "name": "项目群" }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/im/v1/threads/omt_1/forward"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "message_id": "om_fwd" }
+            })))
+            .mount(&server)
+            .await;
+
+        let client = CommunicationClient::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        assert!(client.im.search_chats_all(" ").await.is_err());
+        let chats = client.im.search_chats_all("项目").await.expect("search");
+        assert_eq!(chats.len(), 2);
+        let found = client
+            .im
+            .find_chat_by_name("项目群")
+            .await
+            .expect("unique chat");
+        assert_eq!(found.chat_id, "oc_1");
+        let info = client.im.get_chat_info("oc_1").await.expect("chat info");
+        assert_eq!(info["chat_id"], "oc_1");
+        client
+            .im
+            .forward_thread("omt_1", MessageRecipient::chat_id("oc_1"))
+            .await
+            .expect("forward");
+    }
+
+    #[cfg(feature = "contact")]
+    #[tokio::test]
+    async fn test_contact_search_pagination_and_get_user() {
+        use wiremock::matchers::{method, path, query_param};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/search/v1/user"))
+            .and(query_param("page_token", "page_2"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "users": [{ "name": "李四", "open_id": "ou_2" }],
+                    "has_more": false
+                }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/search/v1/user"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "users": [{ "name": "张三", "open_id": "ou_1" }],
+                    "has_more": true,
+                    "page_token": "page_2"
+                }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/contact/v3/users/ou_1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "user": { "open_id": "ou_1", "name": "张三" } }
+            })))
+            .mount(&server)
+            .await;
+
+        let client = CommunicationClient::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        assert!(client.contact.search_users_all(" ").await.is_err());
+        let users = client
+            .contact
+            .search_users_all("张三")
+            .await
+            .expect("search users");
+        assert_eq!(users.len(), 2);
+        let found = client
+            .contact
+            .find_user_by_name("张三")
+            .await
+            .expect("unique user");
+        assert_eq!(found.open_id, "ou_1");
+        let user = client
+            .contact
+            .get_user_by_open_id("ou_1")
+            .await
+            .expect("get user");
+        let _ = user;
+    }
+
+    #[cfg(feature = "im")]
+    #[tokio::test]
+    async fn test_im_media_uploads_with_mock() {
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/im/v1/images"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "image_key": "img_uploaded" }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/im/v1/files"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "file_key": "file_uploaded" }
+            })))
+            .mount(&server)
+            .await;
+
+        let client = CommunicationClient::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let image = client
+            .im
+            .upload_image(MediaImageUpload::new(vec![1, 2, 3]).file_name("a.png"))
+            .await
+            .expect("upload image");
+        assert_eq!(image.image_key, "img_uploaded");
+        let file = client
+            .im
+            .upload_file(MediaFileUpload::new("a.txt", vec![1, 2, 3]))
+            .await
+            .expect("upload file");
+        assert_eq!(file.file_key, "file_uploaded");
     }
 }

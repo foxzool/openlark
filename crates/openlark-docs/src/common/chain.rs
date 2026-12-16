@@ -1566,4 +1566,63 @@ mod tests {
         assert_eq!(resolved.to_string(), "sheet_1!A1:B1");
         assert!(client.find_sheet_by_title("sht_1", "缺失").await.is_err());
     }
+
+    #[cfg(feature = "bitable")]
+    #[tokio::test]
+    async fn test_bitable_record_helpers_paginate_with_mock() {
+        use wiremock::matchers::{method, path, query_param};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/bitable/v1/apps/app_token/tables/table_id/records/search",
+            ))
+            .and(query_param("page_token", "page_2"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "items": [{ "record_id": "rec_2", "fields": { "名称": "B" } }],
+                    "has_more": false,
+                    "total": 2
+                }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/bitable/v1/apps/app_token/tables/table_id/records/search",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "items": [{ "record_id": "rec_1", "fields": { "名称": "A" } }],
+                    "has_more": true,
+                    "page_token": "page_2",
+                    "total": 2
+                }
+            })))
+            .mount(&server)
+            .await;
+
+        let client = DocsClient::new(mock_config(&server));
+        let all = client
+            .search_bitable_records_all("app_token", "table_id")
+            .await
+            .expect("search all");
+        assert_eq!(all.len(), 2);
+
+        let filtered = client
+            .query_bitable_records(
+                BitableRecordQuery::new("app_token", "table_id")
+                    .field_names(vec!["名称".into()])
+                    .automatic_fields(false)
+                    .where_equals("名称", "A"),
+            )
+            .await
+            .expect("query records");
+        assert!(!filtered.is_empty());
+    }
 }

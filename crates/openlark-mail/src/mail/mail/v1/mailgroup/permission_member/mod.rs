@@ -86,3 +86,25 @@ impl PermissionMember {
         )
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn permission_member_accessors_build_child_requests() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let members = PermissionMember::new(config, "mg_1");
+        let _ = members.list();
+        let _ = members.get("pm_1");
+        let _ = members.create();
+        let _ = members.delete("pm_1");
+        let _ = members.batch_create();
+        let _ = members.batch_delete();
+    }
+}

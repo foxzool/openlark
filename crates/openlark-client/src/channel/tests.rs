@@ -837,6 +837,178 @@ fn channel_policy_card_and_message_id_helpers() {
     let _ = format!("{replaced:?}");
 }
 
+#[tokio::test(flavor = "current_thread")]
+async fn channel_outbound_send_reply_and_empty_text() {
+    let fake = FakeOutbound::recording();
+    let channel = channel_with(Arc::clone(&fake));
+    let card = CardDocument::from_value(json!({"schema": "2.0", "n": 0})).expect("card");
+
+    let sent = channel
+        .send(MessageRecipient::chat_id("oc_room"))
+        .text("hello")
+        .await
+        .expect("send text");
+    assert_eq!(sent.message_id.as_str(), "om_sent");
+    assert!(
+        channel
+            .send(MessageRecipient::chat_id("oc_room"))
+            .text("   ")
+            .await
+            .is_err()
+    );
+    channel
+        .send(MessageRecipient::chat_id("oc_room"))
+        .card(card.clone())
+        .await
+        .expect("send card");
+    let stream = channel
+        .send(MessageRecipient::chat_id("oc_room"))
+        .card_stream(card.clone())
+        .await
+        .expect("send stream");
+    assert!(!format!("{stream:?}").is_empty());
+    stream.close().await.expect("close stream");
+
+    let inbound = super::gate::normalize_message(
+        &text_message("om_reply_src", "p2p", "user-dm", Vec::new()),
+        "ou_bot",
+    )
+    .expect("normalized");
+    channel
+        .reply(&inbound)
+        .text("reply")
+        .await
+        .expect("reply text");
+    assert!(channel.reply(&inbound).text(" ").await.is_err());
+    channel
+        .reply_to(&inbound.message_id)
+        .in_thread()
+        .card(card.clone())
+        .await
+        .expect("reply card");
+    let reply_stream = channel
+        .reply(&inbound)
+        .card_stream(card)
+        .await
+        .expect("reply stream");
+    reply_stream.close().await.expect("close reply stream");
+    assert!(!format!("{channel:?}").is_empty());
+    channel.shutdown();
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn channel_live_outbound_uses_mock_http() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/open-apis/auth/v3/tenant_access_token/internal"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "code": 0,
+            "msg": "ok",
+            "tenant_access_token": "t-token",
+            "expire": 7200
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/open-apis/bot/v3/info"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "code": 0,
+            "msg": "ok",
+            "bot": { "open_id": "ou_bot" }
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/open-apis/im/v1/messages"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "code": 0,
+            "msg": "success",
+            "data": { "message_id": "om_live" }
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/open-apis/im/v1/messages/om_src/reply"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "code": 0,
+            "msg": "success",
+            "data": { "message_id": "om_live_reply" }
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("PATCH"))
+        .and(path("/open-apis/im/v1/messages/om_live"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "code": 0, "msg": "success", "data": {}
+        })))
+        .mount(&server)
+        .await;
+
+    let config = Arc::new(
+        Config::builder()
+            .app_id("cli_demo")
+            .app_secret("secret_demo")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build(),
+    );
+    let channel = LarkChannel::builder(config)
+        .on_message(|_message, _channel| async { Ok(()) })
+        .build()
+        .expect("channel");
+    let bot = channel.inner.outbound.bot_open_id().await.expect("bot");
+    assert_eq!(bot, "ou_bot");
+    let sent = channel
+        .send(MessageRecipient::chat_id("oc_room"))
+        .text("hello")
+        .await
+        .expect("live text");
+    assert_eq!(sent.message_id.as_str(), "om_live");
+    channel
+        .send(MessageRecipient::chat_id("oc_room"))
+        .card(CardDocument::from_value(json!({"schema": "2.0"})).expect("card"))
+        .await
+        .expect("live card");
+    channel
+        .reply_to(&MessageId::new("om_src").expect("id"))
+        .text("reply")
+        .await
+        .expect("live reply");
+    channel
+        .reply_to(&MessageId::new("om_src").expect("id"))
+        .in_thread()
+        .card(CardDocument::from_value(json!({"schema": "2.0"})).expect("card"))
+        .await
+        .expect("live reply card");
+    let stream = super::CardStream::start(
+        Arc::clone(&channel.inner.outbound),
+        MessageId::new("om_live").expect("id"),
+    )
+    .await
+    .expect("stream");
+    stream
+        .update(CardDocument::from_value(json!({"schema": "2.0", "n": 1})).expect("card"))
+        .await
+        .expect("patch");
+    stream.close().await.expect("close");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn channel_builder_and_interruptible_sleep() {
+    assert!(matches!(
+        LarkChannel::builder(config()).build(),
+        Err(ChannelError::NoHandler)
+    ));
+    let stopped = AtomicBool::new(false);
+    let stop = tokio::sync::Notify::new();
+    super::interruptible_sleep(Duration::from_millis(1), &stop, &stopped).await;
+    stopped.store(true, Ordering::Release);
+    super::interruptible_sleep(Duration::from_secs(5), &stop, &stopped).await;
+}
+
 async fn wait_until(mut pred: impl FnMut() -> bool) {
     for _ in 0..100 {
         if pred() {

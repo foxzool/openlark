@@ -809,4 +809,44 @@ mod tests {
         assert_eq!(response.talent_id_list.len(), 1);
         assert!(response.talent_id_list[0].is_valid);
     }
+
+    #[test]
+    fn talent_nested_models_round_trip() {
+        let education = TalentEducation {
+            school: Some("复旦".into()),
+            major: Some("计算机".into()),
+            degree: Some("本科".into()),
+            start_time: Some(1),
+            end_time: Some(2),
+        };
+        let work = TalentWorkExperience {
+            company: Some("示例".into()),
+            title: Some("工程师".into()),
+            start_time: Some(3),
+            end_time: Some(4),
+            description: Some("研发".into()),
+        };
+        let contact = TalentContact {
+            email: Some("a@example.com".into()),
+            phone: Some("13800000000".into()),
+        };
+        let list = ListRequestBody {
+            page_size: Some(20),
+            page_token: Some("tok".into()),
+            query: Some("张".into()),
+            status_list: Some(vec![1, 2]),
+        };
+        let encoded = serde_json::to_value((education, work, contact, list)).expect("encode");
+        assert!(encoded.is_array());
+        let list_response: ListResponse = serde_json::from_value(serde_json::json!({
+            "talent_list": [{
+                "talent_id": "talent_3",
+                "name": "王五"
+            }],
+            "page_token": "next",
+            "has_more": false
+        }))
+        .expect("list response");
+        assert_eq!(list_response.talent_list[0].talent_id, "talent_3");
+    }
 }

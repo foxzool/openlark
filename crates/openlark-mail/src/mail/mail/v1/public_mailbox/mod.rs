@@ -78,6 +78,30 @@ impl PublicMailbox {
 // 重新导出请求类型
 pub use create::CreatePublicMailboxRequest;
 pub use delete::DeletePublicMailboxRequest;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn public_mailbox_accessors_build_child_requests() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let mailbox = PublicMailbox::new(config);
+        let _ = mailbox.create();
+        let _ = mailbox.get("mb_1");
+        let _ = mailbox.update("mb_1");
+        let _ = mailbox.delete("mb_1");
+        let _ = mailbox.list();
+        let _ = mailbox.patch("mb_1");
+        let _ = mailbox.alias("mb_1");
+        let _ = mailbox.member("mb_1");
+    }
+}
 pub use get::GetPublicMailboxRequest;
 pub use list::PublicMailboxListRequest;
 pub use patch::PatchPublicMailboxRequest;

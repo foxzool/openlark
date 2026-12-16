@@ -613,4 +613,32 @@ mod tests {
         assert!(decoded.contains_key("附件"));
         assert!(decoded.contains_key("链接"));
     }
+
+    #[test]
+    fn remaining_field_value_variants_round_trip() {
+        for value in [
+            RecordFieldValue::Date(1_700_000_000_000),
+            RecordFieldValue::DateTime("2026-12-16T00:00:00Z".into()),
+            RecordFieldValue::Url("https://example.com".into()),
+            RecordFieldValue::Formula("SUM(A1)".into()),
+        ] {
+            let encoded = serde_json::to_value(&value).expect("encode");
+            assert!(!encoded.is_null());
+        }
+        let rich = RecordFieldValue::RichText(vec![TextSegment {
+            text: "hi".into(),
+            style: None,
+        }]);
+        let location = RecordFieldValue::Location(LocationInfo {
+            address: "上海".into(),
+            latitude: 31.2,
+            longitude: 121.5,
+            location_name: Some("外滩".into()),
+        });
+        for value in [rich, location] {
+            let encoded = serde_json::to_value(&value).expect("encode");
+            let decoded: RecordFieldValue = serde_json::from_value(encoded).expect("decode");
+            assert_eq!(decoded, value);
+        }
+    }
 }

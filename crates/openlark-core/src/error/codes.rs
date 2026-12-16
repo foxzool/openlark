@@ -1408,6 +1408,10 @@ mod tests {
         for code in all_error_codes() {
             assert_eq!(ErrorCode::from_code(code.as_code()), *code, "{code:?}");
             assert!(!code.description().is_empty(), "{code:?} description");
+            assert!(
+                !code.detailed_description().is_empty(),
+                "{code:?} detailed_description"
+            );
             let _ = code.category();
             let _ = code.is_client_error();
             let _ = code.is_server_error();
