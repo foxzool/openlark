@@ -126,3 +126,56 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_eighteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_collaborator_batch_delete_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/task/v1/tasks/task_123/batch_delete_collaborator",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "collaborators": ["ou_1"] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        BatchDeleteTaskCollaboratorRequestV1::new(config.clone(), "task_123")
+            .id_list(vec!["ou_1"])
+            .execute()
+            .await
+            .expect("batch delete");
+        BatchDeleteTaskCollaboratorRequestV1::new(config, "task_123")
+            .id_list(vec!["ou_1"])
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("batch delete options");
+        assert!(
+            BatchDeleteTaskCollaboratorRequestV1::new(
+                Arc::new(Config::builder().app_id("a").app_secret("b").build()),
+                "task_123",
+            )
+            .execute()
+            .await
+            .is_err()
+        );
+        assert_eq!(
+            BatchDeleteTaskCollaboratorResponseV1::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

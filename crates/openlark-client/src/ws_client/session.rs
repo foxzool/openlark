@@ -530,3 +530,37 @@ mod offline_seventeenth_unit {
         assert!(session.take_connection_closed_if_idle().is_none());
     }
 }
+
+#[cfg(all(test, feature = "websocket"))]
+mod offline_eighteenth_unit {
+    use super::*;
+    use futures_util::SinkExt;
+    use tokio::io::duplex;
+    use tokio_tungstenite::WebSocketStream;
+    use tokio_tungstenite::tungstenite::protocol::Message;
+    use tokio_tungstenite::tungstenite::protocol::Role;
+
+    #[tokio::test]
+    async fn offline_session_rejects_text_frame_on_duplex() {
+        let (client_io, peer_io) = duplex(4096);
+        let conn = WebSocketStream::from_raw_socket(client_io, Role::Client, None).await;
+        let mut peer = WebSocketStream::from_raw_socket(peer_io, Role::Server, None).await;
+        let session = Session::new(
+            1,
+            super::super::client::ClientConfig { ping_interval: 30 },
+            conn,
+            super::super::EventDispatcherHandler::builder().build(),
+            SessionOptions {
+                heartbeat_timeout: Duration::from_secs(30),
+            },
+        );
+        let peer_task = tokio::spawn(async move {
+            let _ = peer.send(Message::Text("nope".into())).await;
+        });
+        let result = tokio::time::timeout(Duration::from_secs(5), session.run())
+            .await
+            .expect("session finished");
+        assert!(result.is_err());
+        peer_task.await.expect("peer");
+    }
+}

@@ -274,3 +274,55 @@ mod tests {
         assert_eq!(request.repo_id, Some("repo_abc".to_string()));
     }
 }
+
+#[cfg(test)]
+mod offline_eighteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_entity_search_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/lingo/v1/entities/search"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "entities": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        SearchEntityRequest::new(config.clone())
+            .query("词")
+            .classification_filter(ClassificationFilter {
+                include: Some(vec!["c1".to_string()]),
+                exclude: None,
+            })
+            .sources(vec![1])
+            .creators(vec!["ou".to_string()])
+            .page_size(10)
+            .page_token("tok")
+            .repo_id("repo")
+            .user_id_type(UserIdType::OpenId)
+            .execute()
+            .await
+            .expect("search");
+        SearchEntityRequest::new(config)
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("search options");
+        assert!(
+            SearchEntityRequest::new(Config::builder().app_id("a").app_secret("b").build())
+                .page_size(0)
+                .execute()
+                .await
+                .is_err()
+        );
+    }
+}

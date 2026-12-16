@@ -409,3 +409,92 @@ async fn offline_decode_flatten_text_and_custom() {
             .is_err()
     );
 }
+
+#[tokio::test]
+async fn offline_eighteenth_unit_remaining_decode_branches() {
+    use wiremock::{Mock, MockServer, ResponseTemplate, matchers::method};
+
+    let missing_msg = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "code": 0, "data": {"id": 1, "name": "n"}
+        })))
+        .mount(&missing_msg)
+        .await;
+    let decoded =
+        ResponseDecoder::handle_response::<SampleData>(get_response(&missing_msg).await, 1024)
+            .await
+            .expect("missing msg fallback");
+    assert!(decoded.is_success());
+
+    let bad_data = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "code": 0, "msg": "ok", "data": {"id": "nope"}
+        })))
+        .mount(&bad_data)
+        .await;
+    assert!(
+        ResponseDecoder::handle_response::<SampleData>(get_response(&bad_data).await, 1024)
+            .await
+            .is_err()
+    );
+
+    let flat_shape = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([1, 2])))
+        .mount(&flat_shape)
+        .await;
+    assert!(
+        ResponseDecoder::handle_response::<FlattenOk>(get_response(&flat_shape).await, 1024)
+            .await
+            .is_err()
+    );
+
+    let flat_mismatch = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "code": 0, "msg": "ok", "id": "nope"
+        })))
+        .mount(&flat_mismatch)
+        .await;
+    assert!(
+        ResponseDecoder::handle_response::<FlattenOk>(get_response(&flat_mismatch).await, 1024)
+            .await
+            .is_err()
+    );
+
+    #[derive(Debug)]
+    struct MissingText;
+    impl ApiResponseTrait for MissingText {
+        fn data_format() -> ResponseFormat {
+            ResponseFormat::Text
+        }
+    }
+    impl<'de> Deserialize<'de> for MissingText {
+        fn deserialize<D: serde::Deserializer<'de>>(_: D) -> Result<Self, D::Error> {
+            Err(serde::de::Error::custom("text only"))
+        }
+    }
+    let text = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("hello"))
+        .mount(&text)
+        .await;
+    assert!(
+        ResponseDecoder::handle_response::<MissingText>(get_response(&text).await, 1024)
+            .await
+            .is_err()
+    );
+
+    let big = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(b"0123456789".as_slice()))
+        .mount(&big)
+        .await;
+    assert!(
+        ResponseDecoder::handle_response::<BinFile>(get_response(&big).await, 4)
+            .await
+            .is_err()
+    );
+}

@@ -136,3 +136,44 @@ mod tests {
         let _ = request;
     }
 }
+
+#[cfg(test)]
+mod offline_eighteenth_unit {
+    use super::*;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_badge_grant_list_execute_and_filters() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(wiremock::matchers::path_regex(
+                r"^/open-apis/admin/v1/badges/b1/grants",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "items": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ListBadgeGrantRequestBuilder::new(config.clone())
+            .badge_id("b1")
+            .execute()
+            .await
+            .expect("list");
+        ListBadgeGrantRequestBuilder::new(config)
+            .badge_id("b1")
+            .page_size(10)
+            .page_token("tok")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("list options");
+        assert_eq!(ListBadgeGrantResponse::data_format(), ResponseFormat::Data);
+    }
+}

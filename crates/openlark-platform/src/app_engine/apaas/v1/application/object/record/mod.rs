@@ -100,3 +100,25 @@ impl RecordService {
         )
     }
 }
+
+#[cfg(test)]
+mod offline_eighteenth_unit {
+    use super::*;
+
+    #[test]
+    fn offline_record_service_accessors() {
+        let service = RecordService::new(
+            Config::builder().app_id("a").app_secret("b").build(),
+            "ns",
+            "obj",
+        );
+        let _ = service.create();
+        let _ = service.batch_create();
+        let _ = service.query("r1");
+        let _ = service.patch("r1");
+        let _ = service.delete("r1");
+        let _ = service.batch_delete();
+        let _ = service.batch_update();
+        let _ = service.batch_query();
+    }
+}

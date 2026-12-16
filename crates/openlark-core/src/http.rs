@@ -772,4 +772,124 @@ mod test {
                 .is_err()
         );
     }
+
+    #[tokio::test]
+    async fn offline_eighteenth_unit_request_typed_errors_and_stream_limit() {
+        let server = wiremock::MockServer::start().await;
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .and(wiremock::matchers::path("/open-apis/typed"))
+            .respond_with(
+                wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                    "code": 0, "msg": "success", "data": {}
+                })),
+            )
+            .mount(&server)
+            .await;
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .and(wiremock::matchers::path("/open-apis/denied"))
+            .respond_with(
+                wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                    "code": 999, "msg": "denied", "data": {}
+                })),
+            )
+            .mount(&server)
+            .await;
+        wiremock::Mock::given(wiremock::matchers::method("POST"))
+            .and(wiremock::matchers::path("/open-apis/upload"))
+            .respond_with(
+                wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                    "code": 0, "msg": "success", "data": {}
+                })),
+            )
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        crate::http::Transport::<OfflineEmpty>::request_typed(
+            crate::api::ApiRequest::<OfflineEmpty>::get("/open-apis/typed"),
+            &config,
+            None,
+            "typed",
+        )
+        .await
+        .expect("typed");
+        let denied = crate::http::Transport::<OfflineEmpty>::request(
+            crate::api::ApiRequest::<OfflineEmpty>::get("/open-apis/denied"),
+            &config,
+            Some(RequestOption::default()),
+        )
+        .await
+        .expect("business error envelope");
+        assert!(!denied.is_success());
+        crate::http::Transport::<OfflineEmpty>::request(
+            crate::api::ApiRequest::<OfflineEmpty>::post("/open-apis/upload")
+                .file_content(b"abc".to_vec()),
+            &config,
+            None,
+        )
+        .await
+        .expect("multipart");
+        let blank = Config::builder()
+            .app_id("")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .build();
+        assert!(
+            crate::http::Transport::<OfflineEmpty>::request(
+                crate::api::ApiRequest::<OfflineEmpty>::get("/open-apis/typed"),
+                &blank,
+                None,
+            )
+            .await
+            .is_err()
+        );
+        let down = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url("http://127.0.0.1:1")
+            .enable_token_cache(false)
+            .build();
+        assert!(
+            crate::http::Transport::<OfflineEmpty>::request(
+                crate::api::ApiRequest::<OfflineEmpty>::get("/open-apis/typed"),
+                &down,
+                None,
+            )
+            .await
+            .is_err()
+        );
+
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        tokio::spawn(async move {
+            let (mut sock, _) = listener.accept().await.expect("accept");
+            let mut buf = [0_u8; 1024];
+            let _ = sock.read(&mut buf).await;
+            let body = b"0123456789abcdef";
+            let header = format!(
+                "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n{:x}\r\n",
+                body.len()
+            );
+            sock.write_all(header.as_bytes()).await.expect("header");
+            sock.write_all(body).await.expect("body");
+            sock.write_all(b"\r\n0\r\n\r\n").await.expect("end");
+        });
+        let response = reqwest::Client::new()
+            .get(format!("http://{addr}/chunk"))
+            .send()
+            .await
+            .expect("chunked");
+        assert!(
+            crate::http::read_body_with_limit(response, 4)
+                .await
+                .is_err()
+        );
+    }
 }

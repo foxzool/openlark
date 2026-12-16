@@ -227,3 +227,50 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod offline_eighteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_patch_comment_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/drive/v1/files/file_token/comments/c1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        patch_comment(
+            PatchCommentRequest::new("file_token", "c1", true, "docx").user_id_type("open_id"),
+            &config,
+            Some(openlark_core::req_option::RequestOption::default()),
+        )
+        .await
+        .expect("patch");
+        patch_comment(
+            PatchCommentRequest::new("file_token", "c1", false, "docx"),
+            &config,
+            None,
+        )
+        .await
+        .expect("patch plain");
+        let blank = Config::builder().app_id("a").app_secret("b").build();
+        for request in [
+            PatchCommentRequest::new(" ", "c1", true, "docx"),
+            PatchCommentRequest::new("file_token", " ", true, "docx"),
+            PatchCommentRequest::new("file_token", "c1", true, " "),
+        ] {
+            assert!(patch_comment(request, &blank, None).await.is_err());
+        }
+    }
+}

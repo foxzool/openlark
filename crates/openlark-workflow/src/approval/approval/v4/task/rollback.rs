@@ -161,3 +161,53 @@ mod tests {
         assert_eq!(request.body.comment.as_deref(), Some("退回原因"));
     }
 }
+
+#[cfg(test)]
+mod offline_eighteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn ready(config: Arc<Config>) -> RollbackTaskRequestV4 {
+        RollbackTaskRequestV4::new(config)
+            .instance_code("ins")
+            .task_id("task")
+            .comment("退回")
+            .node_ids(vec!["n1".to_string()])
+            .user_id_type("open_id")
+    }
+
+    #[tokio::test]
+    async fn offline_task_rollback_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/approval/v4/tasks/rollback"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        ready(config.clone()).execute().await.expect("rollback");
+        ready(config)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("rollback options");
+        let blank = Arc::new(Config::builder().app_id("a").app_secret("b").build());
+        assert!(
+            RollbackTaskRequestV4::new(blank.clone())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(ready(blank).node_ids(Vec::new()).execute().await.is_err());
+        assert_eq!(RollbackTaskResponseV4::data_format(), ResponseFormat::Data);
+    }
+}
