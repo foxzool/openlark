@@ -232,18 +232,17 @@ mod tests {
 
     #[test]
     fn test_metric_detail_import_validation() {
-        let request = ImportRequest::new(create_test_config(), "   ".to_string(), "tk".to_string());
-        let result: SDKResult<()> = (|| {
+        let check = |semester_id: &str| -> SDKResult<()> {
+            let request = ImportRequest::new(
+                create_test_config(),
+                semester_id.to_string(),
+                "tk".to_string(),
+            );
             validate_required!(request.semester_id.trim(), "semester_id");
             Ok(())
-        })();
-        assert!(result.is_err());
-        let request = ImportRequest::new(create_test_config(), "sem".to_string(), "tk".to_string());
-        let ok: SDKResult<()> = (|| {
-            validate_required!(request.semester_id.trim(), "semester_id");
-            Ok(())
-        })();
-        assert!(ok.is_ok());
+        };
+        assert!(check("   ").is_err());
+        assert!(check("sem").is_ok());
     }
     /// 端到端：Builder→execute→Transport→mock→assert 响应解析 + 实际请求形状。
     #[tokio::test]

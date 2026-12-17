@@ -191,21 +191,14 @@ mod tests {
 
     #[test]
     fn test_payroll_save_validation() {
-        let request = SaveRequest::new(create_test_config(), "src".to_string(), Vec::new());
-        let result: SDKResult<()> = (|| {
+        let check = |records: Vec<_>| -> SDKResult<()> {
+            let request = SaveRequest::new(create_test_config(), "src".to_string(), records);
             validate_required!(request.source_code, "source_code");
             validate_required_list!(request.records, 50, "records 不能为空且不能超过 50 条");
             Ok(())
-        })();
-
-        assert!(result.is_err());
-        let request = SaveRequest::new(create_test_config(), "src".to_string(), build_records());
-        let ok: SDKResult<()> = (|| {
-            validate_required!(request.source_code, "source_code");
-            validate_required_list!(request.records, 50, "records 不能为空且不能超过 50 条");
-            Ok(())
-        })();
-        assert!(ok.is_ok());
+        };
+        assert!(check(Vec::new()).is_err());
+        assert!(check(build_records()).is_ok());
     }
 
     /// 端到端：Builder→execute→Transport→mock→assert 响应解析 + 实际请求形状。

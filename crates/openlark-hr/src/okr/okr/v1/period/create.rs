@@ -156,23 +156,17 @@ mod tests {
 
     #[test]
     fn test_okr_period_create_validation() {
-        let request =
-            CreateRequest::new(create_test_config(), " ".to_string(), "2022-01".to_string());
-        let result: SDKResult<()> = (|| {
+        let check = |period_rule_id: &str| -> SDKResult<()> {
+            let request = CreateRequest::new(
+                create_test_config(),
+                period_rule_id.to_string(),
+                "2022-01".to_string(),
+            );
             validate_required!(request.period_rule_id.trim(), "周期规则 ID 不能为空");
             Ok(())
-        })();
-        assert!(result.is_err());
-        let request = CreateRequest::new(
-            create_test_config(),
-            "rule".to_string(),
-            "2022-01".to_string(),
-        );
-        let ok: SDKResult<()> = (|| {
-            validate_required!(request.period_rule_id.trim(), "周期规则 ID 不能为空");
-            Ok(())
-        })();
-        assert!(ok.is_ok());
+        };
+        assert!(check(" ").is_err());
+        assert!(check("rule").is_ok());
     }
     /// 端到端：Builder→execute→Transport→mock→assert 响应解析 + 实际请求形状。
     #[tokio::test]

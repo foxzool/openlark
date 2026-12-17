@@ -185,19 +185,13 @@ mod tests {
 
     #[test]
     fn test_company_create_validation() {
-        let request = CreateRequest::new(create_test_config()).name("  ".to_string());
-        let result: SDKResult<()> = (|| {
+        let check = |name: &str| -> SDKResult<()> {
+            let request = CreateRequest::new(create_test_config()).name(name.to_string());
             validate_required!(request.name.trim(), "公司名称不能为空");
             Ok(())
-        })();
-
-        assert!(result.is_err());
-        let request = CreateRequest::new(create_test_config()).name("Acme".to_string());
-        let ok: SDKResult<()> = (|| {
-            validate_required!(request.name.trim(), "公司名称不能为空");
-            Ok(())
-        })();
-        assert!(ok.is_ok());
+        };
+        assert!(check("  ").is_err());
+        assert!(check("Acme").is_ok());
     }
 }
 
