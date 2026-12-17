@@ -89,16 +89,14 @@ impl SearchRequest {
         if let Some(user_id_type) = self.user_id_type {
             request = request.query("user_id_type", user_id_type);
         }
-        request = request.body(
-            serde_json::to_value(SearchRequestBody {
+        request = request.body(crate::common::serialize_request_body_field(
+            "request_body",
+            &SearchRequestBody {
                 talent_id: self.talent_id,
                 start_time: self.start_time,
                 end_time: self.end_time,
-            })
-            .map_err(|e| {
-                error::validation_error("request_body", format!("无法序列化请求体: {e}"))
-            })?,
-        );
+            },
+        )?);
 
         Transport::request_typed(
             request,

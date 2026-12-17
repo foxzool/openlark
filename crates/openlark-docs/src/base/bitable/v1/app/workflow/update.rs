@@ -94,12 +94,12 @@ impl UpdateWorkflowRequest {
         validate_required!(self.workflow_id, "workflow_id 不能为空");
 
         let api_endpoint = BitableApiV1::WorkflowUpdate(self.app_token, self.workflow_id);
-        let body = serde_json::to_value(&UpdateWorkflowBody {
-            status: self.status,
-        })
-        .map_err(|e| {
-            openlark_core::error::serialization_error("序列化更新自动化流程请求体失败", Some(e))
-        })?;
+        let body = crate::common::serialize_request_body(
+            "序列化更新自动化流程请求体失败",
+            &UpdateWorkflowBody {
+                status: self.status,
+            },
+        )?;
 
         let api_request: ApiRequest<UpdateWorkflowResponse> = api_endpoint.to_request().body(body);
 

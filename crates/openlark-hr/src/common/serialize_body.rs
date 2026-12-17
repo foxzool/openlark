@@ -23,6 +23,15 @@ pub(crate) fn serialize_query_array<T: Serialize>(
         .map_err(|e| validation_error(field, format!("无法序列化数组查询参数: {e}")))
 }
 
+/// 将请求体序列化为 JSON Value；`field` 保留历史 validation_error 字段名（hire referral 等）。
+pub(crate) fn serialize_request_body_field<T: Serialize>(
+    field: &'static str,
+    body: &T,
+) -> SDKResult<Value> {
+    serde_json::to_value(body)
+        .map_err(|e| validation_error(field, format!("无法序列化请求体: {e}")))
+}
+
 #[cfg(test)]
 mod offline_unit102 {
     use super::serialize_request_body;
@@ -84,5 +93,38 @@ mod offline_unit114_query {
     fn serialize_query_array_ok_for_plain_list() {
         let s = serialize_query_array("ids", &vec!["a", "b"]).expect("ok");
         assert_eq!(s, r#"["a","b"]"#);
+    }
+}
+
+#[cfg(test)]
+mod offline_unit115_field {
+    use super::serialize_request_body_field;
+    use serde::ser::{Error as _, Serialize, Serializer};
+
+    struct FailSerialize;
+    impl Serialize for FailSerialize {
+        fn serialize<S: Serializer>(&self, _serializer: S) -> Result<S::Ok, S::Error> {
+            Err(S::Error::custom(
+                "unit115 forced body field serialize failure",
+            ))
+        }
+    }
+
+    #[test]
+    fn serialize_request_body_field_falls_back_on_serialize_err() {
+        let err =
+            serialize_request_body_field("request_body", &FailSerialize).expect_err("should fail");
+        let msg = err.to_string();
+        assert!(
+            msg.contains("无法序列化请求体") || msg.contains("request_body"),
+            "{msg}"
+        );
+    }
+
+    #[test]
+    fn serialize_request_body_field_ok_for_plain_map() {
+        let v =
+            serialize_request_body_field("request_body", &serde_json::json!({"a": 1})).expect("ok");
+        assert_eq!(v["a"], 1);
     }
 }

@@ -84,15 +84,13 @@ impl CreateRequest {
         }
 
         let request = ApiRequest::<CreateResponse>::post("/open-apis/hire/v1/referral_account")
-            .body(
-                serde_json::to_value(CreateRequestBody {
+            .body(crate::common::serialize_request_body_field(
+                "request_body",
+                &CreateRequestBody {
                     mobile: self.mobile,
                     email: self.email,
-                })
-                .map_err(|e| {
-                    error::validation_error("request_body", format!("无法序列化请求体: {e}"))
-                })?,
-            );
+                },
+            )?);
 
         Transport::request_typed(
             request,

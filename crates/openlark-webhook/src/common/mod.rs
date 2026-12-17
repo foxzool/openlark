@@ -9,5 +9,7 @@ pub mod error;
 /// Webhook 输入参数校验工具。
 pub mod validation;
 
+#[cfg(feature = "robot")]
 pub(crate) mod serialize_body;
+#[cfg(feature = "robot")]
 pub(crate) use serialize_body::serialize_content_or_empty;

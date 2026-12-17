@@ -120,16 +120,14 @@ impl ReconciliationRequest {
         let request = ApiRequest::<ReconciliationResponse>::post(
             "/open-apis/hire/v1/referral_account/reconciliation",
         )
-        .body(
-            serde_json::to_value(ReconciliationRequestBody {
+        .body(crate::common::serialize_request_body_field(
+            "request_body",
+            &ReconciliationRequestBody {
                 start_trans_time: self.start_trans_time,
                 end_trans_time: self.end_trans_time,
                 trade_details: self.trade_details,
-            })
-            .map_err(|e| {
-                error::validation_error("request_body", format!("无法序列化请求体: {e}"))
-            })?,
-        );
+            },
+        )?);
 
         Transport::request_typed(
             request,
