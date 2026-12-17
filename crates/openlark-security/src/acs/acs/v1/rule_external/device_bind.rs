@@ -182,4 +182,19 @@ mod offline_fifty_third_reachable {
             .execute()
             .await;
     }
+
+    #[tokio::test]
+    async fn unit63_over_limit_list_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = BindDeviceToRuleRequest::new(config)
+            .device_id("dev_1")
+            .rule_ids((0..10001).map(|i| format!("r{i}")).collect())
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("rule_ids"), "{err}");
+    }
 }

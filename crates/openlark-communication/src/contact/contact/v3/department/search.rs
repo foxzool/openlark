@@ -256,4 +256,17 @@ mod offline_sixteenth_unit {
                 .is_err()
         );
     }
+
+    #[tokio::test]
+    async fn unit63_blank_query_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = SearchDepartmentsRequest::new(config)
+            .execute(SearchDepartmentsBody::new("  "))
+            .await
+            .expect_err("blank query");
+        assert!(err.to_string().contains("query"), "{err}");
+    }
 }

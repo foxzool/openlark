@@ -179,4 +179,18 @@ mod offline_fifty_third_reachable {
             .execute()
             .await;
     }
+
+    #[tokio::test]
+    async fn unit63_over_limit_list_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = SearchUserMigrationsRequest::new(config)
+            .user_ids((0..501).map(|i| format!("u{i}")).collect())
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("user_ids"), "{err}");
+    }
 }

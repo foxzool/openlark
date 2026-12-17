@@ -331,4 +331,68 @@ mod offline_fifty_fourth_reachable {
         assert!(condition.to_string().contains("condition.items"));
         assert!(condition.to_string().contains("不能为空"));
     }
+
+    #[tokio::test]
+    async fn unit63_over_limit_condition_items_are_rejected() {
+        let config = std::sync::Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let items = (0..33)
+            .map(|_| MailboxRuleConditionItem {
+                r#type: 1,
+                operator: Some(1),
+                input: Some("a@example.com".to_string()),
+            })
+            .collect();
+        let err = UpdateMailboxRuleRequest::new(config, "umb_001", "r_001")
+            .name("规则63")
+            .condition(MailboxRuleCondition {
+                match_type: 1,
+                items,
+            })
+            .action(MailboxRuleAction {
+                items: vec![MailboxRuleActionItem {
+                    r#type: 1,
+                    input: None,
+                }],
+            })
+            .execute()
+            .await
+            .expect_err("over limit conditions");
+        assert!(err.to_string().contains("condition.items"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn unit63_over_limit_action_items_are_rejected() {
+        let config = std::sync::Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let items = (0..33)
+            .map(|_| MailboxRuleActionItem {
+                r#type: 1,
+                input: None,
+            })
+            .collect();
+        let err = UpdateMailboxRuleRequest::new(config, "umb_001", "r_001")
+            .name("规则63")
+            .condition(MailboxRuleCondition {
+                match_type: 1,
+                items: vec![MailboxRuleConditionItem {
+                    r#type: 1,
+                    operator: Some(1),
+                    input: Some("a@example.com".to_string()),
+                }],
+            })
+            .action(MailboxRuleAction { items })
+            .execute()
+            .await
+            .expect_err("over limit actions");
+        assert!(err.to_string().contains("action.items"), "{err}");
+    }
 }

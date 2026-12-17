@@ -307,4 +307,19 @@ mod offline_forty_third_unit {
             .await
             .expect("options");
     }
+
+    #[tokio::test]
+    async fn unit63_over_limit_list_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = EmployeeMgetRequestBuilder::new(config)
+            .employee_ids((0..101).map(|i| format!("e{i}")))
+            .required_fields(["name"])
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("employee_ids"), "{err}");
+    }
 }

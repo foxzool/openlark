@@ -265,4 +265,21 @@ mod offline_eighteenth_unit {
         );
         let _ = UrgentPhoneBody::default();
     }
+
+    #[tokio::test]
+    async fn unit63_over_limit_list_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = UrgentPhoneRequest::new(config)
+            .message_id("msg_63")
+            .user_id_type(UserIdType::OpenId)
+            .execute(
+                UrgentPhoneBody::new().user_id_list((0..201).map(|i| format!("ou_{i}")).collect()),
+            )
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("user_id_list"), "{err}");
+    }
 }

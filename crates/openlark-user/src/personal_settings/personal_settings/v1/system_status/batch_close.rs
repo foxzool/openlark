@@ -173,4 +173,20 @@ mod tests {
         assert_eq!(sent["user_list"].as_array().unwrap().len(), 2);
         assert!(sent.get("user_ids").is_none());
     }
+
+    #[tokio::test]
+    async fn unit63_over_limit_list_is_rejected() {
+        let config = std::sync::Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let err = BatchCloseSystemStatusRequest::new(config, "ss_001")
+            .user_list((0..51).map(|i| format!("ou_{i}")).collect())
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("user_list"), "{err}");
+    }
 }

@@ -243,4 +243,22 @@ mod offline_sixteenth_unit {
         );
         assert_eq!(AddSignTaskResponseV4::data_format(), ResponseFormat::Data);
     }
+
+    #[tokio::test]
+    async fn unit63_over_limit_list_is_rejected() {
+        let config = std::sync::Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let err = AddSignTaskRequestV4::new(config)
+            .instance_code("inst")
+            .task_id("task_1")
+            .add_sign_user_ids((0..1001).map(|i| format!("ou_{i}")).collect())
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("加签处理人"), "{err}");
+    }
 }

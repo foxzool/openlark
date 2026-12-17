@@ -215,4 +215,26 @@ mod offline_forty_eighth_unit {
             )
             .await;
     }
+
+    #[tokio::test]
+    async fn unit63_over_limit_list_is_rejected() {
+        let config = std::sync::Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let users = (0..51)
+            .map(|i| SystemStatusUserOpenParam {
+                user_id: format!("ou_{i}"),
+                end_time: "1700000000".to_string(),
+            })
+            .collect();
+        let err = SystemStatusBatchOpenRequest::new(config, "ss_001")
+            .user_list(users)
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("user_list"), "{err}");
+    }
 }

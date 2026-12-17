@@ -143,4 +143,22 @@ mod tests {
             .expect_err("attachment_ids 为空应报错");
         assert!(err.to_string().contains("attachment_ids"));
     }
+
+    #[tokio::test]
+    async fn unit63_over_limit_list_is_rejected() {
+        let config = std::sync::Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let err = UserMailboxTemplateAttachmentDownloadUrlRequest::new(config)
+            .user_mailbox_id("umb_001")
+            .template_id("tpl_001")
+            .attachment_ids((0..21).map(|i| format!("att{i}")).collect())
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("attachment_ids"), "{err}");
+    }
 }

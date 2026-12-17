@@ -280,4 +280,27 @@ mod offline_thirty_eighth_unit {
             .await
             .expect("options");
     }
+
+    #[tokio::test]
+    async fn unit63_over_limit_list_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let roles = (0..101)
+            .map(|i| TableRole {
+                table_perm: 1,
+                table_id: Some(format!("tbl{i}")),
+                ..Default::default()
+            })
+            .collect();
+        let err = Create::new(config)
+            .app_token("app001")
+            .role_name("角色")
+            .table_roles(roles)
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("table_roles"), "{err}");
+    }
 }

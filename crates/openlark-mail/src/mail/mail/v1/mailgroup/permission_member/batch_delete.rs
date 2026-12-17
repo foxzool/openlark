@@ -136,4 +136,23 @@ mod tests {
             serde_json::from_slice(&received[0].body).expect("请求体应为 JSON");
         assert_eq!(body, json!({ "permission_member_id_list": ["pm1"] }));
     }
+
+    #[tokio::test]
+    async fn unit63_over_limit_list_is_rejected() {
+        let config = std::sync::Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let err = BatchDeleteMailGroupPermissionMemberRequest::new(config, "group_001")
+            .permission_member_id_list((0..201).map(|i| format!("pm{i}")).collect())
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(
+            err.to_string().contains("permission_member_id_list"),
+            "{err}"
+        );
+    }
 }

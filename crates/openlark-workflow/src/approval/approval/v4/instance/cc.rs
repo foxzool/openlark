@@ -245,4 +245,23 @@ mod offline_thirteenth_unit {
         assert_eq!(CcInstanceResponseV4::data_format(), ResponseFormat::Data);
         assert!(CcInstanceResponseV4::empty_success().is_some());
     }
+
+    #[tokio::test]
+    async fn unit63_over_limit_list_is_rejected() {
+        let config = std::sync::Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let err = CcInstanceRequestV4::new(config)
+            .approval_code("appr")
+            .instance_code("inst")
+            .user_id("ou_1")
+            .cc_user_ids((0..1001).map(|i| format!("ou_{i}")).collect())
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("被抄送人"), "{err}");
+    }
 }

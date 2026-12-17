@@ -142,4 +142,25 @@ mod tests {
             json!({ "mailgroup_manager_list": [ { "user_id": "m1" } ] })
         );
     }
+
+    #[tokio::test]
+    async fn unit63_over_limit_list_is_rejected() {
+        let config = std::sync::Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let list = (0..201)
+            .map(|i| MailgroupManager {
+                user_id: format!("m{i}"),
+            })
+            .collect();
+        let err = BatchDeleteMailGroupManagerRequest::new(config, "group_001")
+            .mailgroup_manager_list(list)
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("mailgroup_manager_list"), "{err}");
+    }
 }

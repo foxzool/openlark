@@ -207,4 +207,19 @@ mod offline_fifty_third_reachable {
             .execute()
             .await;
     }
+
+    #[tokio::test]
+    async fn unit63_over_limit_list_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = CcTaskRequestBuilder::new(config, "task_001")
+            .operator_user_id("u_000")
+            .cc_user_ids((0..11).map(|i| format!("u_{i}")))
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("抄送用户ID列表"), "{err}");
+    }
 }

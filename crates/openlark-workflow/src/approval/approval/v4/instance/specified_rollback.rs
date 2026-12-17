@@ -251,4 +251,22 @@ mod offline_fifteenth_unit {
             ResponseFormat::Data
         );
     }
+
+    #[tokio::test]
+    async fn unit63_over_limit_list_is_rejected() {
+        let config = std::sync::Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let err = SpecifiedRollbackRequestV4::new(config)
+            .user_id("ou_1")
+            .task_id("task_1")
+            .task_def_key_list((0..101).map(|i| format!("node{i}")).collect())
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("node_key"), "{err}");
+    }
 }

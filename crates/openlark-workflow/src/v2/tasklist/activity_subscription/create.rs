@@ -241,4 +241,29 @@ mod offline_nineteenth_unit {
             ResponseFormat::Data
         );
     }
+
+    #[tokio::test]
+    async fn unit63_over_limit_list_is_rejected() {
+        let config = std::sync::Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let subscribers = (0..51)
+            .map(|i| TasklistMemberDetail {
+                id: Some(format!("oc_{i}")),
+                r#type: Some("chat".to_string()),
+                ..Default::default()
+            })
+            .collect();
+        let err = CreateActivitySubscriptionRequest::new(config, "tl_1")
+            .name("n")
+            .subscribers(subscribers)
+            .include_keys(vec![1])
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("subscribers"), "{err}");
+    }
 }

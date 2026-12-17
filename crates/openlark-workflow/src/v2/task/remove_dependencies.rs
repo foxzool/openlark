@@ -256,4 +256,25 @@ mod offline_twenty_fourth_unit {
             ResponseFormat::Data
         );
     }
+
+    #[tokio::test]
+    async fn unit63_over_limit_list_is_rejected() {
+        let config = std::sync::Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let deps = (0..51)
+            .map(|i| TaskDependencyInput {
+                task_guid: format!("dep{i}"),
+            })
+            .collect();
+        let err = RemoveDependenciesRequest::new(config, "task_123")
+            .dependencies(deps)
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("依赖列表"), "{err}");
+    }
 }

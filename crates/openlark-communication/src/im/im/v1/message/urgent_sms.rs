@@ -267,4 +267,21 @@ mod offline_twentieth_unit {
         let _ = UrgentSmsBody::default();
         assert_eq!(UrgentSmsResponse::data_format(), ResponseFormat::Data);
     }
+
+    #[tokio::test]
+    async fn unit63_over_limit_list_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = UrgentSmsRequest::new(config)
+            .message_id("msg_63")
+            .user_id_type(UserIdType::OpenId)
+            .execute(
+                UrgentSmsBody::new().user_id_list((0..201).map(|i| format!("ou_{i}")).collect()),
+            )
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("user_id_list"), "{err}");
+    }
 }
