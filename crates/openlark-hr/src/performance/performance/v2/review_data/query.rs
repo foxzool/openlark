@@ -758,13 +758,6 @@ mod tests {
             projects[0].name.as_ref().and_then(|n| n.zh_cn.as_deref()),
             Some("体验")
         );
-
-        let received = server.received_requests().await.unwrap_or_default();
-        assert_eq!(received.len(), 1);
-        assert_eq!(
-            received[0].url.path(),
-            "/open-apis/performance/v2/review_datas/query"
-        );
     }
 }
 

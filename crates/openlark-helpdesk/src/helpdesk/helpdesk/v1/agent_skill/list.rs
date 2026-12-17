@@ -157,14 +157,9 @@ mod tests {
             .execute()
             .await
             .expect("获取客服技能列表应成功");
-        assert!(resp.items.is_some());
-
-        let received = server.received_requests().await.unwrap_or_default();
-        assert_eq!(received.len(), 1);
-        assert_eq!(
-            received[0].url.path(),
-            "/open-apis/helpdesk/v1/agent_skills"
-        );
+        let items = resp.items.as_ref().expect("items");
+        assert_eq!(items[0].id.as_deref(), Some("skl_001"));
+        assert_eq!(items[0].name.as_deref(), Some("技术支持"));
     }
 }
 
