@@ -64,5 +64,8 @@ mod offline_next_unit {
         assert_capability_catalog_unique! {
             { feature: "auth", field: auth }
         }
+        assert!(__catalog_str_eq("auth", "auth"));
+        assert!(!__catalog_str_eq("auth", "docs"));
+        assert!(!__catalog_str_eq("hr", "docs"));
     }
 }
