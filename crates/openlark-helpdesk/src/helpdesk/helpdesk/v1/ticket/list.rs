@@ -150,3 +150,47 @@ mod tests {
         assert_eq!(received[0].url.path(), "/open-apis/helpdesk/v1/tickets");
     }
 }
+
+#[cfg(test)]
+mod unit82_ticket_list_without_optional_query {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit82_ticket_list_without_optional_query() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/helpdesk/v1/tickets"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "tickets": [
+                        { "ticket_id": "tk_082", "title": "无分页工单", "status": "open" }
+                    ]
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let resp = TicketListRequest::new(config)
+            .execute()
+            .await
+            .expect("ticket list without optional query");
+        assert_eq!(resp.tickets[0].ticket_id, "tk_082");
+        assert_eq!(resp.tickets[0].title, "无分页工单");
+        assert_eq!(resp.tickets[0].status, "open");
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("page_size="), "{query}");
+        assert!(!query.contains("page_token="), "{query}");
+    }
+}

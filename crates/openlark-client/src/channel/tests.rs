@@ -2469,3 +2469,16 @@ async fn unit71_reconnect_loop_returns_when_already_stopped() {
         ]
     );
 }
+
+#[tokio::test]
+async fn unit82_card_stream_close_without_done_receiver() {
+    let stream = super::CardStream {
+        message_id: MessageId::new("om_unit82").expect("id"),
+        tx: Mutex::new(None),
+        done: Mutex::new(None),
+        closed: AtomicBool::new(false),
+    };
+    stream.close().await.expect("close without done receiver");
+    stream.close().await.expect("close again");
+    assert!(stream.closed.load(Ordering::Acquire));
+}
