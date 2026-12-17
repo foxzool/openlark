@@ -111,3 +111,6 @@ mod tests {
         );
     }
 }
+
+pub(crate) mod serialize_body;
+pub(crate) use serialize_body::serialize_request_body;

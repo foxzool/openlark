@@ -126,12 +126,7 @@ impl SetBotMenuRequest {
             user_id: self.user_id,
             bot_menu,
         };
-        let payload = serde_json::to_value(&body).map_err(|err| {
-            openlark_core::error::validation_error(
-                "创建千人千面菜单",
-                format!("请求体序列化失败: {err}"),
-            )
-        })?;
+        let payload = crate::common::serialize_request_body("创建千人千面菜单", &body)?;
         let req: ApiRequest<SetBotMenuResponse> = ApiRequest::post(BOT_V3_BOT_MENU)
             .with_supported_access_token_types(vec![AccessTokenType::Tenant])
             .query_opt("user_id_type", self.user_id_type)

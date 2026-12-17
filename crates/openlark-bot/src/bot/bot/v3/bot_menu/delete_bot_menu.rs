@@ -78,12 +78,7 @@ impl DeleteBotMenuRequest {
         let body = DeleteBotMenuBody {
             user_id: self.user_id,
         };
-        let payload = serde_json::to_value(&body).map_err(|err| {
-            openlark_core::error::validation_error(
-                "删除千人千面菜单",
-                format!("请求体序列化失败: {err}"),
-            )
-        })?;
+        let payload = crate::common::serialize_request_body("删除千人千面菜单", &body)?;
         let req: ApiRequest<DeleteBotMenuResponse> = ApiRequest::delete(BOT_V3_BOT_MENU)
             .with_supported_access_token_types(vec![AccessTokenType::Tenant])
             .query_opt("user_id_type", self.user_id_type)

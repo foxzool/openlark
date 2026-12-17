@@ -86,9 +86,7 @@ impl CreateTaskFollowerRequestV1 {
             crate::common::api_endpoints::TaskApiV1::TaskFollowerCreate(self.task_id.clone());
         let mut request = ApiRequest::<CreateTaskFollowerResponseV1>::post(api_endpoint.to_url());
 
-        let body_json = serde_json::to_value(&self.body).map_err(|e| {
-            openlark_core::error::validation_error("序列化请求体失败", e.to_string().as_str())
-        })?;
+        let body_json = crate::common::serialize_request_body(&self.body)?;
 
         request = request.body(body_json);
 
