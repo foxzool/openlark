@@ -818,11 +818,9 @@ async fn transport_custom_unimplemented_returns_error() {
     let err = Transport::<UnimplementedCustom>::request(req, &config, Some(no_auth_option()))
         .await
         .expect_err("unimplemented custom must not fall through to Data");
-    assert!(
-        err.to_string().to_lowercase().contains("custom")
-            || err.to_string().contains("from_custom"),
-        "got: {err}"
-    );
+    let mentions_custom = err.to_string().to_lowercase().contains("custom");
+    let mentions_from_custom = err.to_string().contains("from_custom");
+    assert!(mentions_custom || mentions_from_custom, "got: {err}");
 }
 
 /// raw 路径：HTTP 非 2xx 不得伪装为 code=0 成功（Codex #451 Spec High）。

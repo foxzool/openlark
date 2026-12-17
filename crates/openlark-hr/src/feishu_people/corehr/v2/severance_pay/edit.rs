@@ -287,3 +287,24 @@ mod offline_fifty_third_reachable {
         assert!(err.to_string().contains("update_data"), "{err}");
     }
 }
+
+#[cfg(test)]
+mod offline_sixty_sixth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn unit66_blank_operator_id_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = EditRequest::new(config)
+            .severance_pay_id("sp1")
+            .operator_id(" ")
+            .update_data(Vec::new())
+            .execute()
+            .await
+            .expect_err("blank operator");
+        assert!(err.to_string().contains("operator_id"), "{err}");
+    }
+}

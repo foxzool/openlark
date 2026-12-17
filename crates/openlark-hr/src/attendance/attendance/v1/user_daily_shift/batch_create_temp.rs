@@ -332,10 +332,9 @@ mod offline_forty_eighth_unit {
             .execute()
             .await
             .expect_err("empty shifts");
-        assert!(
-            err.to_string().contains("user_tmp_daily_shifts")
-                || err.to_string().contains("不能为空")
-        );
+        let mentions_field = err.to_string().contains("user_tmp_daily_shifts");
+        let mentions_empty = err.to_string().contains("不能为空");
+        assert!(mentions_field || mentions_empty);
     }
 }
 

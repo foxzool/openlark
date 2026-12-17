@@ -214,6 +214,15 @@ fn auth_handler_lives_under_auth_acquisition_not_request_execution() {
 }
 
 #[test]
+fn unit66_strip_rust_comments_removes_line_and_block_comments() {
+    let stripped = strip_rust_comments("let a = 1; // line\n/* block */\nlet b = 2;\n");
+    assert!(stripped.contains("let a = 1;"));
+    assert!(stripped.contains("let b = 2;"));
+    assert!(!stripped.contains("line"));
+    assert!(!stripped.contains("block"));
+}
+
+#[test]
 fn adr0002_status_is_accepted() {
     let adr = repo_root().join("docs/adr/0002-auth-concern-concentration.md");
     let text = read(&adr);

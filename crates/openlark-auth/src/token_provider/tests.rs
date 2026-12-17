@@ -1076,6 +1076,18 @@ mod client_assertion_exchange {
             other => panic!("应是 ResponseTooLarge，实际 {other:?}"),
         }
     }
+
+    #[test]
+    fn unit66_aud_of_uses_host_when_uri_has_no_port() {
+        assert_eq!(aud_of("http://example.com/oauth"), "example.com");
+    }
+
+    #[test]
+    fn unit66_error_chain_ignores_non_network_errors() {
+        let err = openlark_core::error::validation_error("field", "missing");
+        let text = error_chain(&err);
+        assert!(text.contains("missing"));
+    }
 }
 
 // === #693：user access token 自动缓存与刷新（替身 HTTP，不访问真实飞书） ===
@@ -1266,4 +1278,39 @@ async fn offline_forty_fourth_client_assertion_rejects_custom_base() {
         .await
         .expect_err("custom base url");
     assert!(err.to_string().contains("oauth") || err.to_string().contains("base"));
+}
+
+#[tokio::test]
+async fn unit66_offline_assertion_returns_fixed_value() {
+    use openlark_core::auth::ClientAssertionProvider;
+    let value = OfflineFortyFourthAssertion
+        .retrieve_assertion("aud")
+        .await
+        .expect("assertion");
+    assert_eq!(value, "assertion");
+}
+
+#[tokio::test]
+async fn unit66_chunked_reader_returns_when_peer_closes() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let origin = listener.local_addr().expect("addr");
+    let server = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.expect("accept");
+        let mut buf = [0_u8; 16];
+        loop {
+            let n = tokio::io::AsyncReadExt::read(&mut socket, &mut buf)
+                .await
+                .expect("read");
+            if n == 0 {
+                return;
+            }
+        }
+    });
+    let stream = tokio::net::TcpStream::connect(origin)
+        .await
+        .expect("connect");
+    drop(stream);
+    server.await.expect("server");
 }

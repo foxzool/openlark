@@ -157,3 +157,18 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_sixty_sixth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn unit66_blank_room_level_id_is_rejected() {
+        let err = GetRoomLevelRequest::new(Config::default())
+            .room_level_id("  ")
+            .execute()
+            .await
+            .expect_err("blank room level");
+        assert!(err.to_string().contains("会议室层级"));
+    }
+}

@@ -235,6 +235,21 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn unit66_submit_rejects_missing_reason_after_required_prefix() {
+        let err = SubmitRequest::new(Config::default())
+            .employment_id("emp")
+            .offboarding_date("2026-08-26")
+            .execute()
+            .await
+            .expect_err("missing reason");
+        assert!(
+            err.to_string()
+                .contains("offboarding_reason_unique_identifier"),
+            "{err}"
+        );
+    }
+
+    #[tokio::test]
     async fn submit_posts_tenant_body_and_reads_process() {
         let server = MockServer::start().await;
         Mock::given(method("POST"))

@@ -415,3 +415,67 @@ mod offline_fifteenth_unit {
         assert_eq!(QueryResponse::data_format(), ResponseFormat::Data);
     }
 }
+
+#[cfg(test)]
+mod offline_sixty_sixth_unit {
+    use super::*;
+
+    fn cfg() -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit66_query_rejects_optional_fields_that_fail_validation() {
+        let too_many = vec!["id".to_string(); 101];
+        let pay_ids = QueryRequest::new(cfg())
+            .page_size(10)
+            .severance_pay_ids(too_many.clone())
+            .execute()
+            .await
+            .expect_err("severance_pay_ids");
+        assert!(pay_ids.to_string().contains("severance_pay_ids"));
+
+        let statuses = QueryRequest::new(cfg())
+            .page_size(10)
+            .statuses(too_many.clone())
+            .execute()
+            .await
+            .expect_err("statuses");
+        assert!(statuses.to_string().contains("statuses"));
+
+        let calc = QueryRequest::new(cfg())
+            .page_size(10)
+            .calculate_statuses(too_many)
+            .execute()
+            .await
+            .expect_err("calculate_statuses");
+        assert!(calc.to_string().contains("calculate_statuses"));
+
+        let start = QueryRequest::new(cfg())
+            .page_size(10)
+            .apply_initiating_time_start(" ")
+            .execute()
+            .await
+            .expect_err("blank start");
+        assert!(start.to_string().contains("apply_initiating_time_start"));
+
+        let end = QueryRequest::new(cfg())
+            .page_size(10)
+            .apply_initiating_time_end(" ")
+            .execute()
+            .await
+            .expect_err("blank end");
+        assert!(end.to_string().contains("apply_initiating_time_end"));
+
+        let fields = QueryRequest::new(cfg())
+            .page_size(10)
+            .select_fields(vec!["f".to_string(); 1001])
+            .execute()
+            .await
+            .expect_err("select_fields");
+        assert!(fields.to_string().contains("select_fields"));
+    }
+}

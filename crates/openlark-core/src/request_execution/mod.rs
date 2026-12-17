@@ -623,4 +623,17 @@ mod offline_fifty_first_unit {
                 .expect("options request");
         assert_eq!(built.method(), reqwest::Method::OPTIONS);
     }
+
+    #[tokio::test]
+    async fn unit66_multipart_build_rejects_non_object_body() {
+        let config = cfg("https://open.feishu.cn");
+        let option = RequestOption::default();
+        let mut req = ApiRequest::<()>::post("https://open.feishu.cn/open-apis/test")
+            .file_content(b"abc".to_vec())
+            .body(crate::api::RequestData::Text("not-json".to_string()));
+        let err = UnifiedRequestBuilder::build(&mut req, AccessTokenType::None, &config, &option)
+            .await
+            .expect_err("multipart body");
+        assert!(!err.to_string().is_empty());
+    }
 }

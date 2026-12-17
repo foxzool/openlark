@@ -840,9 +840,9 @@ mod offline_fifty_fourth_unit {
             .execute()
             .await
             .expect_err("empty stages");
-        assert!(
-            empty.to_string().contains("stage_types") || empty.to_string().contains("不能为空")
-        );
+        let empty_mentions_field = empty.to_string().contains("stage_types");
+        let empty_mentions_blank = empty.to_string().contains("不能为空");
+        assert!(empty_mentions_field || empty_mentions_blank);
         let users = QueryRequest::new(cfg())
             .start_time("1".to_string())
             .end_time("2".to_string())
@@ -850,10 +850,9 @@ mod offline_fifty_fourth_unit {
             .execute()
             .await
             .expect_err("empty users");
-        assert!(
-            users.to_string().contains("reviewee_user_id_list")
-                || users.to_string().contains("不能为空")
-        );
+        let users_mention_field = users.to_string().contains("reviewee_user_id_list");
+        let users_mention_blank = users.to_string().contains("不能为空");
+        assert!(users_mention_field || users_mention_blank);
     }
 
     #[tokio::test]

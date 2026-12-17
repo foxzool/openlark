@@ -1753,3 +1753,64 @@ async fn unit65_ensure_workers_swap_loser_returns_ok() {
         }
     }
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn unit66_channel_with_runs_message_handler() {
+    let channel = channel_with(FakeOutbound::recording());
+    let _ = channel.inner.bot.set("ou_bot".to_string());
+    channel.ensure_workers().expect("workers");
+    channel
+        .on_im(text_message("om_unit66", "p2p", "user-dm", Vec::new()))
+        .expect("dispatch");
+    tokio::time::sleep(Duration::from_millis(40)).await;
+}
+
+#[tokio::test]
+async fn unit66_reconnect_loop_sleeps_after_closed_session() {
+    let stopped = AtomicBool::new(false);
+    let opens = AtomicUsize::new(0);
+    let mut slept = false;
+    let result = super::reconnect_loop(
+        || {
+            let n = opens.fetch_add(1, Ordering::SeqCst);
+            if n == 0 {
+                std::future::ready(Err(WsClientError::ConnectionClosed { reason: None }))
+            } else {
+                stopped.store(true, Ordering::Release);
+                std::future::ready(Ok(()))
+            }
+        },
+        |_delay| {
+            slept = true;
+            std::future::ready(())
+        },
+        &stopped,
+    )
+    .await;
+    assert!(result.is_ok());
+    assert!(slept);
+    assert_eq!(opens.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn unit66_blank_bot_outbound_methods_return_identity_error() {
+    let bot = BlankBot { id: "  ".into() };
+    let card = CardDocument::from_value(json!({"schema": "2.0"})).expect("card");
+    let send = bot
+        .send_text(MessageRecipient::chat_id("oc_room"), "hi".to_string())
+        .await;
+    assert!(matches!(send, Err(ChannelError::BotIdentity)));
+    let send_card = bot
+        .send_card(MessageRecipient::chat_id("oc_room"), card.clone())
+        .await;
+    assert!(matches!(send_card, Err(ChannelError::BotIdentity)));
+    let reply = bot
+        .reply_text("om_1".to_string(), "hi".to_string(), false)
+        .await;
+    assert!(matches!(reply, Err(ChannelError::BotIdentity)));
+    let reply_card = bot.reply_card("om_1".to_string(), card, false).await;
+    assert!(matches!(reply_card, Err(ChannelError::BotIdentity)));
+    bot.patch_card("om_1".to_string(), json!({"schema": "2.0"}))
+        .await
+        .expect("patch");
+}

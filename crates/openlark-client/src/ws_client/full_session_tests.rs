@@ -632,3 +632,40 @@ async fn open_endpoint_non_numeric_service_id_is_unexpected_response() {
     let result = LarkWsClient::open(config, EventDispatcherHandler::builder().build()).await;
     assert!(matches!(result, Err(WsClientError::UnexpectedResponse)));
 }
+
+#[tokio::test]
+async fn unit66_open_endpoint_without_client_config_is_unexpected_response() {
+    let mock_server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/callback/ws/endpoint"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "code": 0,
+            "msg": "success",
+            "data": { "URL": "ws://127.0.0.1:9/?service_id=42" }
+        })))
+        .mount(&mock_server)
+        .await;
+    let config = Arc::new(test_config(&mock_server));
+    let result = LarkWsClient::open(config, EventDispatcherHandler::builder().build()).await;
+    assert!(matches!(result, Err(WsClientError::UnexpectedResponse)));
+}
+
+#[tokio::test]
+async fn unit66_open_endpoint_without_service_id_is_unexpected_response() {
+    let mock_server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/callback/ws/endpoint"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "code": 0,
+            "msg": "success",
+            "data": {
+                "URL": "ws://127.0.0.1:9/?device_id=unit66",
+                "ClientConfig": { "PingInterval": 3600 }
+            }
+        })))
+        .mount(&mock_server)
+        .await;
+    let config = Arc::new(test_config(&mock_server));
+    let result = LarkWsClient::open(config, EventDispatcherHandler::builder().build()).await;
+    assert!(matches!(result, Err(WsClientError::UnexpectedResponse)));
+}
