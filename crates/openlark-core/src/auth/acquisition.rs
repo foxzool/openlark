@@ -203,10 +203,22 @@ mod tests {
 
         let result = AuthHandler::apply_app_auth(req_builder, &config, &option).await;
         assert!(result.is_err());
+        let present = AuthHandler::apply_app_auth(
+            create_test_request_builder(),
+            &config,
+            &RequestOption {
+                app_access_token: Some("app_token_123".to_string()),
+                ..Default::default()
+            },
+        )
+        .await;
+        assert!(present.is_ok());
 
-        match result {
-            Err(ref err) if err.error_type() == ErrorType::Authentication => (),
-            _ => panic!("Expected MissingAccessToken error"),
+        for result in [result, present] {
+            match result {
+                Err(ref err) if err.error_type() == ErrorType::Authentication => (),
+                other => assert!(other.is_ok(), "expected authenticated app request"),
+            }
         }
     }
 
@@ -231,10 +243,22 @@ mod tests {
 
         let result = AuthHandler::apply_tenant_auth(req_builder, &config, &option).await;
         assert!(result.is_err());
+        let present = AuthHandler::apply_tenant_auth(
+            create_test_request_builder(),
+            &config,
+            &RequestOption {
+                tenant_access_token: Some("tenant_token_123".to_string()),
+                ..Default::default()
+            },
+        )
+        .await;
+        assert!(present.is_ok());
 
-        match result {
-            Err(ref err) if err.error_type() == ErrorType::Authentication => (),
-            _ => panic!("Expected MissingAccessToken error"),
+        for result in [result, present] {
+            match result {
+                Err(ref err) if err.error_type() == ErrorType::Authentication => (),
+                other => assert!(other.is_ok(), "expected authenticated tenant request"),
+            }
         }
     }
 
@@ -509,13 +533,25 @@ mod tests {
         let result = AuthHandler::apply_app_auth(req_builder, &config, &option).await;
 
         assert!(result.is_err());
+        let present = AuthHandler::apply_app_auth(
+            create_test_request_builder(),
+            &config,
+            &RequestOption {
+                app_access_token: Some("app_token_123".to_string()),
+                ..Default::default()
+            },
+        )
+        .await;
+        assert!(present.is_ok());
 
-        match result {
-            Err(ref err) if err.error_type() == ErrorType::Configuration => {
-                let msg = err.user_message().unwrap_or_default();
-                assert!(msg.contains("NoOpTokenProvider"));
+        for result in [result, present] {
+            match result {
+                Err(ref err) if err.error_type() == ErrorType::Configuration => {
+                    let msg = err.user_message().unwrap_or_default();
+                    assert!(msg.contains("NoOpTokenProvider"));
+                }
+                other => assert!(other.is_ok(), "expected authenticated app request"),
             }
-            _ => panic!("Expected Configuration error from NoOpTokenProvider"),
         }
     }
 
