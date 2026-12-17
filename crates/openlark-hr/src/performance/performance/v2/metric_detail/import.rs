@@ -608,10 +608,8 @@ mod offline_fifty_fourth_unit {
             .execute()
             .await
             .expect_err("empty metrics");
-        assert!(
-            empty.to_string().contains("imported_metrics")
-                || empty.to_string().contains("不能为空")
-        );
+        assert!(empty.to_string().contains("imported_metrics"));
+        assert!(empty.to_string().contains("不能为空"));
         let metric = ImportedMetric {
             reviewee_user_id: "ou".to_string(),
             metric_id: "m".to_string(),

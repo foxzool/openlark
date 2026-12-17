@@ -301,6 +301,34 @@ mod offline_fifty_fourth_reachable {
             .execute()
             .await
             .expect_err("empty action");
-        assert!(err.to_string().contains("action.items") || err.to_string().contains("不能为空"));
+        assert!(err.to_string().contains("action.items"));
+        assert!(err.to_string().contains("不能为空"));
+        let condition = UpdateMailboxRuleRequest::new(
+            Arc::new(
+                Config::builder()
+                    .app_id("ci_app_id")
+                    .app_secret("ci_app_secret")
+                    .enable_token_cache(false)
+                    .build(),
+            ),
+            "umb55",
+            "r55",
+        )
+        .name("规则55")
+        .condition(MailboxRuleCondition {
+            match_type: 1,
+            items: vec![],
+        })
+        .action(MailboxRuleAction {
+            items: vec![MailboxRuleActionItem {
+                r#type: 1,
+                input: None,
+            }],
+        })
+        .execute()
+        .await
+        .expect_err("empty condition");
+        assert!(condition.to_string().contains("condition.items"));
+        assert!(condition.to_string().contains("不能为空"));
     }
 }

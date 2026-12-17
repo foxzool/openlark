@@ -1038,10 +1038,8 @@ mod offline_fifty_fourth_unit {
             .execute()
             .await
             .expect_err("empty users");
-        assert!(
-            users.to_string().contains("reviewee_user_ids")
-                || users.to_string().contains("不能为空")
-        );
+        assert!(users.to_string().contains("reviewee_user_ids"));
+        assert!(users.to_string().contains("不能为空"));
         let over = QueryRequest::new(cfg())
             .semester_ids((0..11).map(|i| format!("s{i}")).collect())
             .reviewee_user_ids(vec!["u".to_string()])

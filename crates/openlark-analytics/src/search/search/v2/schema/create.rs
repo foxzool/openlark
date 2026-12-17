@@ -324,3 +324,25 @@ mod tests {
         assert!(err.to_string().contains("schema_id"));
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_fifth_unit {
+    use super::*;
+
+    #[test]
+    fn unit55_schema_add_property() {
+        let config = Arc::new(Config::builder().app_id("ci").app_secret("ci").build());
+        let request = CreateSchemaRequest::new(config).add_property(SchemaProperty {
+            name: "title".to_string(),
+            type_: "text".to_string(),
+            is_searchable: Some(true),
+            is_sortable: None,
+            is_returnable: Some(true),
+            sort_options: None,
+            type_definitions: None,
+            search_options: None,
+        });
+        assert_eq!(request.body.properties.len(), 1);
+        assert_eq!(request.body.properties[0].name, "title");
+    }
+}

@@ -491,6 +491,22 @@ mod tests {
         // This works because cache-disabled path returns None without accessing types[0]
         let token_type = determine_token_type(&types, &option, false);
         assert_eq!(token_type, AccessTokenType::None);
+
+        let mut user = RequestOption::default();
+        user.user_access_token = Some("user_token".to_string());
+        assert_eq!(
+            determine_token_type(&[], &user, false),
+            AccessTokenType::User
+        );
+        let mut tenant = RequestOption::default();
+        tenant.tenant_access_token = Some("tenant_token".to_string());
+        assert_eq!(
+            determine_token_type(&[], &tenant, false),
+            AccessTokenType::Tenant
+        );
+        let mut app = RequestOption::default();
+        app.app_access_token = Some("app_token".to_string());
+        assert_eq!(determine_token_type(&[], &app, false), AccessTokenType::App);
     }
 
     #[test]

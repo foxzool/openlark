@@ -527,10 +527,8 @@ mod offline_fifty_fourth_unit {
             .execute()
             .await
             .expect_err("empty users");
-        assert!(
-            empty.to_string().contains("reviewee_user_ids")
-                || empty.to_string().contains("不能为空")
-        );
+        assert!(empty.to_string().contains("reviewee_user_ids"));
+        assert!(empty.to_string().contains("不能为空"));
         let mut req = QueryRequest::new(cfg(), "sem".to_string());
         for i in 0..51 {
             req = req.add_reviewee_user_id(format!("ou{i}"));

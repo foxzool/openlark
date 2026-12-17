@@ -90,3 +90,22 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_fifth_unit {
+    use super::*;
+    use crate::im::v2::url_preview::models::BatchUpdateUrlPreviewBody;
+
+    #[tokio::test]
+    async fn unit55_url_preview_rejects_empty_tokens() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        let err = BatchUpdateUrlPreviewRequest::new(config)
+            .execute(BatchUpdateUrlPreviewBody {
+                preview_tokens: vec![],
+                open_ids: None,
+            })
+            .await
+            .expect_err("empty tokens");
+        assert!(err.to_string().contains("preview_tokens"));
+    }
+}

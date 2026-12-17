@@ -223,3 +223,14 @@ mod tests {
         assert!(second.contains("service_id=1"), "{second}");
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_fifth_unit {
+    use super::*;
+
+    #[test]
+    fn unit55_redact_url_without_query() {
+        let url = Url::parse("wss://msg-frontier.feishu.cn/ws/v2").expect("url");
+        assert_eq!(redact_ws_url(&url), "wss://msg-frontier.feishu.cn/ws/v2");
+    }
+}

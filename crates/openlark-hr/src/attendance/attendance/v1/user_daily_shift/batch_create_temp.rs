@@ -595,10 +595,8 @@ mod offline_fifty_fourth_unit {
             .execute()
             .await
             .expect_err("empty shifts");
-        assert!(
-            empty.to_string().contains("user_tmp_daily_shifts")
-                || empty.to_string().contains("不能为空")
-        );
+        assert!(empty.to_string().contains("user_tmp_daily_shifts"));
+        assert!(empty.to_string().contains("不能为空"));
         let over = BatchCreateTempRequest::new(
             cfg(),
             "employee_id".to_string(),

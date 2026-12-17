@@ -1830,4 +1830,76 @@ mod offline_fifty_fourth_reachable {
             .await;
         assert!(err.is_err());
     }
+
+    #[tokio::test]
+    async fn unit55_write_ranges_empty_object_data_is_missing() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/sheets/v2/spreadsheets/sht55/values_batch_update",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let err = DocsClient::new(mock_config(&server))
+            .write_sheet_ranges(
+                "sht55",
+                vec![SheetWriteRange::new(
+                    SheetRange::from_range_expr("sheet_1", "A1").expect("range"),
+                    vec![vec![serde_json::json!("a")]],
+                )],
+            )
+            .await
+            .expect_err("missing batch data");
+        assert!(err.to_string().contains("批量写入多个范围"));
+    }
+
+    #[tokio::test]
+    async fn unit55_list_sheet_infos_logs_sheet_count() {
+        struct InfoLogger;
+        impl log::Log for InfoLogger {
+            fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
+                metadata.level() <= log::Level::Info
+            }
+            fn log(&self, _record: &log::Record<'_>) {}
+            fn flush(&self) {}
+        }
+        static LOGGER: InfoLogger = InfoLogger;
+        let _ = log::set_logger(&LOGGER);
+        log::set_max_level(log::LevelFilter::Info);
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/sheets/v3/spreadsheets/sht55/sheets/query"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "sheets": [{
+                        "sheet_id": "sheet_1",
+                        "title": "Sheet1",
+                        "index": 0,
+                        "hidden": false,
+                        "grid_properties": {
+                            "frozen_row_count": 0,
+                            "frozen_column_count": 0,
+                            "row_count": 10,
+                            "column_count": 5
+                        },
+                        "resource_type": "sheet"
+                    }]
+                }
+            })))
+            .mount(&server)
+            .await;
+        let sheets = DocsClient::new(mock_config(&server))
+            .list_sheet_infos("sht55")
+            .await
+            .expect("sheets");
+        assert_eq!(sheets.len(), 1);
+    }
 }

@@ -895,4 +895,96 @@ mod offline_fifty_first_duplex {
         let _ = result;
         let _ = peer_task.await;
     }
+
+    #[tokio::test]
+    async fn unit55_close_reason_and_closed_worker() {
+        let (client_io, _peer_io) = duplex(4096);
+        let conn = WebSocketStream::from_raw_socket(client_io, Role::Client, None).await;
+        let mut session = session_on(
+            conn,
+            super::super::EventDispatcherHandler::builder().build(),
+            30,
+        );
+        session.state = SessionState::Closing(Some(WsCloseReason {
+            code: tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode::Normal,
+            message: "bye55".to_string(),
+        }));
+        let preserved =
+            session.fail_preserving_close_reason("later error", WsClientError::UnexpectedResponse);
+        match preserved {
+            WsClientError::ConnectionClosed {
+                reason: Some(reason),
+            } => assert_eq!(reason.message, "bye55"),
+            other => panic!("expected preserved close reason, got {other:?}"),
+        }
+
+        let (job_tx, job_rx) = tokio::sync::mpsc::channel::<Frame>(1);
+        drop(job_rx);
+        let Message::Binary(data) = binary_frame(1, "event", Some(br#"{"ok":true}"#.to_vec()))
+        else {
+            panic!("binary frame");
+        };
+        let frame = Frame::decode(&*data).expect("decode");
+        assert!(matches!(
+            session.try_send_to_worker(&job_tx, frame.clone()),
+            Err(TrySendToWorker::Closed)
+        ));
+        session.pending_outbox.push_back(frame.clone());
+        let flushed = session
+            .flush_outbox_try(&job_tx)
+            .expect_err("worker closed");
+        assert!(matches!(
+            flushed,
+            WsClientError::InvalidStateTransition {
+                kind: InvalidStateKind::WorkerGone
+            }
+        ));
+        session.state = SessionState::Active;
+        let enqueued = session
+            .enqueue_data_frame(frame, &job_tx)
+            .expect_err("worker gone");
+        assert!(matches!(
+            enqueued,
+            WsClientError::InvalidStateTransition {
+                kind: InvalidStateKind::WorkerGone
+            }
+        ));
+    }
+
+    #[tokio::test]
+    async fn unit55_ping_while_closing_stays_until_handler_finishes() {
+        let (client_io, peer_io) = duplex(4096);
+        let conn = WebSocketStream::from_raw_socket(client_io, Role::Client, None).await;
+        let mut peer = WebSocketStream::from_raw_socket(peer_io, Role::Server, None).await;
+        let handler = super::super::EventDispatcherHandler::builder()
+            .register_raw(
+                super::super::EventDispatcherHandler::RAW_EVENT_KEY,
+                SlowHandler,
+            )
+            .expect("register")
+            .build();
+        let session = Session::new(
+            1,
+            super::super::client::ClientConfig { ping_interval: 30 },
+            conn,
+            handler,
+            SessionOptions {
+                heartbeat_timeout: Duration::from_millis(200),
+            },
+        );
+        let peer_task = tokio::spawn(async move {
+            peer.send(binary_frame(1, "event", Some(br#"{"ok":true}"#.to_vec())))
+                .await
+                .expect("event");
+            tokio::time::sleep(Duration::from_millis(450)).await;
+            peer.send(Message::Ping(b"still-open".to_vec().into()))
+                .await
+                .expect("ping");
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        });
+        let _result = tokio::time::timeout(Duration::from_secs(12), session.run())
+            .await
+            .expect("session finished");
+        peer_task.await.expect("peer");
+    }
 }

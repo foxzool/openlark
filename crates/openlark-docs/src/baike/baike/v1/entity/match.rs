@@ -153,3 +153,19 @@ mod tests {
         assert_eq!(received[0].url.path(), "/open-apis/baike/v1/entities/match");
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_fifth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn unit55_match_rejects_long_word() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        let word = "词".repeat(101);
+        let err = MatchEntityRequest::new(config, word)
+            .execute()
+            .await
+            .expect_err("long word");
+        assert!(err.to_string().contains("100"));
+    }
+}

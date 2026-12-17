@@ -1646,3 +1646,66 @@ async fn unit54_ensure_workers_race_and_card_dispatcher() {
         .expect("cards");
     assert!(cards.make_dispatcher().is_ok());
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn unit55_ensure_workers_barrier_race() {
+    use std::sync::Barrier;
+    for _ in 0..20 {
+        let channel = LarkChannel::builder(config())
+            .with_outbound(FakeOutbound::recording())
+            .on_message(|_message, _channel| async { Ok(()) })
+            .build()
+            .expect("channel");
+        let barrier = Arc::new(Barrier::new(4));
+        let mut joins = Vec::new();
+        for _ in 0..4 {
+            let channel = channel.clone();
+            let barrier = Arc::clone(&barrier);
+            joins.push(tokio::task::spawn_blocking(move || {
+                barrier.wait();
+                channel.ensure_workers()
+            }));
+        }
+        for join in joins {
+            join.await.expect("join").expect("workers");
+        }
+    }
+}
+
+#[tokio::test]
+async fn unit55_reconnect_loop_stop_and_reset_delay() {
+    let stopped = AtomicBool::new(true);
+    let opens = AtomicUsize::new(0);
+    let result = super::reconnect_loop(
+        || {
+            opens.fetch_add(1, Ordering::SeqCst);
+            std::future::ready(Ok(()))
+        },
+        |_delay| std::future::ready(()),
+        &stopped,
+    )
+    .await;
+    assert!(result.is_ok());
+    assert_eq!(opens.load(Ordering::SeqCst), 0);
+
+    let stopped = AtomicBool::new(false);
+    let sleeps = Mutex::new(Vec::new());
+    let result = super::reconnect_loop(
+        || async {
+            tokio::time::sleep(Duration::from_secs(61)).await;
+            Err(WsClientError::ConnectionClosed { reason: None })
+        },
+        |delay| {
+            sleeps.lock().expect("sleeps").push(delay);
+            stopped.store(true, Ordering::Release);
+            std::future::ready(())
+        },
+        &stopped,
+    )
+    .await;
+    assert!(result.is_ok());
+    assert_eq!(
+        sleeps.lock().expect("sleeps").as_slice(),
+        &[Duration::from_secs(1)]
+    );
+}
