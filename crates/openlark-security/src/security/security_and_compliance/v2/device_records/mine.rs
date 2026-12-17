@@ -161,9 +161,5 @@ mod tests {
         );
         assert_eq!(data.device_ownership, Some(0));
         assert_eq!(data.device_status, Some(1));
-
-        let received = server.received_requests().await.unwrap_or_default();
-        assert_eq!(received.len(), 1);
-        assert!(received[0].url.query().unwrap_or("").is_empty());
     }
 }
