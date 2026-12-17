@@ -556,4 +556,24 @@ mod offline_forty_fifth_unit {
             .await
             .expect("create");
     }
+
+    #[tokio::test]
+    async fn unit70_shift_create_rejects_empty_punch_time_rule() {
+        let err = CreateShiftRequest::new(Config::builder().app_id("ci").app_secret("ci").build())
+            .shift_name("班次70".to_string())
+            .punch_times(vec![PunchTime {
+                on_duty_time: 540,
+                off_duty_time: 1080,
+                earliest_on_duty_time: None,
+                latest_off_duty_time: None,
+                on_duty_places: None,
+                off_duty_places: None,
+                on_duty_wifis: None,
+                off_duty_wifis: None,
+            }])
+            .execute()
+            .await
+            .expect_err("empty punch rule");
+        assert!(err.to_string().contains("打卡规则不能为空"), "{err}");
+    }
 }

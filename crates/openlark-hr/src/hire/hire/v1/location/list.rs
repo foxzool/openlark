@@ -183,6 +183,23 @@ mod tests {
         assert!(resp.items.is_empty());
         assert_eq!(resp.has_more, None);
     }
+
+    #[tokio::test]
+    async fn unit70_location_list_rejects_blank_usage() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        let err = ListRequest::new(config.clone())
+            .execute()
+            .await
+            .expect_err("blank usage");
+        assert!(err.to_string().contains("usage 不能为空"), "{err}");
+
+        let err = ListRequest::new(config)
+            .usage("  ")
+            .execute()
+            .await
+            .expect_err("whitespace usage");
+        assert!(err.to_string().contains("usage 不能为空"), "{err}");
+    }
 }
 
 #[cfg(test)]

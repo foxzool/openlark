@@ -2336,3 +2336,67 @@ fn poison<T>(mutex: &Mutex<T>) {
         panic!("poison channel lock");
     }));
 }
+
+#[tokio::test]
+async fn unit70_reconnect_loop_doubles_delay_after_sleep() {
+    let phase = AtomicUsize::new(0);
+    let stopped = AtomicBool::new(false);
+    let sleeps = Mutex::new(Vec::new());
+    let phase_flag = &phase;
+    let stopped_flag = &stopped;
+    let sleep_log = &sleeps;
+    let open = || {
+        let current = phase_flag.fetch_add(1, Ordering::SeqCst);
+        async move {
+            match current {
+                0 => {
+                    stopped_flag.store(true, Ordering::Release);
+                    Ok(())
+                }
+                1 => {
+                    tokio::time::sleep(Duration::from_secs(61)).await;
+                    Err(WsClientError::ConnectionClosed { reason: None })
+                }
+                3 => {
+                    stopped_flag.store(true, Ordering::Release);
+                    Ok(())
+                }
+                5.. => Err(WsClientError::UnexpectedResponse),
+                _ => Err(WsClientError::ConnectionClosed { reason: None }),
+            }
+        }
+    };
+    let sleep = |delay: Duration| {
+        sleep_log.lock().expect("sleeps").push(delay);
+        if phase_flag.load(Ordering::SeqCst) == 5 {
+            stopped_flag.store(true, Ordering::Release);
+        }
+        std::future::ready(())
+    };
+
+    let result = super::reconnect_loop(open, sleep, &stopped).await;
+    assert!(result.is_ok());
+
+    stopped.store(false, Ordering::Release);
+    let result = super::reconnect_loop(open, sleep, &stopped).await;
+    assert!(result.is_ok());
+
+    stopped.store(false, Ordering::Release);
+    let result = super::reconnect_loop(open, sleep, &stopped).await;
+    assert!(result.is_ok());
+
+    stopped.store(false, Ordering::Release);
+    let result = super::reconnect_loop(open, sleep, &stopped).await;
+    assert!(matches!(
+        result,
+        Err(ChannelError::Socket(WsClientError::UnexpectedResponse))
+    ));
+    assert_eq!(
+        sleeps.lock().expect("sleeps").as_slice(),
+        &[
+            Duration::from_secs(1),
+            Duration::from_secs(2),
+            Duration::from_secs(1)
+        ]
+    );
+}
