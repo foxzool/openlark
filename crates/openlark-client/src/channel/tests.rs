@@ -1724,3 +1724,32 @@ async fn unit55_reconnect_loop_stop_and_reset_delay() {
         &[Duration::from_secs(1)]
     );
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn unit65_ensure_workers_swap_loser_returns_ok() {
+    use std::sync::Barrier;
+    for _ in 0..200 {
+        let channel = LarkChannel::builder(config())
+            .with_outbound(FakeOutbound::recording())
+            .on_message(|_message, _channel| async { Ok(()) })
+            .build()
+            .expect("channel");
+        let barrier = Arc::new(Barrier::new(8));
+        let mut joins = Vec::new();
+        for _ in 0..8 {
+            let channel = channel.clone();
+            let barrier = Arc::clone(&barrier);
+            joins.push(std::thread::spawn(move || {
+                let runtime = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .expect("runtime");
+                barrier.wait();
+                runtime.block_on(async { channel.ensure_workers() })
+            }));
+        }
+        for join in joins {
+            join.join().expect("thread").expect("workers");
+        }
+    }
+}

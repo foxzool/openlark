@@ -59,3 +59,44 @@ mod tests {
         assert!(err.to_string().contains("请求体不能为空"));
     }
 }
+
+#[cfg(test)]
+mod offline_sixty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: &str) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit65_note_unsubscription_returns_decoded_body() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/vc/v1/notes/unsubscription"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "unsubscribed": true }
+            })))
+            .mount(&server)
+            .await;
+        let body = serde_json::json!({ "note_id": "n1" });
+        let resp = UnsubscribeNoteRequest::new(cfg(&server.uri()))
+            .execute(body.clone())
+            .await
+            .expect("unsubscribe");
+        assert_eq!(resp["unsubscribed"], serde_json::json!(true));
+        let again = UnsubscribeNoteRequest::new(cfg(&server.uri()))
+            .execute_with_options(body, RequestOption::default())
+            .await
+            .expect("unsubscribe options");
+        assert_eq!(again["unsubscribed"], serde_json::json!(true));
+    }
+}

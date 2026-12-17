@@ -190,3 +190,35 @@ mod offline_sixty_fourth_unit {
         assert_eq!(CreateCalendarResponse::data_format(), ResponseFormat::Data);
     }
 }
+
+#[cfg(test)]
+mod offline_sixty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit65_create_calendar_rejects_undecodable_data() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/calendar/v4/calendars"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "calendar": { "summary": "共享" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let err = CreateCalendarRequest::new(config)
+            .execute(serde_json::json!({ "summary": "共享" }))
+            .await
+            .expect_err("缺少 calendar_id 必须失败");
+        assert!(!err.to_string().is_empty());
+    }
+}
