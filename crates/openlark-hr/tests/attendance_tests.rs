@@ -477,10 +477,20 @@ mod http_tests {
 
         let resp = group::ListGroupRequest::new(test_config(&mock_server.uri()))
             .page_size(20)
+            .page_token("tok77".to_string())
             .execute_with_options(auth_option())
             .await
             .unwrap();
-        assert_eq!(resp.group_list.len(), 1);
+        assert_eq!(resp.group_list[0].group_id, "g_1");
+        assert_eq!(resp.group_list[0].group_name, "技术部");
+        assert!(!resp.has_more);
+        let received = mock_server.received_requests().await.unwrap_or_default();
+        let query = received
+            .first()
+            .and_then(|request| request.url.query())
+            .unwrap_or("");
+        assert!(query.contains("page_size=20"), "{query}");
+        assert!(query.contains("page_token=tok77"), "{query}");
     }
 
     #[tokio::test]
@@ -521,6 +531,8 @@ mod http_tests {
             "open_id".to_string(),
             1,
         )
+        .page_size(10)
+        .page_token("tok77".to_string())
         .execute_with_options(auth_option())
         .await
         .unwrap();
@@ -529,6 +541,14 @@ mod http_tests {
             resp.users[0].department_ids,
             vec!["od-fcb45c28a45311afd440b7869541fce8"]
         );
+        assert!(!resp.has_more);
+        let received = mock_server.received_requests().await.unwrap_or_default();
+        let query = received
+            .first()
+            .and_then(|request| request.url.query())
+            .unwrap_or("");
+        assert!(query.contains("page_size=10"), "{query}");
+        assert!(query.contains("page_token=tok77"), "{query}");
     }
 
     #[tokio::test]
@@ -626,10 +646,21 @@ mod http_tests {
             .await;
 
         let resp = shift::ListShiftRequest::new(test_config(&mock_server.uri()))
+            .page_size(10)
+            .page_token("tok77".to_string())
             .execute_with_options(auth_option())
             .await
             .unwrap();
-        assert_eq!(resp.shift_list.len(), 1);
+        assert_eq!(resp.shift_list[0].shift_id, "s_1");
+        assert_eq!(resp.shift_list[0].shift_name, "标准班次");
+        assert!(!resp.has_more);
+        let received = mock_server.received_requests().await.unwrap_or_default();
+        let query = received
+            .first()
+            .and_then(|request| request.url.query())
+            .unwrap_or("");
+        assert!(query.contains("page_size=10"), "{query}");
+        assert!(query.contains("page_token=tok77"), "{query}");
     }
 
     #[tokio::test]

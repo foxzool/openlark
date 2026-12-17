@@ -218,3 +218,45 @@ mod offline_fifty_third_reachable {
         let _ = SearchRequest::new(cfg(server.uri())).execute().await;
     }
 }
+
+#[cfg(test)]
+mod offline_seventy_seventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit77_referral_search_sends_user_id_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/hire/v1/referrals/search"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "items": [{ "id": "ref77" }] }
+            })))
+            .mount(&server)
+            .await;
+
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let data = SearchRequest::new(config)
+            .talent_id("talent77")
+            .user_id_type("open_id")
+            .execute()
+            .await
+            .expect("referral search");
+        assert_eq!(data.items[0].id.as_deref(), Some("ref77"));
+
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received
+            .first()
+            .and_then(|request| request.url.query())
+            .unwrap_or("");
+        assert!(query.contains("user_id_type=open_id"), "{query}");
+    }
+}
