@@ -917,6 +917,12 @@ mod offline_fifty_first_duplex {
                 reason: Some(reason),
             } if reason.message == "bye55"
         ));
+        // 关闭原因已被消费后，后续错误走无记录分支并原样返回 fallback。
+        let fallback = session.fail_preserving_close_reason(
+            "later error without close reason",
+            WsClientError::UnexpectedResponse,
+        );
+        assert!(matches!(fallback, WsClientError::UnexpectedResponse));
 
         let (job_tx, job_rx) = tokio::sync::mpsc::channel::<Frame>(1);
         drop(job_rx);
