@@ -165,10 +165,18 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "预期: Ok(_)")]
     fn test_assert_res_ok_panic() {
         let result: Result<String, &str> = Err("error");
-        assert_res_ok!(result, "test_ok_panic");
+        let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _ = assert_res_ok!(result, "test_ok_panic");
+        }));
+        let payload = panicked.expect_err("expected panic");
+        let msg = payload
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| payload.downcast_ref::<&str>().copied())
+            .unwrap_or("");
+        assert!(msg.contains("预期: Ok(_)"), "{msg}");
     }
 
     #[test]
@@ -179,10 +187,18 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "Expected Some, got None")]
     fn test_assert_some_panic() {
         let value: Option<String> = None;
-        assert_some!(value);
+        let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _ = assert_some!(value);
+        }));
+        let payload = panicked.expect_err("expected panic");
+        let msg = payload
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| payload.downcast_ref::<&str>().copied())
+            .unwrap_or("");
+        assert!(msg.contains("Expected Some, got None"), "{msg}");
     }
 
     #[test]
@@ -192,9 +208,17 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "Expected None, got Some")]
     fn test_assert_none_panic() {
         let value: Option<String> = Some("test".to_string());
-        assert_none!(value);
+        let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            assert_none!(value);
+        }));
+        let payload = panicked.expect_err("expected panic");
+        let msg = payload
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| payload.downcast_ref::<&str>().copied())
+            .unwrap_or("");
+        assert!(msg.contains("Expected None, got Some"), "{msg}");
     }
 }

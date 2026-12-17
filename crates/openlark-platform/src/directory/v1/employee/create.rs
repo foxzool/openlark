@@ -601,3 +601,21 @@ mod offline_fifth_unit {
         );
     }
 }
+
+#[cfg(test)]
+#[test]
+fn unit94_name_helpers_skip_when_name_parts_missing() {
+    let config = Config::builder().app_id("a").app_secret("b").build();
+    let mut without_i18n_name =
+        EmployeeCreateRequestBuilder::new(config.clone(), "alice", "13011111111");
+    if let Some(name) = without_i18n_name.employee.name.as_mut() {
+        name.name = None;
+    }
+    let mut i18n = HashMap::new();
+    i18n.insert("zh_cn".into(), "爱丽丝".into());
+    let _ = without_i18n_name.name_i18n(i18n);
+
+    let mut without_name = EmployeeCreateRequestBuilder::new(config, "alice", "13011111111");
+    without_name.employee.name = None;
+    let _ = without_name.another_name("ali");
+}
