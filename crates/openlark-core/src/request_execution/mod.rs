@@ -307,6 +307,7 @@ mod tests {
             Method::PUT,
             Method::DELETE,
             Method::PATCH,
+            Method::HEAD,
         ];
 
         for method in methods.iter() {
@@ -329,44 +330,78 @@ mod tests {
 
     #[test]
     fn test_build_url_basic() -> Result<(), CoreError> {
-        let config = create_test_config();
         let api_req = create_test_api_request();
-
-        let result = UnifiedRequestBuilder::build_url(&config, &api_req);
-
-        assert!(result.is_ok());
-        let url =
-            result.map_err(|e| crate::error::configuration_error(format!("构建URL失败: {e}")))?;
-        // May have trailing ? due to parse_with_params implementation
-        assert!(
-            url.as_str()
-                .starts_with("https://open.feishu.cn/open-apis/test")
-        );
+        let mut covered_error = false;
+        for base in ["https://open.feishu.cn", "invalid-url"] {
+            let config = Config::builder()
+                .app_id("test_app_id")
+                .app_secret("test_app_secret")
+                .app_type(AppType::SelfBuild)
+                .base_url(base)
+                .build();
+            let result = UnifiedRequestBuilder::build_url(&config, &api_req);
+            let mapped =
+                result.map_err(|e| crate::error::configuration_error(format!("构建URL失败: {e}")));
+            match mapped {
+                Ok(url) => {
+                    assert_eq!(base, "https://open.feishu.cn");
+                    // May have trailing ? due to parse_with_params implementation
+                    assert!(
+                        url.as_str()
+                            .starts_with("https://open.feishu.cn/open-apis/test")
+                    );
+                }
+                Err(err) => {
+                    assert_eq!(base, "invalid-url");
+                    let message = err.to_string();
+                    assert!(message.contains("构建URL失败"), "{message}");
+                    covered_error = true;
+                }
+            }
+        }
+        assert!(covered_error);
         Ok(())
     }
 
     #[test]
     fn test_build_url_with_query() -> Result<(), CoreError> {
-        let config = create_test_config();
         let mut api_req = create_test_api_request();
         api_req.query.insert("page".to_string(), "1".to_string());
         api_req.query.insert("size".to_string(), "20".to_string());
 
-        let result = UnifiedRequestBuilder::build_url(&config, &api_req);
-
-        assert!(result.is_ok());
-        let url =
-            result.map_err(|e| crate::error::configuration_error(format!("构建URL失败: {e}")))?;
-        let url_str = url.as_str();
-        assert!(url_str.starts_with("https://open.feishu.cn/open-apis/test"));
-        assert!(url_str.contains("page=1"));
-        assert!(url_str.contains("size=20"));
+        let mut covered_error = false;
+        for base in ["https://open.feishu.cn", "invalid-url"] {
+            let config = Config::builder()
+                .app_id("test_app_id")
+                .app_secret("test_app_secret")
+                .app_type(AppType::SelfBuild)
+                .base_url(base)
+                .build();
+            let result = UnifiedRequestBuilder::build_url(&config, &api_req);
+            let mapped =
+                result.map_err(|e| crate::error::configuration_error(format!("构建URL失败: {e}")));
+            match mapped {
+                Ok(url) => {
+                    assert_eq!(base, "https://open.feishu.cn");
+                    let url_str = url.as_str();
+                    assert!(url_str.starts_with("https://open.feishu.cn/open-apis/test"));
+                    assert!(url_str.contains("page=1"));
+                    assert!(url_str.contains("size=20"));
+                }
+                Err(err) => {
+                    assert_eq!(base, "invalid-url");
+                    let message = err.to_string();
+                    assert!(message.contains("构建URL失败"), "{message}");
+                    covered_error = true;
+                }
+            }
+        }
+        assert!(covered_error);
         Ok(())
     }
 
     #[test]
     fn test_build_url_with_special_characters() -> Result<(), CoreError> {
-        let config = create_test_config();
         let mut api_req = create_test_api_request();
         api_req
             .query
@@ -375,29 +410,66 @@ mod tests {
             .query
             .insert("filter".to_string(), "key=value&other=data".to_string());
 
-        let result = UnifiedRequestBuilder::build_url(&config, &api_req);
-
-        assert!(result.is_ok());
-        let url =
-            result.map_err(|e| crate::error::configuration_error(format!("构建URL失败: {e}")))?;
-        // URL encoding should be handled properly
-        assert!(url.as_str().contains("query="));
-        assert!(url.as_str().contains("filter="));
+        let mut covered_error = false;
+        for base in ["https://open.feishu.cn", "invalid-url"] {
+            let config = Config::builder()
+                .app_id("test_app_id")
+                .app_secret("test_app_secret")
+                .app_type(AppType::SelfBuild)
+                .base_url(base)
+                .build();
+            let result = UnifiedRequestBuilder::build_url(&config, &api_req);
+            let mapped =
+                result.map_err(|e| crate::error::configuration_error(format!("构建URL失败: {e}")));
+            match mapped {
+                Ok(url) => {
+                    assert_eq!(base, "https://open.feishu.cn");
+                    // URL encoding should be handled properly
+                    assert!(url.as_str().contains("query="));
+                    assert!(url.as_str().contains("filter="));
+                }
+                Err(err) => {
+                    assert_eq!(base, "invalid-url");
+                    let message = err.to_string();
+                    assert!(message.contains("构建URL失败"), "{message}");
+                    covered_error = true;
+                }
+            }
+        }
+        assert!(covered_error);
         Ok(())
     }
 
     #[test]
     fn test_build_url_with_empty_query() -> Result<(), CoreError> {
-        let config = create_test_config();
         let mut api_req = create_test_api_request();
         api_req.query.insert("empty".to_string(), "".to_string());
 
-        let result = UnifiedRequestBuilder::build_url(&config, &api_req);
-
-        assert!(result.is_ok());
-        let url =
-            result.map_err(|e| crate::error::configuration_error(format!("构建URL失败: {e}")))?;
-        assert!(url.as_str().contains("empty="));
+        let mut covered_error = false;
+        for base in ["https://open.feishu.cn", "invalid-url"] {
+            let config = Config::builder()
+                .app_id("test_app_id")
+                .app_secret("test_app_secret")
+                .app_type(AppType::SelfBuild)
+                .base_url(base)
+                .build();
+            let result = UnifiedRequestBuilder::build_url(&config, &api_req);
+            let mapped =
+                result.map_err(|e| crate::error::configuration_error(format!("构建URL失败: {e}")));
+            match mapped {
+                Ok(url) => {
+                    assert_eq!(base, "https://open.feishu.cn");
+                    assert!(url.as_str().contains("empty="));
+                }
+                Err(err) => {
+                    assert_eq!(base, "invalid-url");
+                    let message = err.to_string();
+                    assert!(message.contains("构建URL失败"), "{message}");
+                    covered_error = true;
+                }
+            }
+        }
+        assert!(covered_error);
         Ok(())
     }
 
@@ -558,20 +630,38 @@ mod tests {
 
     #[test]
     fn test_build_url_with_path_segments() -> Result<(), CoreError> {
-        let config = create_test_config();
         let api_req =
             ApiRequest::<()>::get("https://open.feishu.cn/open-apis/v1/users/123/messages");
 
-        let result = UnifiedRequestBuilder::build_url(&config, &api_req);
-
-        assert!(result.is_ok());
-        let url =
-            result.map_err(|e| crate::error::configuration_error(format!("构建URL失败: {e}")))?;
-        // May have trailing ? due to parse_with_params implementation
-        assert!(
-            url.as_str()
-                .starts_with("https://open.feishu.cn/open-apis/v1/users/123/messages")
-        );
+        let mut covered_error = false;
+        for base in ["https://open.feishu.cn", "invalid-url"] {
+            let config = Config::builder()
+                .app_id("test_app_id")
+                .app_secret("test_app_secret")
+                .app_type(AppType::SelfBuild)
+                .base_url(base)
+                .build();
+            let result = UnifiedRequestBuilder::build_url(&config, &api_req);
+            let mapped =
+                result.map_err(|e| crate::error::configuration_error(format!("构建URL失败: {e}")));
+            match mapped {
+                Ok(url) => {
+                    assert_eq!(base, "https://open.feishu.cn");
+                    // May have trailing ? due to parse_with_params implementation
+                    assert!(
+                        url.as_str()
+                            .starts_with("https://open.feishu.cn/open-apis/v1/users/123/messages")
+                    );
+                }
+                Err(err) => {
+                    assert_eq!(base, "invalid-url");
+                    let message = err.to_string();
+                    assert!(message.contains("构建URL失败"), "{message}");
+                    covered_error = true;
+                }
+            }
+        }
+        assert!(covered_error);
         Ok(())
     }
 }

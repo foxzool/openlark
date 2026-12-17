@@ -839,4 +839,59 @@ async fn unit72_switchable_decode_covers_optional_and_dispatch_arms() {
             .await
             .expect("dispatch text");
     assert!(text_dispatch.data.is_some());
+
+    async fn raw_response(body: &str) -> reqwest::Response {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .respond_with(ResponseTemplate::new(200).set_body_string(body.to_string()))
+            .mount(&server)
+            .await;
+        get_response(&server).await
+    }
+
+    let bad_json =
+        ResponseDecoder::handle_response::<Unit72Data>(raw_response("not-json").await, 1024)
+            .await
+            .expect_err("invalid data json");
+    assert!(
+        bad_json
+            .to_string()
+            .contains("Failed to parse response JSON"),
+        "{bad_json}"
+    );
+    let business = ResponseDecoder::handle_response::<Unit72Data>(
+        raw_response(r#"{"code":7,"msg":"no"}"#).await,
+        1024,
+    )
+    .await
+    .expect("business error still decodes");
+    assert!(business.data.is_none());
+    assert_eq!(business.raw_response.code, 7);
+
+    let flat_bad =
+        ResponseDecoder::handle_response::<Unit72Flatten>(raw_response("not-json").await, 1024)
+            .await
+            .expect_err("invalid flatten json");
+    assert!(
+        flat_bad.to_string().contains("Failed to parse JSON"),
+        "{flat_bad}"
+    );
+    let flat_raw =
+        ResponseDecoder::handle_response::<Unit72Flatten>(raw_response("[]").await, 1024)
+            .await
+            .expect_err("flatten raw envelope");
+    assert!(
+        flat_raw
+            .to_string()
+            .contains("Failed to parse raw response"),
+        "{flat_raw}"
+    );
+    let flat_business = ResponseDecoder::handle_response::<Unit72Flatten>(
+        raw_response(r#"{"code":3,"msg":"no"}"#).await,
+        1024,
+    )
+    .await
+    .expect("flatten business error");
+    assert!(flat_business.data.is_none());
+    assert_eq!(flat_business.raw_response.code, 3);
 }

@@ -456,4 +456,22 @@ mod offline_fifty_third_unit {
             .execute()
             .await;
     }
+
+    #[tokio::test]
+    async fn unit74_http_status_is_an_http_error() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(500).set_body_json(json!({"code": 1, "msg": "no"})))
+            .mount(&server)
+            .await;
+        let err = SendWebhookMessageRequest::new(format!("{}/hook74", server.uri()))
+            .text("hello".to_string())
+            .execute()
+            .await
+            .expect_err("http 500");
+        match err {
+            WebhookError::Http(message) => assert!(message.contains("500"), "{message}"),
+            other => panic!("expected http error, got {other:?}"),
+        }
+    }
 }
