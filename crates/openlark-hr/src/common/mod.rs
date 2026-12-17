@@ -28,4 +28,4 @@ pub use self::models::*;
     feature = "corehr",
     feature = "compensation"
 ))]
-pub(crate) use self::serialize_body::serialize_request_body;
+pub(crate) use self::serialize_body::{serialize_query_array, serialize_request_body};

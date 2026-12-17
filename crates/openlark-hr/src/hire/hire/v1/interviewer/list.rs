@@ -122,9 +122,7 @@ impl ListRequest {
         if let Some(user_ids) = self.user_ids {
             request = request.query(
                 "user_ids",
-                serde_json::to_string(&user_ids).map_err(|e| {
-                    error::validation_error("user_ids", format!("无法序列化数组查询参数: {e}"))
-                })?,
+                crate::common::serialize_query_array("user_ids", &user_ids)?,
             );
         }
         if let Some(verify_status) = self.verify_status {

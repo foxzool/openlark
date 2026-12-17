@@ -130,30 +130,28 @@ impl SendWebhookMessageRequest {
     /// 将请求内容设置为文本消息。
     pub fn text(mut self, text: String) -> Self {
         self.msg_type = "text".to_string();
-        self.content = serde_json::to_value(TextContent::new(text)).unwrap_or_else(|_| json!({}));
+        self.content = crate::common::serialize_content_or_empty(&TextContent::new(text));
         self
     }
 
     /// 将请求内容设置为富文本消息。
     pub fn post(mut self, post: String) -> Self {
         self.msg_type = "post".to_string();
-        self.content = serde_json::to_value(PostContent::new(post)).unwrap_or_else(|_| json!({}));
+        self.content = crate::common::serialize_content_or_empty(&PostContent::new(post));
         self
     }
 
     /// 将请求内容设置为图片消息。
     pub fn image(mut self, image_key: String) -> Self {
         self.msg_type = "image".to_string();
-        self.content =
-            serde_json::to_value(ImageContent::new(image_key)).unwrap_or_else(|_| json!({}));
+        self.content = crate::common::serialize_content_or_empty(&ImageContent::new(image_key));
         self
     }
 
     /// 将请求内容设置为文件消息。
     pub fn file(mut self, file_key: String) -> Self {
         self.msg_type = "file".to_string();
-        self.content =
-            serde_json::to_value(FileContent::new(file_key)).unwrap_or_else(|_| json!({}));
+        self.content = crate::common::serialize_content_or_empty(&FileContent::new(file_key));
         self
     }
 
@@ -163,8 +161,7 @@ impl SendWebhookMessageRequest {
     #[cfg(feature = "card")]
     pub fn card(mut self, card: serde_json::Value) -> Self {
         self.msg_type = "interactive".to_string();
-        self.content =
-            serde_json::to_value(InteractiveContent::new(card)).unwrap_or_else(|_| json!({}));
+        self.content = crate::common::serialize_content_or_empty(&InteractiveContent::new(card));
         self
     }
 

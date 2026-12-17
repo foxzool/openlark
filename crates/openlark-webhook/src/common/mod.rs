@@ -8,3 +8,6 @@ pub mod signature;
 pub mod error;
 /// Webhook 输入参数校验工具。
 pub mod validation;
+
+pub(crate) mod serialize_body;
+pub(crate) use serialize_body::serialize_content_or_empty;

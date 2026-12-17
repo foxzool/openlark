@@ -90,12 +90,7 @@ impl ListRequest {
 
         let mut request = ApiRequest::<ListResponse>::get("/open-apis/hire/v2/interview_records");
         if let Some(ids) = self.ids {
-            request = request.query(
-                "ids",
-                serde_json::to_string(&ids).map_err(|e| {
-                    error::validation_error("ids", format!("无法序列化数组查询参数: {e}"))
-                })?,
-            );
+            request = request.query("ids", crate::common::serialize_query_array("ids", &ids)?);
         }
         if let Some(page_size) = self.page_size {
             request = request.query("page_size", page_size.to_string());

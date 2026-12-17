@@ -104,9 +104,7 @@ impl ListRequest {
         if let Some(id_list) = self.id_list {
             request = request.query(
                 "id_list",
-                serde_json::to_string(&id_list).map_err(|e| {
-                    error::validation_error("id_list", format!("无法序列化数组查询参数: {e}"))
-                })?,
+                crate::common::serialize_query_array("id_list", &id_list)?,
             );
         }
         if let Some(tag_type) = self.tag_type {
