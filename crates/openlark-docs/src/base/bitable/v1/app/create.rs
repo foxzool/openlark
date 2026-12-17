@@ -243,3 +243,43 @@ mod offline_twenty_third_unit {
         assert_eq!(CreateAppResponse::data_format(), ResponseFormat::Data);
     }
 }
+
+#[cfg(test)]
+mod unit83_create_app_without_optional_fields {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit83_create_app_without_optional_fields() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/bitable/v1/apps"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "app": { "app_token": "app083", "name": "无扩展创建" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = AppService::new(config)
+            .create_app("无扩展创建", None::<&str>, None::<&str>)
+            .execute()
+            .await
+            .expect("create without optional fields");
+        assert_eq!(resp.app.app_token, "app083");
+        assert_eq!(resp.app.name, "无扩展创建");
+        let received = server.received_requests().await.unwrap_or_default();
+        let body: serde_json::Value =
+            serde_json::from_slice(&received[0].body).expect("create body");
+        assert_eq!(body["name"], "无扩展创建");
+        assert!(body.get("folder_token").is_none(), "{body}");
+        assert!(body.get("time_zone").is_none(), "{body}");
+    }
+}

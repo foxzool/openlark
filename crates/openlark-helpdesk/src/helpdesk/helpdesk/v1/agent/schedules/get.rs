@@ -325,3 +325,52 @@ mod offline_fifteenth_unit {
         );
     }
 }
+
+#[cfg(test)]
+mod unit83_agent_schedules_get_without_optional_query {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit83_agent_schedules_get_without_optional_query() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/helpdesk/v1/agents/ag_083/schedules"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "items": [{
+                        "agent_id": "ag_083",
+                        "work_date": "2026-12-17",
+                        "start_time": "09:00:00",
+                        "end_time": "18:00:00",
+                        "day_of_week": 4
+                    }],
+                    "has_more": false
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let resp = GetAgentScheduleRequestBuilder::new(config, "ag_083".into())
+            .execute()
+            .await
+            .expect("schedules get without optional query");
+        let items = resp.items.expect("items");
+        assert_eq!(items[0].agent_id.as_deref(), Some("ag_083"));
+        assert_eq!(items[0].work_date.as_deref(), Some("2026-12-17"));
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("page_size="), "{query}");
+        assert!(!query.contains("page_token="), "{query}");
+    }
+}

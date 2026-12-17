@@ -191,3 +191,41 @@ mod offline_thirty_sixth_unit {
             .expect("options");
     }
 }
+
+#[cfg(test)]
+mod unit83_group_get_without_optional_query {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit83_group_get_without_optional_query() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/contact/v3/group/group083"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "group": { "id": "group083", "name": "无类型用户组" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = GetGroupRequest::new(config)
+            .group_id("group083")
+            .execute()
+            .await
+            .expect("group get without optional query");
+        assert_eq!(resp.group.id, "group083");
+        assert_eq!(resp.group.name.as_deref(), Some("无类型用户组"));
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("user_id_type="), "{query}");
+        assert!(!query.contains("department_id_type="), "{query}");
+    }
+}

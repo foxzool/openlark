@@ -178,3 +178,50 @@ mod tests {
         assert!(query.contains("page_size=20"));
     }
 }
+
+#[cfg(test)]
+mod unit83_role_member_get_without_optional_query {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit83_role_member_get_without_optional_query() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path(
+                "/open-apis/apaas/v1/applications/ns083/roles/role083/member",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "items": [{
+                        "user_id": "u_083",
+                        "member_type": "USER",
+                        "added_time": 1717000000
+                    }],
+                    "has_more": false
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = RoleMemberGetRequestBuilder::new(config, "ns083", "role083")
+            .execute()
+            .await
+            .expect("role member get without optional query");
+        assert_eq!(resp.items[0].user_id, "u_083");
+        assert_eq!(resp.items[0].member_type, "USER");
+        assert!(!resp.has_more);
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("page="), "{query}");
+        assert!(!query.contains("page_size="), "{query}");
+    }
+}

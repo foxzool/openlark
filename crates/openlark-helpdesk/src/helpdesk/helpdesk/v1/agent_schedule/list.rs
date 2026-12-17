@@ -381,3 +381,53 @@ mod offline_eighth_unit {
         );
     }
 }
+
+#[cfg(test)]
+mod unit83_agent_schedule_list_without_optional_query {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit83_agent_schedule_list_without_optional_query() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/helpdesk/v1/agent_schedules"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "items": [{ "agent_id": "ag_083" }], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let resp = ListAgentScheduleRequestBuilder::new(config.clone())
+            .status(vec![1])
+            .execute()
+            .await
+            .expect("builder list without optional query");
+        let items = resp.items.expect("items");
+        assert_eq!(items[0].agent_id.as_deref(), Some("ag_083"));
+        let request_resp = ListAgentScheduleRequest::new(config)
+            .status(vec![1])
+            .execute()
+            .await
+            .expect("request list without optional query");
+        let request_items = request_resp.items.expect("request items");
+        assert_eq!(request_items[0].agent_id.as_deref(), Some("ag_083"));
+        let received = server.received_requests().await.unwrap_or_default();
+        for request in &received {
+            let query = request.url.query().unwrap_or("");
+            assert!(query.contains("status=1"), "{query}");
+            assert!(!query.contains("page_size="), "{query}");
+            assert!(!query.contains("page_token="), "{query}");
+        }
+    }
+}

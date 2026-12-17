@@ -99,3 +99,45 @@ mod tests {
         assert_eq!(request.page_token, None);
     }
 }
+
+#[cfg(test)]
+mod unit83_search_user_without_optional_query {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit83_search_user_without_optional_query() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/search/v1/user"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "users": [{ "open_id": "ou_083", "name": "无筛选用户" }],
+                    "has_more": false
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = SearchUserRequest::new(config)
+            .execute()
+            .await
+            .expect("search user without optional query");
+        assert_eq!(resp["users"][0]["open_id"], "ou_083");
+        assert_eq!(resp["users"][0]["name"], "无筛选用户");
+        assert_eq!(resp["has_more"], false);
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("query="), "{query}");
+        assert!(!query.contains("page_size="), "{query}");
+        assert!(!query.contains("page_token="), "{query}");
+    }
+}

@@ -223,3 +223,42 @@ mod offline_fiftieth_unit {
             .await;
     }
 }
+
+#[cfg(test)]
+mod unit83_user_batch_without_optional_query {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit83_user_batch_without_optional_query() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/contact/v3/users/batch"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "items": [{ "open_id": "ou_083", "name": "批量用户" }] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = BatchGetUsersRequest::new(config)
+            .push_user_id("ou_083")
+            .execute()
+            .await
+            .expect("user batch without optional query");
+        assert_eq!(resp.items[0].open_id.as_deref(), Some("ou_083"));
+        assert_eq!(resp.items[0].name.as_deref(), Some("批量用户"));
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(query.contains("user_ids=ou_083"), "{query}");
+        assert!(!query.contains("user_id_type="), "{query}");
+        assert!(!query.contains("department_id_type="), "{query}");
+    }
+}

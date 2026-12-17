@@ -380,6 +380,46 @@ mod tests {
     }
 }
 
+#[cfg(test)]
+mod unit83_manager_list_without_optional_query {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit83_manager_list_without_optional_query() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/mail/v1/mailgroups/group083/managers"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "items": [{ "email": "a083@example.com", "create_time": "1" }] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let listed = Manager::new(config, "group083".to_string())
+            .list()
+            .execute()
+            .await
+            .expect("manager list without optional query");
+        assert_eq!(listed.items[0].email, "a083@example.com");
+        assert_eq!(listed.items[0].create_time, "1");
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("page_size="), "{query}");
+        assert!(!query.contains("page_token="), "{query}");
+    }
+}
+
 pub mod batch_create;
 pub mod batch_delete;
 pub mod list;
