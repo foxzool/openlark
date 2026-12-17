@@ -364,3 +364,60 @@ mod offline_ninth_unit {
         assert_eq!(SearchFaqResponse::data_format(), ResponseFormat::Data);
     }
 }
+
+#[cfg(test)]
+mod unit81_faq_search_without_optional_query {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit81_search_faq_without_optional_query() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/helpdesk/v1/faqs/search"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "items": [{ "id": "faq_081", "title": "无分页搜索" }], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+
+        let resp = SearchFaqRequest::new(config.clone())
+            .query("wifi")
+            .execute()
+            .await
+            .expect("search without optional query");
+        let items = resp.items.expect("items");
+        assert_eq!(items[0].id.as_deref(), Some("faq_081"));
+        assert_eq!(items[0].title.as_deref(), Some("无分页搜索"));
+        assert_eq!(resp.has_more, Some(false));
+
+        let builder_resp = SearchFaqRequestBuilder::new(config)
+            .query("wifi")
+            .execute()
+            .await
+            .expect("builder search without optional query");
+        let builder_items = builder_resp.items.expect("builder items");
+        assert_eq!(builder_items[0].id.as_deref(), Some("faq_081"));
+        assert_eq!(builder_items[0].title.as_deref(), Some("无分页搜索"));
+
+        let received = server.received_requests().await.unwrap_or_default();
+        for request in &received {
+            let query = request.url.query().unwrap_or("");
+            assert!(query.contains("query=wifi"), "{query}");
+            assert!(!query.contains("base64="), "{query}");
+            assert!(!query.contains("page_size="), "{query}");
+            assert!(!query.contains("page_token="), "{query}");
+        }
+    }
+}

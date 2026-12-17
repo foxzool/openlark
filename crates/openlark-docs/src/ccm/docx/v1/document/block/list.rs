@@ -150,3 +150,46 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod unit81_document_blocks_without_optional_query {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit81_document_blocks_without_optional_query() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/docx/v1/documents/doc081/blocks"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "items": [{ "block_id": "blk081", "block_type": 1 }], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = GetDocumentBlocksRequest::new(config)
+            .execute(GetDocumentBlocksParams {
+                document_id: "doc081".into(),
+                page_size: None,
+                page_token: None,
+                document_revision_id: None,
+            })
+            .await
+            .expect("blocks without optional query");
+        assert_eq!(resp.items[0].block_id, "blk081");
+        assert_eq!(resp.has_more, Some(false));
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("page_size="), "{query}");
+        assert!(!query.contains("page_token="), "{query}");
+        assert!(!query.contains("document_revision_id="), "{query}");
+    }
+}

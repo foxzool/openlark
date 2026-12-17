@@ -260,3 +260,44 @@ mod offline_twentieth_unit {
         );
     }
 }
+
+#[cfg(test)]
+mod unit81_update_app_without_optional_fields {
+    use super::*;
+    use crate::base::bitable::v1::app::AppService;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit81_update_app_without_optional_fields() {
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path("/open-apis/bitable/v1/apps/app001"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "app": { "app_token": "app001", "name": "仅令牌更新" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = AppService::new(config)
+            .update_app("app001", None::<&str>, None::<&str>, None)
+            .execute()
+            .await
+            .expect("update without optional fields");
+        assert_eq!(resp.app.app_token, "app001");
+        assert_eq!(resp.app.name, "仅令牌更新");
+        let received = server.received_requests().await.unwrap_or_default();
+        let body: serde_json::Value =
+            serde_json::from_slice(&received[0].body).expect("update body");
+        assert!(body.get("name").is_none(), "{body}");
+        assert!(body.get("avatar").is_none(), "{body}");
+        assert!(body.get("app_settings").is_none(), "{body}");
+    }
+}

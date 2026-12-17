@@ -250,3 +250,55 @@ mod tests {
         assert_eq!(received[0].url.path(), "/open-apis/okr/v2/cycles");
     }
 }
+
+#[cfg(test)]
+mod unit81_cycle_list_without_optional_query {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit81_cycle_list_without_optional_query() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/okr/v2/cycles"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "has_more": false,
+                    "items": [{
+                        "id": "cycle_081",
+                        "create_time": "1",
+                        "update_time": "2",
+                        "tenant_cycle_id": "tenant_081",
+                        "owner": {"owner_type": "user", "user_id": "ou_081"},
+                        "start_time": "1",
+                        "end_time": "2"
+                    }]
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = Request::new(std::sync::Arc::new(config))
+            .user_id("user_081")
+            .execute()
+            .await
+            .expect("cycle list without optional query");
+        let items = resp.items.expect("items");
+        assert_eq!(items[0].id, "cycle_081");
+        assert_eq!(resp.has_more, Some(false));
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(query.contains("user_id=user_081"), "{query}");
+        assert!(!query.contains("user_id_type="), "{query}");
+        assert!(!query.contains("page_size="), "{query}");
+        assert!(!query.contains("page_token="), "{query}");
+    }
+}

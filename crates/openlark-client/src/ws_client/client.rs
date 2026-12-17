@@ -227,6 +227,20 @@ mod tests {
         assert!(!second.contains("AK_CASE"), "{second}");
         assert!(!second.contains("TK_CASE"), "{second}");
         assert!(second.contains("service_id=1"), "{second}");
+
+        let debug = log::Metadata::builder()
+            .level(log::Level::Debug)
+            .target("unit81")
+            .build();
+        assert!(!log::Log::enabled(&capture, &debug));
+        let record = log::Record::builder()
+            .metadata(debug)
+            .args(format_args!("debug record stays out of the capture"))
+            .build();
+        log::Log::log(&capture, &record);
+        let lines = capture.0.lock().expect("log").clone();
+        assert_eq!(lines.len(), 2);
+        assert!(!lines.iter().any(|line| line.contains("debug record")));
     }
 }
 
