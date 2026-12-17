@@ -180,6 +180,7 @@ mod offline_fifty_third_reachable {
                 .await;
         }
         let _ = CreateWikiSpaceMemberRequest::new(cfg(server.uri()))
+            .space_id("spc001")
             .need_notification(true)
             .execute(CreateWikiSpaceMemberParams {
                 member_type: "openid".to_string(),

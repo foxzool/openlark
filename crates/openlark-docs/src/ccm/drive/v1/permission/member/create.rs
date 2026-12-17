@@ -469,7 +469,7 @@ mod offline_sixth_unit {
         )
         .need_notification(true)
         .perm_type("single_page")
-        .member_kind("user")
+        .member_kind("wiki_space_member")
         .execute()
         .await
         .expect("create member");

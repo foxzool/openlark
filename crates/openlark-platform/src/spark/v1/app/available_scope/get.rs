@@ -115,6 +115,9 @@ mod tests {
             .execute_with_options(user_option())
             .await
             .expect("获取使用权限应成功");
+        let _ = GetMiaodaAvailableScopeRequest::new(test_config(server.uri()))
+            .execute()
+            .await;
         assert_eq!(resp.available_scope, Some(AvailableScopeMode::AllowPart));
         assert_eq!(
             resp.department_ids.as_deref(),

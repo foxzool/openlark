@@ -321,10 +321,9 @@ mod tests {
         );
         // 查询参数须与官方文档一致：page_size/offset/log_type 必填 + 可选筛选参数
         let query = received[0].url.query().unwrap_or("");
-        assert!(
-            query.contains("quick_query=Intel+Mac+OS")
-                || query.contains("quick_query=Intel%20Mac%20OS")
-        );
+        let plus = query.contains("quick_query=Intel+Mac+OS");
+        let percent = query.contains("quick_query=Intel%20Mac%20OS");
+        assert!(plus || percent);
         assert!(query.contains("page_size=20"));
         assert!(query.contains("offset=0"));
         assert!(query.contains("from=1716000000000"));

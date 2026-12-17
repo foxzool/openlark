@@ -122,6 +122,7 @@ mod tests {
             .app_id("app_4jcn5n11bpf5v")
             .table_name("student_table")
             .filter("age=gt.10")
+            .env("online")
             .execute()
             .await
             .expect("删除数据表中的记录应成功");

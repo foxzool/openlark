@@ -144,7 +144,7 @@ mod tests {
             .execute(CreateDocumentBlockChildrenParams {
                 document_id: "doc1".into(),
                 block_id: "blk1".into(),
-                document_revision_id: None,
+                document_revision_id: Some(1),
                 index: None,
                 children: vec![json!({ "block_id": "newBlk", "block_type": 2 })],
             })

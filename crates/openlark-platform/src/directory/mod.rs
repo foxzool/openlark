@@ -47,5 +47,6 @@ mod tests {
         let service = DirectoryService::new(std::sync::Arc::new(config));
         // PlatformConfig 实现了 Deref，可以直接访问 app_id
         assert_eq!(service.config().app_id(), "test_app_id");
+        let _v1 = service.v1();
     }
 }

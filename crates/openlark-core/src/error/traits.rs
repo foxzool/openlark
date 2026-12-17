@@ -531,6 +531,12 @@ mod offline_seventh_unit {
         let default_code = DefaultCodeError {
             ctx: ErrorContext::new(),
         };
+        assert_eq!(default_code.severity(), ErrorSeverity::Info);
+        assert!(!default_code.is_retryable());
+        assert!(default_code.retry_delay(0).is_none());
+        assert!(default_code.user_message().is_none());
+        assert!(default_code.context().is_empty());
+        assert_eq!(default_code.error_type(), ErrorType::Internal);
         assert!(default_code.error_code().is_none());
         assert_eq!(default_code.to_string(), "default-code");
     }

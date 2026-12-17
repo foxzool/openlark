@@ -136,6 +136,8 @@ mod tests {
         );
 
         let resp = TicketListRequest::new(config)
+            .page_size(1)
+            .page_token("next")
             .execute()
             .await
             .expect("获取工单列表应成功");

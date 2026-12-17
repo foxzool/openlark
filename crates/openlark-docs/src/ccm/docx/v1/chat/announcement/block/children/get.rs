@@ -136,8 +136,8 @@ mod tests {
             .execute(GetChatAnnouncementBlockChildrenParams {
                 chat_id: "chat001".into(),
                 block_id: "blk1".into(),
-                page_size: None,
-                page_token: None,
+                page_size: Some(20),
+                page_token: Some("next".into()),
             })
             .await
             .expect("获取群公告子块应成功");

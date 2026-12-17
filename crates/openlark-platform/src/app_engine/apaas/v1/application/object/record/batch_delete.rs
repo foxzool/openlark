@@ -174,7 +174,7 @@ mod tests {
             .build();
 
         let resp = RecordBatchDeleteRequestBuilder::new(config, "ns_test", "user")
-            .ids(vec!["1801464965461024"])
+            .id("1801464965461024")
             .execute()
             .await
             .expect("批量删除记录应成功");

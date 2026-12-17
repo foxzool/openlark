@@ -116,7 +116,7 @@ mod tests {
             .execute(GetDocumentBlockParams {
                 document_id: "doc1".into(),
                 block_id: "blk1".into(),
-                document_revision_id: None,
+                document_revision_id: Some(1),
             })
             .await
             .expect("获取块内容应成功");

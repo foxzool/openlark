@@ -177,6 +177,11 @@ mod tests {
             .execute_with_options(tenant_option())
             .await
             .expect("额度查询应成功");
+        let _ = GetSparkAppCreditUsageRequest::new(test_config(server.uri()), "cli_x")
+            .start_time("1700000000")
+            .end_time("1700000100")
+            .execute()
+            .await;
         assert_eq!(resp.total, Some(12.5));
         assert_eq!(resp.total_enterprise, Some(10.0));
         assert_eq!(resp.points[0].timestamp.as_deref(), Some("1700000000"));

@@ -132,9 +132,9 @@ mod tests {
         let resp = GetChatAnnouncementBlocksRequest::new(config)
             .execute(GetChatAnnouncementBlocksParams {
                 chat_id: "chat001".into(),
-                page_size: None,
-                page_token: None,
-                revision_id: None,
+                page_size: Some(20),
+                page_token: Some("next".into()),
+                revision_id: Some(1),
             })
             .await
             .expect("获取群公告所有块应成功");

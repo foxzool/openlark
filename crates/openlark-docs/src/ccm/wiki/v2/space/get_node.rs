@@ -119,7 +119,7 @@ mod tests {
         let resp = GetWikiSpaceNodeRequest::new(config)
             .execute(GetWikiSpaceNodeParams {
                 token: "nt001".into(),
-                obj_type: None,
+                obj_type: Some("wiki".into()),
             })
             .await
             .expect("获取知识空间节点应成功");

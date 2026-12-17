@@ -123,6 +123,14 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn test_update_user_face_rejects_missing_file_name() {
+        let req = UpdateUserFaceRequest::new(test_config(), "u_001").file_type("jpg");
+        let result = req.execute(vec![1, 2, 3]).await;
+        assert!(result.is_err());
+        assert!(result.unwrap_err().to_string().contains("file_name"));
+    }
+
+    #[tokio::test]
     async fn test_update_user_face_rejects_missing_file_type() {
         let req = UpdateUserFaceRequest::new(test_config(), "u_001").file_name("face.jpg");
         let result = req.execute(vec![1, 2, 3]).await;

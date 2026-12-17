@@ -136,9 +136,9 @@ mod tests {
             .execute(GetDocumentBlockChildrenParams {
                 document_id: "doc1".into(),
                 block_id: "blk1".into(),
-                document_revision_id: None,
-                page_size: None,
-                page_token: None,
+                document_revision_id: Some(1),
+                page_size: Some(20),
+                page_token: Some("next".into()),
             })
             .await
             .expect("获取子块应成功");

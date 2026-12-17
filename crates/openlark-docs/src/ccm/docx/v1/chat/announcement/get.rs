@@ -185,6 +185,7 @@ mod offline_fifty_third_reachable {
                 .await;
         }
         let _ = GetChatAnnouncementRequest::new(cfg(server.uri()))
+            .chat_id("chat001")
             .user_id_type("unit53".to_string())
             .execute()
             .await;

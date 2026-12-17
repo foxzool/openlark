@@ -156,7 +156,7 @@ mod tests {
             .execute(CreateDocumentBlockDescendantParams {
                 document_id: "doc1".into(),
                 block_id: "blk1".into(),
-                document_revision_id: None,
+                document_revision_id: Some(1),
                 index: None,
                 children_id: vec!["tmp1".into()],
                 descendants: vec![json!({ "block_id": "tmp1", "block_type": 2 })],

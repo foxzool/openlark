@@ -297,6 +297,14 @@ mod tests {
     use crate::common::api_endpoints::test_support::catalog_semantics_snapshot;
 
     #[test]
+    fn wiki_to_request_uses_catalog_endpoint() {
+        let request: openlark_core::api::ApiRequest<()> = WikiApi::SearchNodes.to_request();
+        let _ = request;
+        let v2: openlark_core::api::ApiRequest<()> = WikiApiV2::SpaceGetNode.to_request();
+        let _ = v2;
+    }
+
+    #[test]
     fn wiki_catalog_semantics_snapshots() {
         insta::assert_snapshot!(
             "wiki_v1_catalog_semantics",

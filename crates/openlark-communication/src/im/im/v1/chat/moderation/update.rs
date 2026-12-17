@@ -102,6 +102,7 @@ mod tests {
         let body: UpdateChatModerationBody = serde_json::from_value(json!({})).expect("body 构造");
         UpdateChatModerationRequest::new(config)
             .chat_id("test001".to_string())
+            .user_id_type(UserIdType::OpenId)
             .execute(body)
             .await
             .expect("请求应成功");

@@ -133,9 +133,9 @@ mod tests {
         let resp = GetDocumentBlocksRequest::new(config)
             .execute(GetDocumentBlocksParams {
                 document_id: "doc1".into(),
-                page_size: None,
-                page_token: None,
-                document_revision_id: None,
+                page_size: Some(20),
+                page_token: Some("next".into()),
+                document_revision_id: Some(1),
             })
             .await
             .expect("获取文档所有块应成功");

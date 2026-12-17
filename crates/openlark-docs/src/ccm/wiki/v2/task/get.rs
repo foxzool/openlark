@@ -155,6 +155,7 @@ mod offline_fifty_third_reachable {
                 .await;
         }
         let _ = GetWikiTaskRequest::new(cfg(server.uri()))
+            .task_id("task001")
             .task_type("unit53".to_string())
             .execute()
             .await;
