@@ -26,3 +26,18 @@ impl HelpdeskService {
         crate::helpdesk::helpdesk::v1::HelpdeskV1::new(self._config.clone())
     }
 }
+
+#[cfg(all(test, feature = "v1"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn helpdesk_service_v1_clones_config() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let service = HelpdeskService::new(config);
+        let _v1 = service.v1();
+    }
+}

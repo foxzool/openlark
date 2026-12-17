@@ -497,5 +497,41 @@ mod offline_seventh_unit {
         assert!(!ErrorContextTrait::all_context(&ctx).is_empty());
         assert!(!ErrorContextTrait::is_empty(&ctx));
         assert!(ErrorContextTrait::is_empty(&ErrorContext::new()));
+
+        #[derive(Debug)]
+        struct DefaultCodeError {
+            ctx: ErrorContext,
+        }
+        impl std::fmt::Display for DefaultCodeError {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                write!(f, "default-code")
+            }
+        }
+        impl std::error::Error for DefaultCodeError {}
+        impl ErrorTrait for DefaultCodeError {
+            fn severity(&self) -> ErrorSeverity {
+                ErrorSeverity::Info
+            }
+            fn is_retryable(&self) -> bool {
+                false
+            }
+            fn retry_delay(&self, _attempt: u32) -> Option<Duration> {
+                None
+            }
+            fn user_message(&self) -> Option<&str> {
+                None
+            }
+            fn context(&self) -> &ErrorContext {
+                &self.ctx
+            }
+            fn error_type(&self) -> ErrorType {
+                ErrorType::Internal
+            }
+        }
+        let default_code = DefaultCodeError {
+            ctx: ErrorContext::new(),
+        };
+        assert!(default_code.error_code().is_none());
+        assert_eq!(default_code.to_string(), "default-code");
     }
 }

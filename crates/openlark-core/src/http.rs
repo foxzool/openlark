@@ -675,21 +675,17 @@ mod test {
         let option = RequestOption::default();
 
         // Test specific error messages
-        if let Err(crate::error::CoreError::Validation { message, .. }) =
-            validate(&config_empty_id, &option, AccessTokenType::None)
-        {
-            assert_eq!(message, "AppId is empty");
-        } else {
-            panic!("Expected IllegalParamError for empty app_id");
-        }
+        let empty_id = validate(&config_empty_id, &option, AccessTokenType::None);
+        assert!(matches!(
+            empty_id,
+            Err(crate::error::CoreError::Validation { ref message, .. }) if message == "AppId is empty"
+        ));
 
-        if let Err(crate::error::CoreError::Validation { message, .. }) =
-            validate(&config_empty_secret, &option, AccessTokenType::None)
-        {
-            assert_eq!(message, "AppSecret is empty");
-        } else {
-            panic!("Expected IllegalParamError for empty app_secret");
-        }
+        let empty_secret = validate(&config_empty_secret, &option, AccessTokenType::None);
+        assert!(matches!(
+            empty_secret,
+            Err(crate::error::CoreError::Validation { ref message, .. }) if message == "AppSecret is empty"
+        ));
     }
 
     #[derive(Debug)]
@@ -718,13 +714,11 @@ mod test {
         let empty_id = Config::builder()
             .client_assertion_provider(PresentAssertion)
             .build();
-        if let Err(crate::error::CoreError::Validation { message, .. }) =
-            validate(&empty_id, &option, AccessTokenType::None)
-        {
-            assert_eq!(message, "AppId is empty");
-        } else {
-            panic!("有供给时 app_id 仍不能为空");
-        }
+        let empty_id_result = validate(&empty_id, &option, AccessTokenType::None);
+        assert!(matches!(
+            empty_id_result,
+            Err(crate::error::CoreError::Validation { ref message, .. }) if message == "AppId is empty"
+        ));
     }
 
     #[tokio::test]

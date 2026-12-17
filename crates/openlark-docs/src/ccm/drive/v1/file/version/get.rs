@@ -102,6 +102,15 @@ mod tests {
         assert_eq!(request.user_id_type, Some("open_id".to_string()));
     }
 
+    #[tokio::test]
+    async fn unit58_version_obj_type_rejected() {
+        let err = GetFileVersionRequest::new(Config::default(), "file_token", "fnJfyX", "doc")
+            .execute()
+            .await
+            .expect_err("obj_type");
+        assert!(err.to_string().contains("obj_type"));
+    }
+
     /// 测试响应格式
     #[test]
     fn test_response_trait() {

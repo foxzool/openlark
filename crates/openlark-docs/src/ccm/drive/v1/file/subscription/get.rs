@@ -147,6 +147,19 @@ mod tests {
         assert!(request3.file_type.is_empty());
     }
 
+    #[tokio::test]
+    async fn unit58_subscription_file_type_rejected() {
+        let config = Config::default();
+        let err = get_subscription(
+            GetSubscriptionRequest::new("file_token", "sub_123", "sheet"),
+            &config,
+            None,
+        )
+        .await
+        .expect_err("file_type");
+        assert!(err.to_string().contains("file_type"));
+    }
+
     /// 端到端：GET .../subscriptions/:subscription_id 携带官方请求体 {"file_type": ...}。
     #[tokio::test]
     async fn test_get_subscription_sends_body_file_type() {

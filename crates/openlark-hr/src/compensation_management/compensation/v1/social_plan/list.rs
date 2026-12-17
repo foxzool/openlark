@@ -205,4 +205,13 @@ mod tests {
             received[0].url.query()
         );
     }
+
+    #[tokio::test]
+    async fn unit58_social_plan_invalid_effective_date() {
+        let err = ListRequest::new(Config::default(), "2024/01/01".to_string())
+            .execute()
+            .await
+            .expect_err("bad date");
+        assert!(err.to_string().contains("effective_date"));
+    }
 }

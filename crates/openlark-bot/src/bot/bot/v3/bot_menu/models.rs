@@ -157,4 +157,16 @@ mod tests {
         let item: BotMenuItem = serde_json::from_str(raw).expect("数组应能解析");
         assert_eq!(item.behaviors.expect("behaviors").len(), 1);
     }
+
+    #[test]
+    fn behaviors_null_and_invalid_shape() {
+        let missing: BotMenuItem = serde_json::from_str(r#"{"name":"按钮"}"#).expect("缺字段");
+        assert!(missing.behaviors.is_none());
+        let null: BotMenuItem =
+            serde_json::from_str(r#"{"name":"按钮","behaviors":null}"#).expect("null");
+        assert!(null.behaviors.is_none());
+        let err = serde_json::from_str::<BotMenuItem>(r#"{"name":"按钮","behaviors":"bad"}"#)
+            .expect_err("非对象");
+        assert!(err.to_string().contains("behaviors"));
+    }
 }

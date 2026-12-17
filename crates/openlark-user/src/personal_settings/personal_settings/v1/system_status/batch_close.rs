@@ -112,6 +112,20 @@ mod tests {
     /// 端到端：POST .../batch_close + body{user_list} → 响应解析。
     #[tokio::test]
     async fn test_batch_close_system_status_returns_data_on_success() {
+        assert!(BatchCloseSystemStatusResponse::empty_success().is_some());
+        let empty = BatchCloseSystemStatusRequest::new(
+            std::sync::Arc::new(
+                Config::builder()
+                    .app_id("ci_app_id")
+                    .app_secret("ci_app_secret")
+                    .build(),
+            ),
+            "ss_001",
+        )
+        .execute()
+        .await
+        .expect_err("empty user_list");
+        assert!(empty.to_string().contains("user_list"));
         let server = MockServer::start().await;
         Mock::given(method("POST"))
             .and(path(

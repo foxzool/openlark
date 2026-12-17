@@ -2127,10 +2127,14 @@ mod tests {
         handler
             .do_without_validation(COREHR_COMMON_DATA_ID_USER_MAPPING_CHANGED_V1_FIXTURE.as_bytes())
             .expect("dispatch mapping");
+        let on_mapping = |_event: CorehrCommonDataIdUserMappingChangedV1| Ok(());
+        on_mapping(
+            serde_json::from_str(COREHR_COMMON_DATA_ID_USER_MAPPING_CHANGED_V1_FIXTURE)
+                .expect("mapping"),
+        )
+        .expect("mapping closure");
         let err = EventDispatcherHandler::builder()
-            .register_corehr_common_data_id_user_mapping_changed_v1(
-                |_event: CorehrCommonDataIdUserMappingChangedV1| Ok(()),
-            )
+            .register_corehr_common_data_id_user_mapping_changed_v1(on_mapping)
             .expect("first again")
             .register_raw("corehr.common_data.id.user_mapping_changed_v1", Noop)
             .expect_err("dup typed-then-raw");
@@ -2147,9 +2151,15 @@ mod tests {
         let err = EventDispatcherHandler::builder()
             .register_raw("corehr.common_data.id.user_mapping_changed_v1", Noop)
             .expect("raw first")
-            .register_corehr_common_data_id_user_mapping_changed_v1(
-                |_event: CorehrCommonDataIdUserMappingChangedV1| Ok(()),
-            )
+            .register_corehr_common_data_id_user_mapping_changed_v1({
+                let on_mapping_again = |_event: CorehrCommonDataIdUserMappingChangedV1| Ok(());
+                on_mapping_again(
+                    serde_json::from_str(COREHR_COMMON_DATA_ID_USER_MAPPING_CHANGED_V1_FIXTURE)
+                        .expect("mapping again"),
+                )
+                .expect("mapping closure again");
+                on_mapping_again
+            })
             .expect_err("dup raw-then-typed");
         assert!(err.contains("already registered"));
     }

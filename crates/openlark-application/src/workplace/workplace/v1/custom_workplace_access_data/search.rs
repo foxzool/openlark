@@ -301,4 +301,27 @@ mod offline_fifty_third_reachable {
             .execute()
             .await;
     }
+
+    #[tokio::test]
+    async fn unit58_missing_page_size_and_out_of_range() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let missing = AccessDataSearchCustomRequestBuilder::new(config.clone())
+            .from_date("2026-01-01")
+            .to_date("2026-01-02")
+            .execute()
+            .await
+            .expect_err("missing page_size");
+        assert!(missing.to_string().contains("page_size"));
+        let range = AccessDataSearchCustomRequestBuilder::new(config)
+            .from_date("2026-01-01")
+            .to_date("2026-01-02")
+            .page_size(0)
+            .execute()
+            .await
+            .expect_err("page_size range");
+        assert!(range.to_string().contains("1-100"));
+    }
 }

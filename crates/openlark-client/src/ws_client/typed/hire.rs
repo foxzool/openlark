@@ -1214,8 +1214,11 @@ mod tests {
         handler
             .do_without_validation(TALENT_DELETED_FIXTURE.as_bytes())
             .expect("dispatch talent");
+        let on_talent = |_event: HireTalentDeletedV1| Ok(());
+        on_talent(serde_json::from_str(TALENT_DELETED_FIXTURE).expect("talent"))
+            .expect("talent closure");
         let err = EventDispatcherHandler::builder()
-            .register_hire_talent_deleted_v1(|_event: HireTalentDeletedV1| Ok(()))
+            .register_hire_talent_deleted_v1(on_talent)
             .expect("first again")
             .register_raw("hire.talent.deleted_v1", Noop)
             .expect_err("dup typed-then-raw");
@@ -1230,7 +1233,12 @@ mod tests {
         let err = EventDispatcherHandler::builder()
             .register_raw("hire.offer.status_changed_v1", Noop)
             .expect("raw first")
-            .register_hire_offer_status_changed_v1(|_event: HireOfferStatusChangedV1| Ok(()))
+            .register_hire_offer_status_changed_v1({
+                let on_offer = |_event: HireOfferStatusChangedV1| Ok(());
+                on_offer(serde_json::from_str(OFFER_STATUS_CHANGED_FIXTURE).expect("offer"))
+                    .expect("offer closure");
+                on_offer
+            })
             .expect_err("dup raw-then-typed");
         assert!(err.contains("already registered"));
     }

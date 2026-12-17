@@ -330,8 +330,11 @@ mod tests {
         handler
             .do_without_validation(APPROVAL_UPDATED_FIXTURE.as_bytes())
             .expect("dispatch updated");
+        let on_updated = |_event: ApprovalApprovalUpdatedV4| Ok(());
+        on_updated(serde_json::from_str(APPROVAL_UPDATED_FIXTURE).expect("updated"))
+            .expect("updated closure");
         let err = EventDispatcherHandler::builder()
-            .register_approval_approval_updated_v4(|_event: ApprovalApprovalUpdatedV4| Ok(()))
+            .register_approval_approval_updated_v4(on_updated)
             .expect("first again")
             .register_raw("approval.approval.updated_v4", Noop)
             .expect_err("dup typed-then-raw");
@@ -346,7 +349,12 @@ mod tests {
         let err = EventDispatcherHandler::builder()
             .register_raw("approval.task.status_changed_v4", Noop)
             .expect("raw first")
-            .register_approval_task_status_changed_v4(|_event: ApprovalTaskStatusChangedV4| Ok(()))
+            .register_approval_task_status_changed_v4({
+                let on_task = |_event: ApprovalTaskStatusChangedV4| Ok(());
+                on_task(serde_json::from_str(TASK_STATUS_CHANGED_FIXTURE).expect("task"))
+                    .expect("task closure");
+                on_task
+            })
             .expect_err("dup raw-then-typed");
         assert!(err.contains("already registered"));
     }

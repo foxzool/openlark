@@ -143,10 +143,11 @@ mod tests {
         handler
             .do_without_validation(MESSAGE_RECEIVED_FIXTURE.as_bytes())
             .expect("dispatch mail");
+        let on_mail = |_event: MailUserMailboxEventMessageReceivedV1| Ok(());
+        on_mail(serde_json::from_str(MESSAGE_RECEIVED_FIXTURE).expect("mail"))
+            .expect("mail closure");
         let err = EventDispatcherHandler::builder()
-            .register_mail_user_mailbox_event_message_received_v1(
-                |_event: MailUserMailboxEventMessageReceivedV1| Ok(()),
-            )
+            .register_mail_user_mailbox_event_message_received_v1(on_mail)
             .expect("first again")
             .register_raw("mail.user_mailbox.event.message_received_v1", Noop)
             .expect_err("dup typed-then-raw");
@@ -163,9 +164,12 @@ mod tests {
         let err = EventDispatcherHandler::builder()
             .register_raw("mail.user_mailbox.event.message_received_v1", Noop)
             .expect("raw first")
-            .register_mail_user_mailbox_event_message_received_v1(
-                |_event: MailUserMailboxEventMessageReceivedV1| Ok(()),
-            )
+            .register_mail_user_mailbox_event_message_received_v1({
+                let on_mail_again = |_event: MailUserMailboxEventMessageReceivedV1| Ok(());
+                on_mail_again(serde_json::from_str(MESSAGE_RECEIVED_FIXTURE).expect("mail again"))
+                    .expect("mail closure again");
+                on_mail_again
+            })
             .expect_err("dup raw-then-typed");
         assert!(err.contains("already registered"));
     }

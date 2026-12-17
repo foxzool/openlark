@@ -372,8 +372,11 @@ mod tests {
         handler
             .do_without_validation(CALENDAR_CHANGED_FIXTURE.as_bytes())
             .expect("dispatch calendar");
+        let on_calendar = |_event: CalendarCalendarChangedV4| Ok(());
+        on_calendar(serde_json::from_str(CALENDAR_CHANGED_FIXTURE).expect("calendar"))
+            .expect("calendar closure");
         let err = EventDispatcherHandler::builder()
-            .register_calendar_calendar_changed_v4(|_event: CalendarCalendarChangedV4| Ok(()))
+            .register_calendar_calendar_changed_v4(on_calendar)
             .expect("first again")
             .register_raw("calendar.calendar.changed_v4", Noop)
             .expect_err("dup typed-then-raw");
@@ -390,9 +393,12 @@ mod tests {
         let err = EventDispatcherHandler::builder()
             .register_raw("calendar.calendar.event.changed_v4", Noop)
             .expect("raw first")
-            .register_calendar_calendar_event_changed_v4(
-                |_event: CalendarCalendarEventChangedV4| Ok(()),
-            )
+            .register_calendar_calendar_event_changed_v4({
+                let on_event = |_event: CalendarCalendarEventChangedV4| Ok(());
+                on_event(serde_json::from_str(CALENDAR_EVENT_CHANGED_FIXTURE).expect("event"))
+                    .expect("event closure");
+                on_event
+            })
             .expect_err("dup raw-then-typed");
         assert!(err.contains("already registered"));
     }

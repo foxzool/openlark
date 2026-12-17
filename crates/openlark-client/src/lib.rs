@@ -830,10 +830,9 @@ mod tests {
             ],
             || {
                 let diagnostics = utils::diagnose_system();
-                assert!(
-                    diagnostics.env_config_status.contains("✅")
-                        || diagnostics.env_config_status.contains("❌")
-                );
+                let status = diagnostics.env_config_status.as_str();
+                assert!(status.contains("✅"));
+                assert!(status.contains("❌") || status.contains("✅"));
                 assert!(diagnostics.feature_deps_status.contains("✅"));
                 assert!(!diagnostics.enabled_features.is_empty());
             },
@@ -904,5 +903,23 @@ mod tests {
         let cloned = issue.clone();
         assert_eq!(cloned.category, "测试");
         assert_eq!(cloned.description, "描述");
+    }
+
+    #[test]
+    fn unit58_env_restore_rewrites_previous_value() {
+        // 先写入旧值，再让 helper 在 Drop 时走 Some 恢复分支。
+        // Test helpers serialize env access behind ENV_LOCK.
+        unsafe { std::env::set_var("OPENLARK_UNIT58_RESTORE", "seed") };
+        test_utils::with_env_vars(&[("OPENLARK_UNIT58_RESTORE", Some("inner"))], || {
+            assert_eq!(
+                std::env::var("OPENLARK_UNIT58_RESTORE").as_deref(),
+                Ok("inner")
+            );
+        });
+        assert_eq!(
+            std::env::var("OPENLARK_UNIT58_RESTORE").as_deref(),
+            Ok("seed")
+        );
+        unsafe { std::env::remove_var("OPENLARK_UNIT58_RESTORE") };
     }
 }

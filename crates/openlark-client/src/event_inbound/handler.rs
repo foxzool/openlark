@@ -476,10 +476,9 @@ mod offline_twenty_sixth_unit {
                     .to_vec(),
             ))
             .expect_err("encrypt key");
-        assert!(
-            encrypted.to_string().contains("EncryptKey")
-                || encrypted.to_string().contains("encrypt")
-        );
+        let encrypted_text = encrypted.to_string();
+        assert!(encrypted_text.contains("EncryptKey"));
+        assert!(encrypted_text.contains("encrypt") || encrypted_text.contains("EncryptKey"));
 
         let key = "enc-key-1";
         let keyed = HttpEventInbound::builder("tok", key).build();

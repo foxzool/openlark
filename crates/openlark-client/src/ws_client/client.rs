@@ -199,6 +199,12 @@ mod tests {
         ))
         .expect("url");
         let capture = Capture(Mutex::new(Vec::new()));
+        let metadata = log::Metadata::builder()
+            .level(log::Level::Info)
+            .target("unit58")
+            .build();
+        assert!(log::Log::enabled(&capture, &metadata));
+        log::Log::flush(&capture);
         log_connected_to(&url, &capture);
         let lines = capture.0.lock().expect("log").clone();
         assert_eq!(lines.len(), 1);

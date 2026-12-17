@@ -1573,6 +1573,10 @@ mod offline_seventeenth_unit {
         assert!(ErrorCode::InternalServerError.should_retry(1));
         assert!(!ErrorCode::InternalServerError.should_retry(2));
         assert!(ErrorCode::NetworkConnectionFailed.should_retry(1));
+        assert!(ErrorCode::ServiceUnavailable.should_retry(1));
+        assert!(!ErrorCode::ServiceUnavailable.should_retry(3));
+        assert!(ErrorCode::ConnectionRefused.should_retry(0));
+        assert!(ErrorCode::CacheServiceUnavailable.should_retry(2));
         assert!(!ErrorCode::Success.should_retry(0));
         assert!(ErrorCode::Success.exponential_backoff_delay(0).is_none());
         assert!(

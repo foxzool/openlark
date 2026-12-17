@@ -318,8 +318,10 @@ mod tests {
         handler
             .do_without_validation(TASK_UPDATED_FIXTURE.as_bytes())
             .expect("dispatch task");
+        let on_task = |_event: TaskTaskUpdatedV1| Ok(());
+        on_task(serde_json::from_str(TASK_UPDATED_FIXTURE).expect("task")).expect("task closure");
         let err = EventDispatcherHandler::builder()
-            .register_task_task_updated_v1(|_event: TaskTaskUpdatedV1| Ok(()))
+            .register_task_task_updated_v1(on_task)
             .expect("first again")
             .register_raw("task.task.updated_v1", Noop)
             .expect_err("dup typed-then-raw");
@@ -334,7 +336,12 @@ mod tests {
         let err = EventDispatcherHandler::builder()
             .register_raw("task.task.update_user_access_v2", Noop)
             .expect("raw first")
-            .register_task_task_update_user_access_v2(|_event: TaskTaskUpdateUserAccessV2| Ok(()))
+            .register_task_task_update_user_access_v2({
+                let on_access = |_event: TaskTaskUpdateUserAccessV2| Ok(());
+                on_access(serde_json::from_str(TASK_UPDATE_USER_ACCESS_FIXTURE).expect("access"))
+                    .expect("access closure");
+                on_access
+            })
             .expect_err("dup raw-then-typed");
         assert!(err.contains("already registered"));
     }

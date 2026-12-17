@@ -136,3 +136,15 @@ impl UpdatePasswordRequest {
         Transport::request_typed(req, &self.config, Some(option), "重置登录密码").await
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn passport_user_id_type_as_str_covers_open_and_union() {
+        assert_eq!(PassportUserIdType::OpenId.as_str(), "open_id");
+        assert_eq!(PassportUserIdType::UnionId.as_str(), "union_id");
+        assert_eq!(PassportUserIdType::UserId.as_str(), "user_id");
+    }
+}

@@ -174,8 +174,13 @@ mod tests {
 
     #[test]
     fn test_ensure_macro() {
-        let result = || -> SDKResult<()> {
+        let ok = || -> SDKResult<()> {
             ensure!(true, validation_error("test", "不应该失败"));
+            Ok(())
+        }();
+        assert!(ok.is_ok());
+
+        let result = || -> SDKResult<()> {
             ensure!(false, validation_error("test", "应该失败"));
             Ok(())
         }();

@@ -762,10 +762,7 @@ pub mod block_update {
         fn test_raw_passthrough_roundtrip() {
             let raw = serde_json::json!({"some_future_op": {"x": 1}});
             let op: BlockUpdateOperation = serde_json::from_value(raw.clone()).unwrap();
-            match op {
-                BlockUpdateOperation::Raw(v) => assert_eq!(v, raw),
-                other => panic!("expected Raw, got {other:?}"),
-            }
+            assert!(matches!(op, BlockUpdateOperation::Raw(ref v) if v == &raw));
         }
     }
 }

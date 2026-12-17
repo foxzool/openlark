@@ -158,10 +158,7 @@ mod tests {
             MultipartBuilder::build_multipart(req_builder, invalid_body, file_data, "file");
 
         assert!(result.is_err());
-        match result {
-            Err(CoreError::Serialization { .. }) => {}
-            _ => panic!("Expected DeserializeError"),
-        }
+        assert!(matches!(result, Err(CoreError::Serialization { .. })));
     }
 
     #[test]
@@ -174,11 +171,10 @@ mod tests {
         let result = MultipartBuilder::build_multipart(req_builder, &body, file_data, "file");
 
         assert!(result.is_err());
-        if let Err(CoreError::Validation { message, .. }) = result {
-            assert!(message.contains("Invalid form data"));
-        } else {
-            panic!("Expected BadRequest error");
-        }
+        assert!(matches!(
+            result,
+            Err(CoreError::Validation { ref message, .. }) if message.contains("Invalid form data")
+        ));
     }
 
     #[test]

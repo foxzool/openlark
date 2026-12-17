@@ -1301,8 +1301,11 @@ mod tests {
         handler
             .do_without_validation(FILE_DELETED_FIXTURE.as_bytes())
             .expect("dispatch deleted");
+        let on_deleted = |_event: DriveFileDeletedV1| Ok(());
+        on_deleted(serde_json::from_str(FILE_DELETED_FIXTURE).expect("deleted"))
+            .expect("deleted closure");
         let err = EventDispatcherHandler::builder()
-            .register_drive_file_deleted_v1(|_event: DriveFileDeletedV1| Ok(()))
+            .register_drive_file_deleted_v1(on_deleted)
             .expect("first again")
             .register_raw("drive.file.deleted_v1", Noop)
             .expect_err("dup typed-then-raw");
@@ -1317,7 +1320,12 @@ mod tests {
         let err = EventDispatcherHandler::builder()
             .register_raw("drive.notice.comment_add_v1", Noop)
             .expect("raw first")
-            .register_drive_notice_comment_add_v1(|_event: DriveNoticeCommentAddV1| Ok(()))
+            .register_drive_notice_comment_add_v1({
+                let on_comment = |_event: DriveNoticeCommentAddV1| Ok(());
+                on_comment(serde_json::from_str(NOTICE_COMMENT_ADD_FIXTURE).expect("comment"))
+                    .expect("comment closure");
+                on_comment
+            })
             .expect_err("dup raw-then-typed");
         assert!(err.contains("already registered"));
     }

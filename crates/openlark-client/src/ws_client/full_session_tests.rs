@@ -610,3 +610,25 @@ async fn open_endpoint_success_without_url_is_unexpected_response() {
         other => panic!("expected UnexpectedResponse for missing URL, got: {other:?}"),
     }
 }
+
+/// 端点返回了 URL，但 `service_id` 不是整数：在发起 WebSocket 连接前失败。
+#[tokio::test]
+async fn open_endpoint_non_numeric_service_id_is_unexpected_response() {
+    let mock_server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/callback/ws/endpoint"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "code": 0,
+            "msg": "success",
+            "data": {
+                "URL": "ws://127.0.0.1:9/?service_id=not-a-number&device_id=unit58",
+                "ClientConfig": { "PingInterval": 3600 }
+            }
+        })))
+        .mount(&mock_server)
+        .await;
+
+    let config = Arc::new(test_config(&mock_server));
+    let result = LarkWsClient::open(config, EventDispatcherHandler::builder().build()).await;
+    assert!(matches!(result, Err(WsClientError::UnexpectedResponse)));
+}

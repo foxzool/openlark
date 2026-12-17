@@ -424,29 +424,27 @@ mod tests {
         };
         let err = response.decode("测试").expect_err("业务错误应报错");
         assert_eq!(err.ctx().request_id(), Some("rid-x"));
-        match err {
-            crate::error::CoreError::Api(api) => {
-                assert!(
-                    api.message.contains("tenant access token invalid"),
-                    "msg preserved: {}",
-                    api.message
-                );
-                assert_eq!(
-                    api.raw_code, 99991663,
-                    "raw_code must preserve full i32 feishu code"
-                );
-                assert_eq!(
-                    api.code,
-                    crate::error::ErrorCode::TenantAccessTokenInvalid,
-                    "classification must use from_code without u16 truncation"
-                );
-                let display = api.to_string();
-                assert!(
-                    display.contains("99991663"),
-                    "Display must show real code, not truncated garbage: {display}"
-                );
-            }
-            other => panic!("expected Api for business error, got: {other:?}"),
+        assert!(matches!(&err, crate::error::CoreError::Api(_)));
+        if let crate::error::CoreError::Api(api) = &err {
+            assert!(
+                api.message.contains("tenant access token invalid"),
+                "msg preserved: {}",
+                api.message
+            );
+            assert_eq!(
+                api.raw_code, 99991663,
+                "raw_code must preserve full i32 feishu code"
+            );
+            assert_eq!(
+                api.code,
+                crate::error::ErrorCode::TenantAccessTokenInvalid,
+                "classification must use from_code without u16 truncation"
+            );
+            let display = api.to_string();
+            assert!(
+                display.contains("99991663"),
+                "Display must show real code, not truncated garbage: {display}"
+            );
         }
     }
 }

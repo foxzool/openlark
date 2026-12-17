@@ -477,6 +477,21 @@ fn test_from_app_id_string() {
 
 #[test]
 fn test_builder_default_requires_credentials() {
+    struct AlwaysTrace;
+    impl tracing::Subscriber for AlwaysTrace {
+        fn enabled(&self, _metadata: &tracing::Metadata<'_>) -> bool {
+            true
+        }
+        fn new_span(&self, _span: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+            tracing::span::Id::from_u64(1)
+        }
+        fn record(&self, _span: &tracing::span::Id, _values: &tracing::span::Record<'_>) {}
+        fn record_follows_from(&self, _span: &tracing::span::Id, _follows: &tracing::span::Id) {}
+        fn event(&self, _event: &tracing::Event<'_>) {}
+        fn enter(&self, _span: &tracing::span::Id) {}
+        fn exit(&self, _span: &tracing::span::Id) {}
+    }
+    let _guard = tracing::subscriber::set_default(AlwaysTrace);
     // 空 builder 构建失败（经公开 interface 观察，不读私有字段）
     let result = ClientBuilder::default().build();
     assert!(result.is_err());

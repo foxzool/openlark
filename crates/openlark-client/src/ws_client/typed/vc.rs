@@ -3326,8 +3326,11 @@ mod tests {
         handler
             .do_without_validation(VC_BOT_MEETING_ACTIVITY_V1_FIXTURE.as_bytes())
             .expect("dispatch activity");
+        let on_activity = |_event: VcBotMeetingActivityV1| Ok(());
+        on_activity(serde_json::from_str(VC_BOT_MEETING_ACTIVITY_V1_FIXTURE).expect("activity"))
+            .expect("activity closure");
         let err = EventDispatcherHandler::builder()
-            .register_vc_bot_meeting_activity_v1(|_event: VcBotMeetingActivityV1| Ok(()))
+            .register_vc_bot_meeting_activity_v1(on_activity)
             .expect("first again")
             .register_raw("vc.bot.meeting_activity_v1", Noop)
             .expect_err("dup typed-then-raw");
@@ -3342,7 +3345,15 @@ mod tests {
         let err = EventDispatcherHandler::builder()
             .register_raw("vc.bot.meeting_activity_v1", Noop)
             .expect("raw first")
-            .register_vc_bot_meeting_activity_v1(|_event: VcBotMeetingActivityV1| Ok(()))
+            .register_vc_bot_meeting_activity_v1({
+                let on_activity_again = |_event: VcBotMeetingActivityV1| Ok(());
+                on_activity_again(
+                    serde_json::from_str(VC_BOT_MEETING_ACTIVITY_V1_FIXTURE)
+                        .expect("activity again"),
+                )
+                .expect("activity closure again");
+                on_activity_again
+            })
             .expect_err("dup raw-then-typed");
         assert!(err.contains("already registered"));
     }

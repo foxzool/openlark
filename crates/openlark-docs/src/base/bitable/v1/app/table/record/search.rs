@@ -299,6 +299,7 @@ mod tests {
         SearchRecordRequest::new(config)
             .app_token("app001".into())
             .table_id("tbl001".into())
+            .view_id("vew001".into())
             .execute()
             .await
             .expect("查询记录应成功");

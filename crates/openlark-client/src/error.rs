@@ -624,16 +624,17 @@ mod tests {
         let contextual_result = with_operation_context(result, "new_operation", "ClientLayer");
         assert!(contextual_result.is_err());
 
-        match contextual_result.unwrap_err() {
+        let err = contextual_result.unwrap_err();
+        assert!(matches!(
+            &err,
             CoreError::Timeout {
-                operation, ref ctx, ..
-            } => {
-                assert_eq!(operation.as_deref(), Some("new_operation"));
-                assert_eq!(ctx.operation(), Some("new_operation"));
-                assert_eq!(ctx.component(), Some("ClientLayer"));
-            }
-            other => panic!("expected timeout error, got {:?}", other.error_type()),
-        }
+                operation,
+                ctx,
+                ..
+            } if operation.as_deref() == Some("new_operation")
+                && ctx.operation() == Some("new_operation")
+                && ctx.component() == Some("ClientLayer")
+        ));
     }
 
     #[test]
