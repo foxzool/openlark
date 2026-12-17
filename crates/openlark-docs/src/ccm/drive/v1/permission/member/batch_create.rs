@@ -429,3 +429,58 @@ mod offline_sixty_fourth_unit {
             .expect("wiki batch");
     }
 }
+
+#[cfg(test)]
+mod unit85_member_batch_create_without_type {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit85_member_batch_create_without_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/drive/v1/permissions/tok085/members/batch_create",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "members": [{
+                        "member_type": "openid",
+                        "member_id": "ou085",
+                        "perm": "view"
+                    }]
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = BatchCreatePermissionMemberRequest::new(
+            config,
+            "tok085",
+            "docx",
+            vec![PermissionMember::new("openid", "ou085", "view")],
+        )
+        .execute()
+        .await
+        .expect("batch create without type");
+        assert_eq!(resp.members[0].member_id, "ou085");
+        assert_eq!(resp.members[0].perm, "view");
+        assert_eq!(resp.members[0].r#type, None);
+        let received = server.received_requests().await.unwrap_or_default();
+        let sent: serde_json::Value =
+            serde_json::from_slice(&received[0].body).expect("request body");
+        assert_eq!(sent["members"][0]["member_id"], "ou085");
+        assert!(sent["members"][0].get("type").is_none(), "{sent}");
+        let query = received[0].url.query().unwrap_or("");
+        assert!(query.contains("type=docx"), "{query}");
+        assert!(!query.contains("need_notification="), "{query}");
+    }
+}

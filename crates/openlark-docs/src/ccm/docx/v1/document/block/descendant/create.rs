@@ -173,3 +173,47 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod unit85_descendant_create_without_revision {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit85_descendant_create_without_revision() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/docx/v1/documents/doc085/blocks/blk085/descendant",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "block_id_relations": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = CreateDocumentBlockDescendantRequest::new(config)
+            .execute(CreateDocumentBlockDescendantParams {
+                document_id: "doc085".into(),
+                block_id: "blk085".into(),
+                document_revision_id: None,
+                index: None,
+                children_id: vec!["tmp085".into()],
+                descendants: vec![serde_json::json!({ "block_id": "tmp085", "block_type": 2 })],
+            })
+            .await
+            .expect("descendant create without revision");
+        assert!(resp.block_id_relations.is_empty());
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("document_revision_id="), "{query}");
+    }
+}

@@ -159,3 +159,46 @@ mod offline_seventy_third_unit {
         .expect("valid set body");
     }
 }
+
+#[cfg(test)]
+mod unit85_countdown_close_window {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit85_countdown_close_window() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/vc/v1/bots/countdown"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let _decoded = BotCountdownRequest::new(config)
+            .execute(BotCountdownBody {
+                meeting_id: "om085".to_string(),
+                action: BotCountdownAction::CloseWindow.as_str().to_string(),
+                duration: None,
+                need_play_audio_at_end: None,
+                reminder_before_end: None,
+            })
+            .await
+            .expect("countdown close_window");
+        let received = server.received_requests().await.unwrap_or_default();
+        let sent: serde_json::Value =
+            serde_json::from_slice(&received[0].body).expect("request body");
+        assert_eq!(sent["meeting_id"], "om085");
+        assert_eq!(sent["action"], "close_window");
+        assert!(sent.get("duration").is_none(), "{sent}");
+    }
+}

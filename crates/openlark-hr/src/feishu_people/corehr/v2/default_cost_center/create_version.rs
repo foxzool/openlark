@@ -272,3 +272,44 @@ mod offline_forty_second_unit {
             .expect("options");
     }
 }
+
+#[cfg(test)]
+mod unit85_default_cost_center_without_center {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit85_default_cost_center_without_center() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/corehr/v2/default_cost_centers/create_version",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "wk_id": "wk085", "wk_tid": "tid085" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = CreateVersionRequest::new(config)
+            .employment_id("emp085")
+            .execute()
+            .await
+            .expect("default cost center without center");
+        assert_eq!(resp.wk_id.as_deref(), Some("wk085"));
+        assert_eq!(resp.wk_tid.as_deref(), Some("tid085"));
+        let received = server.received_requests().await.unwrap_or_default();
+        let sent: serde_json::Value =
+            serde_json::from_slice(&received[0].body).expect("request body");
+        assert_eq!(sent["employment_id"], "emp085");
+        assert!(sent.get("default_cost_center").is_none(), "{sent}");
+    }
+}

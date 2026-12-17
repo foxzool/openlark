@@ -127,3 +127,41 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod unit85_unsubscription_without_subscription_type {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit85_unsubscription_without_subscription_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("DELETE"))
+            .and(path("/open-apis/approval/v4/instances/subscription"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "unsubscribed": true }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let data = UnsubscribeInstanceRequestV4::new(config)
+            .execute()
+            .await
+            .expect("unsubscribe without subscription_type");
+        assert_eq!(data["unsubscribed"], true);
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("subscription_type="), "{query}");
+        assert!(received[0].body.is_empty());
+    }
+}

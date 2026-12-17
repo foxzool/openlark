@@ -270,3 +270,47 @@ mod offline_twelfth_unit {
         );
     }
 }
+
+#[cfg(test)]
+mod unit85_activity_subscription_duplicate_name {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit85_activity_subscription_duplicate_name() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path(
+                "/open-apis/task/v2/tasklists/tl085/activity_subscriptions/sub085",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "activity_subscription": { "guid": "sub085", "name": "再次" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let resp = UpdateActivitySubscriptionRequest::new(config, "tl085", "sub085")
+            .name("订阅")
+            .name("再次")
+            .execute()
+            .await
+            .expect("duplicate subscription name");
+        assert_eq!(resp.activity_subscription.guid.as_deref(), Some("sub085"));
+        assert_eq!(resp.activity_subscription.name.as_deref(), Some("再次"));
+        let received = server.received_requests().await.unwrap_or_default();
+        let sent: serde_json::Value =
+            serde_json::from_slice(&received[0].body).expect("request body");
+        assert_eq!(sent["activity_subscription"]["name"], "再次");
+        assert_eq!(sent["update_fields"], serde_json::json!(["name"]));
+    }
+}

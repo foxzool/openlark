@@ -312,3 +312,51 @@ mod offline_thirteenth_unit {
         assert_eq!(UpdateTaskResponse::data_format(), ResponseFormat::Data);
     }
 }
+
+#[cfg(test)]
+mod unit85_task_patch_duplicate_summary {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit85_task_patch_duplicate_summary() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/task/v2/tasks/t085"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "task_guid": "t085",
+                    "summary": "再次",
+                    "status": "todo",
+                    "updated_at": "1"
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let resp = UpdateTaskRequest::new(config, "t085".into())
+            .summary("更新")
+            .summary("再次")
+            .execute()
+            .await
+            .expect("duplicate summary");
+        assert_eq!(resp.task_guid, "t085");
+        assert_eq!(resp.summary, "再次");
+        assert_eq!(resp.updated_at, "1");
+        let received = server.received_requests().await.unwrap_or_default();
+        let sent: serde_json::Value =
+            serde_json::from_slice(&received[0].body).expect("request body");
+        assert_eq!(sent["task"]["summary"], "再次");
+        assert_eq!(sent["update_fields"], serde_json::json!(["summary"]));
+    }
+}

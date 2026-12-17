@@ -315,3 +315,45 @@ mod offline_eleventh_unit {
         );
     }
 }
+
+#[cfg(test)]
+mod unit85_option_patch_duplicate_name {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit85_option_patch_duplicate_name() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/task/v2/custom_fields/cf085/options/op085"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "option": { "guid": "op085", "name": "再次" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let resp = UpdateCustomFieldOptionRequest::new(config, "cf085", "op085")
+            .name("高优")
+            .name("再次")
+            .execute()
+            .await
+            .expect("duplicate option name");
+        assert_eq!(resp.option.guid, "op085");
+        assert_eq!(resp.option.name, "再次");
+        let received = server.received_requests().await.unwrap_or_default();
+        let sent: serde_json::Value =
+            serde_json::from_slice(&received[0].body).expect("request body");
+        assert_eq!(sent["option"]["name"], "再次");
+        assert_eq!(sent["update_fields"], serde_json::json!(["name"]));
+    }
+}
