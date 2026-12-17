@@ -313,4 +313,17 @@ mod offline_fifty_fourth_reachable {
             .execute()
             .await;
     }
+
+    #[tokio::test]
+    async fn unit61_empty_list_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = BatchGetRequest::new(config)
+            .execute()
+            .await
+            .expect_err("empty list");
+        assert!(err.to_string().contains("company_ids"), "{err}");
+    }
 }

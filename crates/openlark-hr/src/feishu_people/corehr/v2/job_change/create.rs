@@ -887,4 +887,18 @@ mod offline_thirty_eighth_unit {
             .await
             .expect("options");
     }
+
+    #[tokio::test]
+    async fn unit61_missing_transfer_type_is_rejected() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        let err = CreateRequest::new(config)
+            .employment_id("emp1")
+            .execute()
+            .await
+            .expect_err("missing transfer type");
+        assert!(
+            err.to_string().contains("transfer_type_unique_identifier"),
+            "{err}"
+        );
+    }
 }

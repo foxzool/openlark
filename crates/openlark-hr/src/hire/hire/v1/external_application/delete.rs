@@ -156,4 +156,17 @@ mod tests {
         let received = server.received_requests().await.unwrap_or_default();
         assert_eq!(received.len(), 1);
     }
+
+    #[tokio::test]
+    async fn unit61_empty_id_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = DeleteRequest::new(config)
+            .execute()
+            .await
+            .expect_err("empty id");
+        assert!(err.to_string().contains("external_application_id"), "{err}");
+    }
 }

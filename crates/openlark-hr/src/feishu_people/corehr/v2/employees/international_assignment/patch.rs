@@ -206,4 +206,20 @@ mod offline_fifty_second_reachable {
             .execute()
             .await;
     }
+
+    #[tokio::test]
+    async fn unit61_empty_id_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = PatchRequest::new(config)
+            .execute()
+            .await
+            .expect_err("empty id");
+        assert!(
+            err.to_string().contains("international_assignment_id"),
+            "{err}"
+        );
+    }
 }

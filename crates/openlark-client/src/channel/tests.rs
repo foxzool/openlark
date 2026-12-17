@@ -1670,6 +1670,21 @@ async fn unit55_ensure_workers_barrier_race() {
             join.await.expect("join").expect("workers");
         }
     }
+    for _ in 0..80 {
+        let channel = LarkChannel::builder(config())
+            .with_outbound(FakeOutbound::recording())
+            .on_message(|_message, _channel| async { Ok(()) })
+            .build()
+            .expect("channel");
+        let left = channel.clone();
+        let right = channel.clone();
+        let (a, b) = tokio::join!(
+            tokio::spawn(async move { left.ensure_workers() }),
+            tokio::spawn(async move { right.ensure_workers() }),
+        );
+        assert!(a.expect("left join").is_ok());
+        assert!(b.expect("right join").is_ok());
+    }
 }
 
 #[tokio::test]

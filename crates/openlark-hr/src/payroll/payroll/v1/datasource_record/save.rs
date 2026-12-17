@@ -191,7 +191,7 @@ mod tests {
 
     #[test]
     fn test_payroll_save_validation() {
-        let request = SaveRequest::new(create_test_config(), "  ".to_string(), build_records());
+        let request = SaveRequest::new(create_test_config(), "src".to_string(), Vec::new());
         let result: SDKResult<()> = (|| {
             validate_required!(request.source_code, "source_code");
             validate_required_list!(request.records, 50, "records 不能为空且不能超过 50 条");

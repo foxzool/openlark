@@ -160,4 +160,18 @@ mod tests {
             ResponseFormat::Data
         );
     }
+
+    #[tokio::test]
+    async fn unit61_empty_variable_names_are_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = QueryFlowDataTemplateRequest::new(std::sync::Arc::new(config))
+            .flow_definition_id("flow_1")
+            .execute()
+            .await
+            .expect_err("empty variable names");
+        assert!(err.to_string().contains("variable_api_names"), "{err}");
+    }
 }

@@ -317,4 +317,21 @@ mod offline_fifty_fourth_reachable {
             .execute()
             .await;
     }
+
+    #[tokio::test]
+    async fn unit61_missing_reporting_project_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = BatchsaveRequest::new(config)
+            .workforce_plan_id("wp1")
+            .execute()
+            .await
+            .expect_err("missing reporting project");
+        assert!(
+            err.to_string().contains("centralized_reporting_project_id"),
+            "{err}"
+        );
+    }
 }

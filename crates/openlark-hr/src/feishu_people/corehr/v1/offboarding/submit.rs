@@ -373,4 +373,23 @@ mod offline_fifty_second_reachable {
             .execute()
             .await;
     }
+
+    #[tokio::test]
+    async fn unit61_missing_offboarding_reason_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = SubmitRequest::new(config)
+            .employment_id("emp1".to_string())
+            .offboarding_date("2022-05-18".to_string())
+            .execute()
+            .await
+            .expect_err("missing reason");
+        assert!(
+            err.to_string()
+                .contains("offboarding_reason_unique_identifier"),
+            "{err}"
+        );
+    }
 }

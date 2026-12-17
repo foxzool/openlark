@@ -272,4 +272,18 @@ mod offline_fifty_third_reachable {
             .execute()
             .await;
     }
+
+    #[tokio::test]
+    async fn unit61_missing_update_data_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = EditRequest::new(config)
+            .severance_pay_id("sp1")
+            .execute()
+            .await
+            .expect_err("missing update_data");
+        assert!(err.to_string().contains("update_data"), "{err}");
+    }
 }

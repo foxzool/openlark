@@ -277,4 +277,19 @@ mod offline_forty_seventh_unit {
             .await
             .ok();
     }
+
+    #[tokio::test]
+    async fn unit61_empty_approver_ids_are_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = UpdateRequest::new(config)
+            .process_id("proc1")
+            .to_user_id("ou_1")
+            .execute()
+            .await
+            .expect_err("empty approver_ids");
+        assert!(err.to_string().contains("approver_ids"), "{err}");
+    }
 }
