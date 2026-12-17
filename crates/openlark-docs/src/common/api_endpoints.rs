@@ -710,3 +710,27 @@ mod offline_forty_eighth_unit {
         let _: ApiRequest<serde_json::Value> = CcmDocsApiOld::Meta.to_request();
     }
 }
+
+#[cfg(test)]
+mod offline_seventy_eighth_unit {
+    use super::*;
+    use openlark_core::api::{ApiRequest, HttpMethod};
+
+    struct HeadEndpoint;
+
+    impl CatalogEndpoint for HeadEndpoint {
+        fn to_url(&self) -> String {
+            "/open-apis/unit78/head".to_string()
+        }
+
+        fn method(&self) -> HttpMethod {
+            HttpMethod::Head
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "CatalogEndpoint encountered unknown HttpMethod variant")]
+    fn unit78_catalog_rejects_head_method() {
+        let _: ApiRequest<()> = HeadEndpoint.to_request();
+    }
+}

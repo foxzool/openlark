@@ -895,3 +895,21 @@ async fn unit72_switchable_decode_covers_optional_and_dispatch_arms() {
     assert!(flat_business.data.is_none());
     assert_eq!(flat_business.raw_response.code, 3);
 }
+
+#[tokio::test]
+#[should_panic(expected = "raw pipeline only")]
+async fn unit78_raw_pipeline_rejects_data_format() {
+    use wiremock::{Mock, MockServer, ResponseTemplate, matchers::method};
+
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("unit78"))
+        .mount(&server)
+        .await;
+    let _ = ResponseDecoder::handle_raw_format::<TextBody>(
+        get_response(&server).await,
+        1024,
+        ResponseFormat::Data,
+    )
+    .await;
+}
