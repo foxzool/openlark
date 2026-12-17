@@ -45,3 +45,18 @@ impl BadgeService {
         grant::BadgeGrantService::new(self.config.clone())
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_third_reachable {
+    use super::*;
+
+    #[test]
+    fn unit53_badge_service_accessors() {
+        let service = BadgeService::new(Config::builder().app_id("ci").app_secret("ci").build());
+        let _ = service.create();
+        let _ = service.get();
+        let _ = service.list();
+        let _ = service.update();
+        let _ = service.grant();
+    }
+}

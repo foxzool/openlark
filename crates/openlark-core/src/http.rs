@@ -283,6 +283,7 @@ mod test {
     use std::collections::HashMap;
 
     use crate::{
+        auth::ClientAssertionProvider,
         config::Config,
         constants::{AccessTokenType, AppType, HTTP_HEADER_KEY_REQUEST_ID, HTTP_HEADER_REQUEST_ID},
         http::validate,
@@ -724,6 +725,15 @@ mod test {
         } else {
             panic!("有供给时 app_id 仍不能为空");
         }
+    }
+
+    #[tokio::test]
+    async fn unit53_present_assertion_provider_body() {
+        let token = PresentAssertion
+            .retrieve_assertion("https://open.feishu.cn")
+            .await
+            .expect("assertion");
+        assert_eq!(token, "fake-assertion");
     }
 
     #[derive(Debug, serde::Deserialize)]

@@ -832,4 +832,33 @@ mod offline_fifty_first_duplex {
         let _ = result;
         let _ = peer_task.await;
     }
+
+    #[tokio::test]
+    async fn unit53_pong_while_closing_on_duplex() {
+        let (client_io, peer_io) = duplex(4096);
+        let conn = WebSocketStream::from_raw_socket(client_io, Role::Client, None).await;
+        let mut peer = WebSocketStream::from_raw_socket(peer_io, Role::Server, None).await;
+        let handler = super::super::EventDispatcherHandler::builder()
+            .register_raw(
+                super::super::EventDispatcherHandler::RAW_EVENT_KEY,
+                SlowHandler,
+            )
+            .expect("register")
+            .build();
+        let session = session_on(conn, handler, 30);
+        let peer_task = tokio::spawn(async move {
+            let _ = peer
+                .send(binary_frame(1, "event", Some(br#"{"ok":true}"#.to_vec())))
+                .await;
+            tokio::time::sleep(Duration::from_millis(150)).await;
+            let _ = peer.send(Message::Close(None)).await;
+            let _ = peer.send(Message::Pong(Vec::new().into())).await;
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        });
+        let result = tokio::time::timeout(Duration::from_secs(12), session.run())
+            .await
+            .expect("session finished");
+        let _ = result;
+        let _ = peer_task.await;
+    }
 }

@@ -258,6 +258,7 @@ mod tests {
 #[cfg(test)]
 mod offline_forty_sixth_unit {
     use super::*;
+    use serde_json::json;
     use wiremock::matchers::{method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -271,6 +272,28 @@ mod offline_forty_sixth_unit {
     }
 
     use crate::baike::lingo::v1::models::{DisplayStatus, Term};
+
+    #[tokio::test]
+    async fn unit53_create_entity_repo_and_user_id_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let _ = CreateEntityRequest::new(config, body())
+            .repo_id("repo53")
+            .user_id_type(UserIdType::OpenId)
+            .execute()
+            .await;
+    }
 
     fn body() -> EntityInput {
         EntityInput {

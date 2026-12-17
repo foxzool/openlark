@@ -260,4 +260,25 @@ mod offline_thirty_ninth_unit {
             .await
             .expect("options");
     }
+
+    #[tokio::test]
+    async fn unit53_update_entity_user_id_type_query() {
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let _ = UpdateEntityRequest::new(config, "ent53", body())
+            .user_id_type(UserIdType::UserId)
+            .execute()
+            .await;
+    }
 }

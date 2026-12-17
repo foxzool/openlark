@@ -149,3 +149,35 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_third_reachable {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit53_list_members_page_params() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": { "members": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let _ = ListWikiSpaceMembersRequest::new(config)
+            .space_id("sp53")
+            .execute(Some(ListWikiSpaceMembersParams {
+                page_size: Some(20),
+                page_token: Some("tok53".to_string()),
+            }))
+            .await;
+    }
+}

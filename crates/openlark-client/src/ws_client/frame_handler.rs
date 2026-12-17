@@ -299,6 +299,7 @@ mod tests {
     use base64::Engine;
     use lark_websocket_protobuf::pbbp2::Header;
     use log::Log;
+    use serde::de::Visitor;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use tokio::sync::mpsc;
@@ -973,6 +974,21 @@ mod tests {
         }
         let decoded = ack_data_base64::deserialize(UnitAck).expect("unit ack data");
         assert!(decoded.is_none());
+        struct UnitVisitor53;
+        impl<'de> serde::de::Visitor<'de> for UnitVisitor53 {
+            type Value = Option<Vec<u8>>;
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("unit")
+            }
+            fn visit_unit<E>(self) -> Result<Self::Value, E>
+            where
+                E: serde::de::Error,
+            {
+                Ok(None)
+            }
+        }
+        let via_any = serde::Deserializer::deserialize_any(UnitAck, UnitVisitor53).expect("any");
+        assert!(via_any.is_none());
     }
 
     #[test]
@@ -1005,8 +1021,67 @@ mod tests {
         }
         let decoded = ack_data_base64::deserialize(UnitAck).expect("unit ack data");
         assert!(decoded.is_none());
-        let via_any = serde::Deserializer::deserialize_any(UnitAck, UnitVisitor).expect("any");
+        let via_any = serde::Deserializer::deserialize_any(Unit53Ack, UnitVisitor).expect("any");
         assert!(via_any.is_none());
+        let mut message = String::new();
+        std::fmt::write(&mut message, format_args!("{}", ExpectingDisplay)).expect("expecting");
+        assert!(message.contains("unit"));
+
+        let mut none_buf = Vec::new();
+        let mut none_ser = serde_json::Serializer::new(&mut none_buf);
+        ack_data_base64::serialize(&None, &mut none_ser).expect("serialize none");
+        assert_eq!(none_buf, b"null");
+
+        struct WrongKind;
+        impl<'de> serde::Deserializer<'de> for WrongKind {
+            type Error = serde::de::value::Error;
+            fn deserialize_any<V>(self, visitor: V) -> Result<V::Value, Self::Error>
+            where
+                V: serde::de::Visitor<'de>,
+            {
+                visitor.visit_i64(1)
+            }
+            fn deserialize_option<V>(self, visitor: V) -> Result<V::Value, Self::Error>
+            where
+                V: serde::de::Visitor<'de>,
+            {
+                visitor.visit_i64(1)
+            }
+            serde::forward_to_deserialize_any! {
+                bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string
+                bytes byte_buf unit unit_struct newtype_struct seq tuple tuple_struct
+                map struct enum identifier ignored_any
+            }
+        }
+        let kind_err = ack_data_base64::deserialize(WrongKind).expect_err("wrong kind");
+        assert!(!kind_err.to_string().is_empty());
+    }
+
+    struct Unit53Ack;
+
+    impl<'de> serde::Deserializer<'de> for Unit53Ack {
+        type Error = serde::de::value::Error;
+
+        fn deserialize_any<V>(self, visitor: V) -> Result<V::Value, Self::Error>
+        where
+            V: serde::de::Visitor<'de>,
+        {
+            visitor.visit_unit()
+        }
+
+        serde::forward_to_deserialize_any! {
+            bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string
+            bytes byte_buf option unit unit_struct newtype_struct seq tuple tuple_struct
+            map struct enum identifier ignored_any
+        }
+    }
+
+    struct ExpectingDisplay;
+
+    impl std::fmt::Display for ExpectingDisplay {
+        fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            UnitVisitor.expecting(formatter)
+        }
     }
 
     struct UnitVisitor;

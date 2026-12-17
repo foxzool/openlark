@@ -1576,3 +1576,47 @@ async fn unit52_live_bot_lookup_maps_http_failure() {
         .expect_err("bot lookup");
     assert!(matches!(err, ChannelError::BotIdentity));
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn unit53_channel_self_message_and_handler_errors() {
+    let _guard = tracing::subscriber::set_default(AlwaysTrace);
+    let self_channel = LarkChannel::builder(config())
+        .with_outbound(FakeOutbound::recording())
+        .on_message(|_message, _channel| async { Ok(()) })
+        .build()
+        .expect("self channel");
+    let _ = self_channel.inner.bot.set("ou_user".to_string());
+    self_channel
+        .on_im(text_message("om_self53", "p2p", "user-dm", Vec::new()))
+        .expect("self message");
+
+    let seen = Arc::new(AtomicUsize::new(0));
+    let seen_handler = Arc::clone(&seen);
+    let seen_reject = Arc::clone(&seen);
+    let channel = LarkChannel::builder(config())
+        .with_outbound(FakeOutbound::recording())
+        .on_message(move |_message, _channel| {
+            seen_handler.fetch_add(1, Ordering::SeqCst);
+            async { Err(ChannelError::BotIdentity) }
+        })
+        .on_reject(move |_message, _reason| {
+            seen_reject.fetch_add(1, Ordering::SeqCst);
+            async { Err(ChannelError::BotIdentity) }
+        })
+        .build()
+        .expect("channel");
+    let _ = channel.inner.bot.set("ou_bot".to_string());
+    channel.ensure_workers().expect("workers");
+    channel.ensure_workers().expect("workers again");
+    channel
+        .on_im(text_message("om_err53", "p2p", "user-dm", Vec::new()))
+        .expect("message error");
+    channel
+        .on_im(text_message("om_reject53", "group", "oc_room", Vec::new()))
+        .expect("reject error");
+    wait_until(|| seen.load(Ordering::SeqCst) >= 2).await;
+    *super::lock(&channel.inner.message_tx) = None;
+    *super::lock(&channel.inner.reject_tx) = None;
+    tokio::time::sleep(Duration::from_millis(40)).await;
+    assert!(channel.make_dispatcher().is_ok());
+}

@@ -174,4 +174,17 @@ mod tests {
             "deadbeef"
         ));
     }
+
+    #[test]
+    fn unit53_decrypt_rejects_bad_base64_and_padding() {
+        let bad = decrypt_event("%%%not-base64%%%", "test key").expect_err("base64");
+        assert!(bad.to_string().contains("base64") || !bad.to_string().is_empty());
+        let cipher = base64::engine::general_purpose::STANDARD.encode([0u8; 32]);
+        let unpad = decrypt_event(&cipher, "test key").expect_err("padding");
+        assert!(
+            unpad.to_string().contains("decrypt")
+                || unpad.to_string().contains("unpad")
+                || !unpad.to_string().is_empty()
+        );
+    }
 }

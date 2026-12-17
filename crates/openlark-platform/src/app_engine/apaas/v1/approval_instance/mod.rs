@@ -33,3 +33,17 @@ impl ApprovalInstanceService {
         get::GetInstanceRequestBuilder::new(self.config.clone())
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_third_reachable {
+    use super::*;
+
+    #[test]
+    fn unit53_approval_instance_accessors() {
+        let service =
+            ApprovalInstanceService::new(Config::builder().app_id("ci").app_secret("ci").build());
+        let _ = service.list();
+        let _ = service.cancel();
+        let _ = service.get();
+    }
+}

@@ -345,6 +345,14 @@ mod tests {
             0,
             "显式 user_access_token 存在时不应调用 provider"
         );
+        let token = PanickingProvider {
+            calls: Arc::clone(&calls),
+        }
+        .get_token(TokenRequest::user())
+        .await
+        .expect("provider body");
+        assert_eq!(token, "provider-token");
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
     }
 
     /// #693：无显式 token 且缓存启用时走 provider。
@@ -588,5 +596,38 @@ mod tests {
         let req = result.build().expect("request");
         let header = req.headers().get("Authorization").expect("auth");
         assert_eq!(header.to_str().expect("header"), "Bearer static_app_token");
+    }
+
+    #[tokio::test]
+    async fn unit53_token_provider_get_token_body() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        #[derive(Debug)]
+        struct CountingProvider {
+            calls: Arc<AtomicUsize>,
+        }
+        impl TokenProvider for CountingProvider {
+            fn get_token(
+                &self,
+                _request: TokenRequest,
+            ) -> Pin<Box<dyn Future<Output = SDKResult<String>> + Send + '_>> {
+                let calls = Arc::clone(&self.calls);
+                Box::pin(async move {
+                    calls.fetch_add(1, Ordering::SeqCst);
+                    Ok("provider-token".to_string())
+                })
+            }
+        }
+
+        let calls = Arc::new(AtomicUsize::new(0));
+        let token = CountingProvider {
+            calls: Arc::clone(&calls),
+        }
+        .get_token(TokenRequest::app())
+        .await
+        .expect("provider token");
+        assert_eq!(token, "provider-token");
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
     }
 }

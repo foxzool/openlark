@@ -356,6 +356,16 @@ mod tests {
     }
 
     #[test]
+    fn unit53_add_file_part_rejects_non_string_hidden_name() {
+        let mut form_data = serde_json::Map::new();
+        form_data.insert("__file_name".to_string(), json!(7));
+        let form = reqwest::multipart::Form::new();
+        let result = MultipartBuilder::add_file_part(form, &form_data, b"file", "file");
+        let err = result.expect_err("hidden name");
+        assert!(err.to_string().contains("__file_name") || err.to_string().contains("string"));
+    }
+
+    #[test]
     fn test_add_form_fields_special_characters() {
         let mut form_data = serde_json::Map::new();
         form_data.insert("unicode_field".to_string(), json!("测试内容"));
