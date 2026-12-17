@@ -517,12 +517,18 @@ mod tests {
         let v: Value = serde_json::from_slice(&ack).expect("json");
         assert_eq!(v["toast"]["type"], "info");
         assert!(!*raw_seen.lock().expect("lock"));
+        Raw(Arc::clone(&raw_seen))
+            .handle(CARD_FIXTURE.as_bytes())
+            .expect("raw handle");
+        assert!(*raw_seen.lock().expect("lock"));
     }
 
     #[test]
     fn typed_card_bad_json_errors() {
+        let on_card = |_event: CardActionTrigger| Ok(None);
+        on_card(serde_json::from_str(CARD_FIXTURE).expect("card")).expect("card closure");
         let handler = EventDispatcherHandler::builder()
-            .register_card_action_trigger(|_event: CardActionTrigger| Ok(None))
+            .register_card_action_trigger(on_card)
             .expect("register")
             .build();
         let err = handler
@@ -575,6 +581,7 @@ mod followup_tests {
             include_str!("typed/vc.rs"),
             include_str!("typed/corehr_v1.rs"),
             include_str!("typed/corehr_v2.rs"),
+            "not-quoted | a | b | c | register_skip;",
         ];
         for src in sources {
             for line in src.lines() {
@@ -695,5 +702,10 @@ mod offline_twenty_seventh_unit {
                 .expect("none")
                 .is_none()
         );
+        let bad = serde_json::json!({"header":{"event_type":"card.action.trigger"}});
+        let err = none_adapter
+            .handle_from_value(&bad, b"{}")
+            .expect_err("bad card value");
+        assert!(!err.to_string().is_empty());
     }
 }

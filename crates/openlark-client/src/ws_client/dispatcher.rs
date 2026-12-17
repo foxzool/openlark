@@ -269,6 +269,12 @@ mod tests {
             )
             .expect("dispatch");
     }
+
+    #[test]
+    #[should_panic(expected = "分发器不应预先物化完整 JSON 树")]
+    fn direct_handler_from_value_panics() {
+        let _ = DirectHandler.handle_from_value(&serde_json::json!({}), b"{}");
+    }
 }
 
 #[cfg(test)]
@@ -344,6 +350,7 @@ mod offline_forty_seventh_unit {
     #[test]
     #[should_panic(expected = "分发器不应预先物化完整 JSON 树")]
     fn handle_from_value_panics_when_called() {
+        PanicHandler.handle(b"{}").expect("handle");
         let _ = PanicHandler.handle_from_value(&serde_json::json!({}), b"{}");
     }
 }

@@ -1275,8 +1275,17 @@ mod tests {
                 Ok(())
             }
         }
+        Noop.handle(b"{}").expect("noop");
+        let disbanded: ImChatDisbandedV1 =
+            serde_json::from_str(CHAT_DISBANDED_FIXTURE).expect("disbanded");
+        let recalled: ImMessageRecalledV1 =
+            serde_json::from_str(MESSAGE_RECALLED_FIXTURE).expect("recalled");
+        let on_disbanded = |_event: ImChatDisbandedV1| Ok(());
+        on_disbanded(disbanded).expect("disbanded closure");
+        let on_recalled = |_event: ImMessageRecalledV1| Ok(());
+        on_recalled(recalled).expect("recalled closure");
         let err = EventDispatcherHandler::builder()
-            .register_im_chat_disbanded_v1(|_event: ImChatDisbandedV1| Ok(()))
+            .register_im_chat_disbanded_v1(on_disbanded)
             .expect("first")
             .register_raw("im.chat.disbanded_v1", Noop)
             .expect_err("dup typed-then-raw");
@@ -1284,7 +1293,7 @@ mod tests {
         let err = EventDispatcherHandler::builder()
             .register_raw("im.message.recalled_v1", Noop)
             .expect("raw first")
-            .register_im_message_recalled_v1(|_event: ImMessageRecalledV1| Ok(()))
+            .register_im_message_recalled_v1(on_recalled)
             .expect_err("dup raw-then-typed");
         assert!(err.contains("already registered"));
     }
@@ -1433,8 +1442,10 @@ mod tests {
 
     #[test]
     fn typed_im_bad_json_errors() {
+        let on_receive = |_event: ImMessageReceiveV1| Ok(());
+        on_receive(serde_json::from_str(IM_FIXTURE).expect("receive")).expect("receive closure");
         let handler = EventDispatcherHandler::builder()
-            .register_im_message_receive_v1(|_event: ImMessageReceiveV1| Ok(()))
+            .register_im_message_receive_v1(on_receive)
             .expect("register")
             .build();
         let err = handler
@@ -1452,21 +1463,22 @@ mod tests {
 
     #[test]
     fn typed_im_receive_duplicate_register_fails() {
+        let on_receive = |_event: ImMessageReceiveV1| Ok(());
+        on_receive(serde_json::from_str(IM_FIXTURE).expect("receive")).expect("receive closure");
+        struct Noop;
+        impl EventHandler for Noop {
+            fn handle(
+                &self,
+                _payload: &[u8],
+            ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+                Ok(())
+            }
+        }
+        Noop.handle(b"{}").expect("noop");
         let err = EventDispatcherHandler::builder()
-            .register_im_message_receive_v1(|_event: ImMessageReceiveV1| Ok(()))
+            .register_im_message_receive_v1(on_receive)
             .expect("first")
-            .register_raw("im.message.receive_v1", {
-                struct Noop;
-                impl EventHandler for Noop {
-                    fn handle(
-                        &self,
-                        _payload: &[u8],
-                    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-                        Ok(())
-                    }
-                }
-                Noop
-            })
+            .register_raw("im.message.receive_v1", Noop)
             .expect_err("dup");
         assert!(err.contains("already registered"));
     }
@@ -1574,8 +1586,38 @@ mod offline_fortieth_unit {
     #[test]
     fn offline_typed_im_handler_and_duplicate_register() {
         Noop.handle(b"{}").expect("noop");
+        let disbanded: ImChatDisbandedV1 = serde_json::from_str(
+            r#"{
+              "schema":"2.0",
+              "header":{"event_id":"e1","event_type":"im.chat.disbanded_v1","create_time":"1700000000000","token":"t","app_id":"cli_x","tenant_key":"tk"},
+              "event":{"chat_id":"oc_disbanded","operator_id":{"union_id":"ou_op","user_id":"u_op","open_id":"on_op"},"external":false,"operator_tenant_key":"tk2","name":"旧群"}
+            }"#,
+        )
+        .expect("disbanded");
+        let recalled: ImMessageRecalledV1 = serde_json::from_str(
+            r#"{
+              "schema":"2.0",
+              "header":{"event_id":"e10","event_type":"im.message.recalled_v1","token":"t","app_id":"cli_x","tenant_key":"tk"},
+              "event":{"message_id":"om_recalled","chat_id":"oc_g","recall_time":"1700000000000","recall_type":"user_recall"}
+            }"#,
+        )
+        .expect("recalled");
+        let receive: ImMessageReceiveV1 = serde_json::from_str(
+            r#"{
+              "schema":"2.0",
+              "header":{"event_id":"e1","event_type":"im.message.receive_v1","token":"t","app_id":"cli_x","tenant_key":"tk"},
+              "event":{"sender":{"sender_id":{"open_id":"ou_1"},"sender_type":"user","tenant_key":"tk"},"message":{"message_id":"om_hello","chat_id":"oc_1","chat_type":"p2p","message_type":"text","content":"{\"text\":\"hi\"}"}}
+            }"#,
+        )
+        .expect("receive");
+        let on_disbanded = |_event: ImChatDisbandedV1| Ok(());
+        on_disbanded(disbanded).expect("disbanded closure");
+        let on_recalled = |_event: ImMessageRecalledV1| Ok(());
+        on_recalled(recalled).expect("recalled closure");
+        let on_receive = |_event: ImMessageReceiveV1| Ok(());
+        on_receive(receive).expect("receive closure");
         let err = EventDispatcherHandler::builder()
-            .register_im_chat_disbanded_v1(|_event: ImChatDisbandedV1| Ok(()))
+            .register_im_chat_disbanded_v1(on_disbanded)
             .expect("first")
             .register_raw("im.chat.disbanded_v1", Noop)
             .expect_err("dup");
@@ -1583,18 +1625,18 @@ mod offline_fortieth_unit {
         let err = EventDispatcherHandler::builder()
             .register_raw("im.message.recalled_v1", Noop)
             .expect("raw first")
-            .register_im_message_recalled_v1(|_event: ImMessageRecalledV1| Ok(()))
+            .register_im_message_recalled_v1(on_recalled)
             .expect_err("dup");
         assert!(err.contains("already registered"));
         let handler = EventDispatcherHandler::builder()
-            .register_im_message_receive_v1(|_event: ImMessageReceiveV1| Ok(()))
+            .register_im_message_receive_v1(on_receive)
             .expect("register")
             .build();
         handler
             .do_without_validation(br#"{"header":{"event_type":"im.message.receive_v1"}}"#)
             .expect_err("bad json");
         let err = EventDispatcherHandler::builder()
-            .register_im_message_receive_v1(|_event: ImMessageReceiveV1| Ok(()))
+            .register_im_message_receive_v1(on_receive)
             .expect("first")
             .register_raw("im.message.receive_v1", Noop)
             .expect_err("dup");
