@@ -855,4 +855,21 @@ mod offline_fifty_fourth_unit {
                 || users.to_string().contains("不能为空")
         );
     }
+
+    #[tokio::test]
+    async fn unit62_over_limit_list_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = QueryRequest::new(config)
+            .start_time("1".to_string())
+            .end_time("2".to_string())
+            .stage_types(vec!["leader".to_string()])
+            .reviewee_user_id_list((0..51).map(|i| format!("ou_{i}")).collect())
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("reviewee_user_id_list"), "{err}");
+    }
 }

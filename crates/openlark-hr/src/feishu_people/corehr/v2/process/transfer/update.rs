@@ -292,4 +292,20 @@ mod offline_forty_seventh_unit {
             .expect_err("empty approver_ids");
         assert!(err.to_string().contains("approver_ids"), "{err}");
     }
+
+    #[tokio::test]
+    async fn unit62_over_limit_list_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = UpdateRequest::new(config)
+            .process_id("proc1")
+            .to_user_id("ou_1")
+            .approver_ids((0..21).map(|i| format!("task{i}")).collect())
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("approver_ids"), "{err}");
+    }
 }

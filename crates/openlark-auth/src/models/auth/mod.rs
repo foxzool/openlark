@@ -187,7 +187,7 @@ mod tests {
     fn test_expiring_token() {
         // 创建一个已过期的令牌
         let mut token = TokenInfo::new("test_token".to_string(), 1, "Bearer".to_string());
-        token.expires_at = Timestamp::now()
+        token.expires_at = Timestamp::MIN
             .checked_add(SignedDuration::from_secs(-1))
             .unwrap_or_else(|_| Timestamp::now());
 

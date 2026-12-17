@@ -1041,4 +1041,19 @@ mod offline_fifty_fourth_unit {
             .expect_err("over semesters");
         assert!(over.to_string().contains("semester_ids") || over.to_string().contains("10"));
     }
+
+    #[tokio::test]
+    async fn unit62_over_limit_list_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = QueryRequest::new(config)
+            .semester_ids(vec!["s1".to_string()])
+            .reviewee_user_ids((0..11).map(|i| format!("ou_{i}")).collect())
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("reviewee_user_ids"), "{err}");
+    }
 }

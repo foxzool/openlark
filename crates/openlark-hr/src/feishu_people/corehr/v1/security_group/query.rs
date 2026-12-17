@@ -304,4 +304,25 @@ mod offline_forty_sixth_unit {
             .await
             .expect("options");
     }
+
+    #[tokio::test]
+    async fn unit62_over_limit_list_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let items = (0..51)
+            .map(|i| BpRoleOrganization {
+                role_key: "hrbp".to_string(),
+                department_id: format!("dep{i}"),
+                work_location_id: None,
+            })
+            .collect();
+        let err = QueryRequest::new(config)
+            .item_list(items)
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("item_list"), "{err}");
+    }
 }

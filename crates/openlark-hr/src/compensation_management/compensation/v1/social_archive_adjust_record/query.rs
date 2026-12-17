@@ -655,4 +655,21 @@ mod offline_fifty_fourth_unit {
             .expect_err("bad type");
         assert!(!bad.to_string().is_empty());
     }
+
+    #[tokio::test]
+    async fn unit62_over_limit_list_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = QueryRequest::new(
+            config,
+            (0..201).map(|i| format!("u{i}")).collect(),
+            "increase".to_string(),
+        )
+        .execute()
+        .await
+        .expect_err("over limit");
+        assert!(err.to_string().contains("user_id_list"), "{err}");
+    }
 }

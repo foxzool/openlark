@@ -287,4 +287,18 @@ mod offline_thirty_fourth_unit {
             .expect_err("empty wk_calendar_ids");
         assert!(err.to_string().contains("wk_calendar_ids"), "{err}");
     }
+
+    #[tokio::test]
+    async fn unit62_over_limit_list_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = WorkCalendarDateRequest::new(config)
+            .wk_calendar_ids((0..101).map(|i| format!("c{i}")).collect())
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("wk_calendar_ids"), "{err}");
+    }
 }

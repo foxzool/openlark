@@ -565,4 +565,18 @@ mod offline_fifty_fourth_reachable {
             .expect_err("empty list");
         assert!(err.to_string().contains("location_ids"), "{err}");
     }
+
+    #[tokio::test]
+    async fn unit62_over_limit_list_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = BatchGetRequest::new(config)
+            .location_ids((0..101).map(|i| format!("l{i}")).collect())
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("location_ids"), "{err}");
+    }
 }

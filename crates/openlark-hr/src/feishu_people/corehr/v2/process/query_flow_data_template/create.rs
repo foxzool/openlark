@@ -174,4 +174,19 @@ mod tests {
             .expect_err("empty variable names");
         assert!(err.to_string().contains("variable_api_names"), "{err}");
     }
+
+    #[tokio::test]
+    async fn unit62_over_limit_list_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = QueryFlowDataTemplateRequest::new(std::sync::Arc::new(config))
+            .flow_definition_id("flow_1")
+            .variable_api_names((0..1001).map(|i| format!("var{i}")).collect())
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("variable_api_names"), "{err}");
+    }
 }

@@ -305,4 +305,19 @@ mod offline_forty_seventh_unit {
             .await
             .ok();
     }
+
+    #[tokio::test]
+    async fn unit62_over_limit_list_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = UpdateRequest::new(config)
+            .process_id("proc1")
+            .extra_user_ids((0..21).map(|i| format!("ou_{i}")).collect())
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("extra_user_ids"), "{err}");
+    }
 }

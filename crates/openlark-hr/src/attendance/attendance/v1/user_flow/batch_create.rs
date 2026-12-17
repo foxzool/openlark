@@ -596,4 +596,39 @@ mod offline_fifty_fourth_unit {
             .await;
         let _ = bad;
     }
+
+    #[tokio::test]
+    async fn unit62_over_limit_list_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let records = (0..101)
+            .map(|i| UserFlowRecord {
+                user_id: format!("ou_{i}"),
+                punch_time: "2024-01-01 09:00:00".to_string(),
+                punch_type: 1,
+                punch_method: 1,
+                punch_place_name: None,
+                punch_place_id: None,
+                longitude: None,
+                latitude: None,
+                wifi_name: None,
+                wifi_mac: None,
+                device_id: None,
+                device_name: None,
+                remark: None,
+                photo_list: None,
+                out_address: None,
+                out_remark: None,
+            })
+            .collect();
+        let err = BatchCreateUserFlowRequest::new(config)
+            .employee_type("employee_id".to_string())
+            .flow_records(records)
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("打卡流水"), "{err}");
+    }
 }
