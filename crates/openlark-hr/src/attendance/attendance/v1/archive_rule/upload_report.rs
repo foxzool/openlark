@@ -89,13 +89,7 @@ impl UploadReportRequest {
             archive_rule_id: self.archive_rule_id,
             archive_report_datas: self.archive_report_datas,
         };
-        let request_body_json = serde_json::to_value(&request_body).map_err(|e| {
-            openlark_core::error::validation_error(
-                "构建请求体失败",
-                format!("序列化请求体失败: {e}"),
-            )
-        })?;
-        let request = request.body(request_body_json);
+        let request = request.body(crate::common::serialize_request_body(&request_body)?);
 
         // 4. 发送请求
         Transport::request_typed(

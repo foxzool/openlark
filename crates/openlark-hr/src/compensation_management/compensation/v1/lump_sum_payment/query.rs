@@ -275,13 +275,7 @@ impl QueryRequest {
             offboard_date_gte: self.offboard_date_gte,
             offboard_date_lte: self.offboard_date_lte,
         };
-        let request_body_json = serde_json::to_value(&request_body).map_err(|e| {
-            openlark_core::error::validation_error(
-                "构建请求体失败",
-                format!("序列化请求体失败: {e}"),
-            )
-        })?;
-        let request = request.body(request_body_json);
+        let request = request.body(crate::common::serialize_request_body(&request_body)?);
 
         // 3. 发送请求
         Transport::request_typed(
