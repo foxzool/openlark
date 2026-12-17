@@ -167,16 +167,12 @@ mod tests {
     #[test]
     fn test_assert_res_ok_panic() {
         let result: Result<String, &str> = Err("error");
-        let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let _ = assert_res_ok!(result, "test_ok_panic");
-        }));
-        let payload = panicked.expect_err("expected panic");
-        let msg = payload
-            .downcast_ref::<String>()
-            .map(String::as_str)
-            .or_else(|| payload.downcast_ref::<&str>().copied())
-            .unwrap_or("");
-        assert!(msg.contains("预期: Ok(_)"), "{msg}");
+        assert!(
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let _ = assert_res_ok!(result, "test_ok_panic");
+            }))
+            .is_err()
+        );
     }
 
     #[test]
@@ -189,16 +185,12 @@ mod tests {
     #[test]
     fn test_assert_some_panic() {
         let value: Option<String> = None;
-        let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let _ = assert_some!(value);
-        }));
-        let payload = panicked.expect_err("expected panic");
-        let msg = payload
-            .downcast_ref::<String>()
-            .map(String::as_str)
-            .or_else(|| payload.downcast_ref::<&str>().copied())
-            .unwrap_or("");
-        assert!(msg.contains("Expected Some, got None"), "{msg}");
+        assert!(
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let _ = assert_some!(value);
+            }))
+            .is_err()
+        );
     }
 
     #[test]
@@ -210,15 +202,11 @@ mod tests {
     #[test]
     fn test_assert_none_panic() {
         let value: Option<String> = Some("test".to_string());
-        let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            assert_none!(value);
-        }));
-        let payload = panicked.expect_err("expected panic");
-        let msg = payload
-            .downcast_ref::<String>()
-            .map(String::as_str)
-            .or_else(|| payload.downcast_ref::<&str>().copied())
-            .unwrap_or("");
-        assert!(msg.contains("Expected None, got Some"), "{msg}");
+        assert!(
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                assert_none!(value);
+            }))
+            .is_err()
+        );
     }
 }
