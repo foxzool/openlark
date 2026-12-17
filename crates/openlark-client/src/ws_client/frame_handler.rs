@@ -298,6 +298,7 @@ mod tests {
     use crate::ws_client::EventHandler;
     use base64::Engine;
     use lark_websocket_protobuf::pbbp2::Header;
+    use log::Log;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use tokio::sync::mpsc;
@@ -972,5 +973,56 @@ mod tests {
         }
         let decoded = ack_data_base64::deserialize(UnitAck).expect("unit ack data");
         assert!(decoded.is_none());
+    }
+
+    #[test]
+    fn unit52_trace_sink_and_unit_deserializer_methods() {
+        assert!(
+            TRACE_SINK.enabled(
+                &log::Metadata::builder()
+                    .level(log::Level::Trace)
+                    .target("unit52")
+                    .build()
+            )
+        );
+        TRACE_SINK.flush();
+        struct UnitAck;
+        impl<'de> serde::Deserializer<'de> for UnitAck {
+            type Error = serde::de::value::Error;
+
+            fn deserialize_any<V>(self, visitor: V) -> Result<V::Value, Self::Error>
+            where
+                V: serde::de::Visitor<'de>,
+            {
+                visitor.visit_unit()
+            }
+
+            serde::forward_to_deserialize_any! {
+                bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string
+                bytes byte_buf option unit unit_struct newtype_struct seq tuple tuple_struct
+                map struct enum identifier ignored_any
+            }
+        }
+        let decoded = ack_data_base64::deserialize(UnitAck).expect("unit ack data");
+        assert!(decoded.is_none());
+        let via_any = serde::Deserializer::deserialize_any(UnitAck, UnitVisitor).expect("any");
+        assert!(via_any.is_none());
+    }
+
+    struct UnitVisitor;
+
+    impl<'de> serde::de::Visitor<'de> for UnitVisitor {
+        type Value = Option<Vec<u8>>;
+
+        fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            formatter.write_str("unit")
+        }
+
+        fn visit_unit<E>(self) -> Result<Self::Value, E>
+        where
+            E: serde::de::Error,
+        {
+            Ok(None)
+        }
     }
 }

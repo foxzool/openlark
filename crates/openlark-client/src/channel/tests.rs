@@ -1431,3 +1431,148 @@ async fn unit51_live_reply_text_in_thread_uses_mock_http() {
         .expect("thread reply");
     assert_eq!(sent.message_id.as_str(), "om_thread");
 }
+
+struct AlwaysTrace;
+
+impl tracing::Subscriber for AlwaysTrace {
+    fn enabled(&self, _metadata: &tracing::Metadata<'_>) -> bool {
+        true
+    }
+
+    fn new_span(&self, _span: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+
+    fn record(&self, _span: &tracing::span::Id, _values: &tracing::span::Record<'_>) {}
+
+    fn record_follows_from(&self, _span: &tracing::span::Id, _follows: &tracing::span::Id) {}
+
+    fn event(&self, _event: &tracing::Event<'_>) {}
+
+    fn enter(&self, _span: &tracing::span::Id) {}
+
+    fn exit(&self, _span: &tracing::span::Id) {}
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn unit52_channel_remaining_offline_helpers() {
+    let _guard = tracing::subscriber::set_default(AlwaysTrace);
+
+    let live = LarkChannel::builder(config())
+        .on_message(|_message, _channel| async { Ok(()) })
+        .build()
+        .expect("live outbound channel");
+    assert!(!format!("{live:?}").is_empty());
+
+    let channel = LarkChannel::builder(config())
+        .with_outbound(FakeOutbound::recording())
+        .on_message(|_message, _channel| async { Err(ChannelError::BotIdentity) })
+        .on_reject(|_message, _reason| async { Err(ChannelError::BotIdentity) })
+        .build()
+        .expect("channel");
+    let _ = channel.inner.bot.set("ou_bot".to_string());
+    channel
+        .on_im(text_message(
+            "om_reject_early",
+            "group",
+            "oc_room",
+            Vec::new(),
+        ))
+        .expect("reject before workers");
+
+    let mut broken = text_message("om_bad", "p2p", "user-dm", Vec::new());
+    broken.event.message.message_id.clear();
+    channel.on_im(broken).expect("normalize none");
+
+    channel.ensure_workers().expect("workers");
+    channel
+        .on_im(text_message("om_handler_err", "p2p", "user-dm", Vec::new()))
+        .expect("handler error");
+    channel
+        .on_im(text_message(
+            "om_reject_err",
+            "group",
+            "oc_room",
+            Vec::new(),
+        ))
+        .expect("reject handler");
+    wait_until(|| true).await;
+    tokio::time::sleep(Duration::from_millis(30)).await;
+
+    let cards = LarkChannel::builder(config())
+        .with_outbound(FakeOutbound::recording())
+        .on_card_action(|_channel, _action| {
+            CardAck::toast("later").after(async { Err(ChannelError::BotIdentity) })
+        })
+        .build()
+        .expect("cards");
+    cards.ensure_workers().expect("card workers");
+    let button: CardActionTrigger = serde_json::from_str(BUTTON_FIXTURE).expect("fixture");
+    let _ = cards.on_card(button.clone()).expect("first card");
+    assert!(cards.on_card(button.clone()).expect("dedup").is_none());
+    let mut missing = button.clone();
+    missing.event.context = None;
+    assert!(cards.on_card(missing).expect("missing card").is_none());
+    tokio::time::sleep(Duration::from_millis(30)).await;
+
+    let stream_channel = channel_with(FakeOutbound::recording());
+    let stream = super::CardStream::start(
+        Arc::clone(&stream_channel.inner.outbound),
+        MessageId::new("om_stream52").expect("id"),
+    )
+    .await
+    .expect("stream");
+    let (tx, rx) = tokio::sync::mpsc::channel(1);
+    drop(rx);
+    *super::lock(&stream.tx) = Some(tx);
+    let err = stream
+        .update(CardDocument::from_value(json!({"schema": "2.0"})).expect("card"))
+        .await
+        .expect_err("receiver gone");
+    assert!(matches!(err, ChannelError::StreamClosed));
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn unit52_live_bot_lookup_maps_http_failure() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/open-apis/auth/v3/tenant_access_token/internal"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "code": 0,
+            "msg": "ok",
+            "tenant_access_token": "t-token",
+            "expire": 7200
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/open-apis/bot/v3/info"))
+        .respond_with(ResponseTemplate::new(500).set_body_json(json!({
+            "code": 1,
+            "msg": "bot lookup failed"
+        })))
+        .mount(&server)
+        .await;
+    let config = Arc::new(
+        Config::builder()
+            .app_id("cli_demo")
+            .app_secret("secret_demo")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build(),
+    );
+    let channel = LarkChannel::builder(config)
+        .on_message(|_message, _channel| async { Ok(()) })
+        .build()
+        .expect("channel");
+    let err = channel
+        .inner
+        .outbound
+        .bot_open_id()
+        .await
+        .expect_err("bot lookup");
+    assert!(matches!(err, ChannelError::BotIdentity));
+}

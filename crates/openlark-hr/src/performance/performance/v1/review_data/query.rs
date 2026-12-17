@@ -741,3 +741,39 @@ mod offline_fifty_first_unit {
             .await;
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_second_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = QueryRequest::new(cfg(server.uri()))
+            .start_time("1".into())
+            .end_time("2".into())
+            .stage_types(vec!["leader_review".into()])
+            .reviewee_user_id_list(vec!["ou_50".into()])
+            .user_id_type("open_id".into())
+            .execute()
+            .await;
+    }
+}

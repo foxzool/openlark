@@ -195,3 +195,48 @@ mod tests {
         assert_eq!(received[0].url.path(), "/open-apis/payroll/v1/paygroups");
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_second_reachable {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit52_paygroup_page_bounds_and_token() {
+        let err = ListRequest::new(cfg("http://127.0.0.1"))
+            .page_size(0)
+            .execute()
+            .await
+            .expect_err("page size");
+        assert!(err.to_string().contains("page_size") || err.to_string().contains("分页"));
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = ListRequest::new(cfg(server.uri()))
+            .page_size(20)
+            .page_token("tok52".into())
+            .execute()
+            .await;
+    }
+}

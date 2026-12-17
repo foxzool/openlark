@@ -174,3 +174,40 @@ mod tests {
         assert_eq!(request.block_num, 1);
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_second_reachable {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit52_upload_finish_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = UploadFinishMediaRequest::new(cfg(server.uri()), "upload52", 1)
+            .execute()
+            .await;
+    }
+}

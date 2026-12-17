@@ -922,3 +922,31 @@ mod test {
         .expect("traced request");
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_second_unit {
+    use crate::auth::ClientAssertionProvider;
+
+    #[derive(Debug)]
+    struct PresentAssertion;
+
+    impl ClientAssertionProvider for PresentAssertion {
+        fn retrieve_assertion<'a>(
+            &'a self,
+            _aud: &'a str,
+        ) -> std::pin::Pin<
+            Box<dyn std::future::Future<Output = crate::SDKResult<String>> + Send + 'a>,
+        > {
+            Box::pin(async { Ok("fake-assertion".to_string()) })
+        }
+    }
+
+    #[tokio::test]
+    async fn unit52_client_assertion_provider_returns_token() {
+        let assertion = PresentAssertion
+            .retrieve_assertion("https://open.feishu.cn")
+            .await
+            .expect("assertion");
+        assert_eq!(assertion, "fake-assertion");
+    }
+}

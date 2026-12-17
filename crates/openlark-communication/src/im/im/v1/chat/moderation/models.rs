@@ -26,6 +26,18 @@ impl ModerationSetting {
     }
 }
 
+#[cfg(test)]
+mod offline_fifty_second_unit {
+    use super::*;
+
+    #[test]
+    fn unit52_moderation_setting_labels() {
+        assert_eq!(ModerationSetting::AllMembers.as_str(), "all_members");
+        assert_eq!(ModerationSetting::OnlyOwner.as_str(), "only_owner");
+        assert_eq!(ModerationSetting::ModeratorList.as_str(), "moderator_list");
+    }
+}
+
 /// 更新群发言权限请求体
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct UpdateChatModerationBody {

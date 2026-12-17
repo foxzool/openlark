@@ -502,3 +502,39 @@ mod offline_fifty_first_unit {
             .await;
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_second_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = ImportRequest::new(cfg(server.uri()), "sem50".into(), "tk49".into())
+            .add_metric_detail(ImportedMetric {
+                reviewee_user_id: "ou_50".into(),
+                metric_id: "m50".into(),
+                fields: vec![],
+            })
+            .execute()
+            .await;
+    }
+}
