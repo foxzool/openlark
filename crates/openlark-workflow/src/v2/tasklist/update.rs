@@ -252,3 +252,39 @@ mod offline_twenty_second_unit {
         assert_eq!(UpdateTasklistResponse::data_format(), ResponseFormat::Data);
     }
 }
+
+#[cfg(test)]
+mod unit84_tasklist_update_duplicate_update_field {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit84_tasklist_update_duplicate_update_field() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/task/v2/tasklists/tl084"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "tasklist": { "guid": "tl084", "name": "清单" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let request = UpdateTasklistRequest::new(config, "tl084".into())
+            .name("清单")
+            .name("清单");
+        assert_eq!(request.body.update_fields, vec!["name"]);
+        let resp = request.execute().await.expect("tasklist update");
+        assert_eq!(resp.tasklist.guid.as_deref(), Some("tl084"));
+        assert_eq!(resp.tasklist.name.as_deref(), Some("清单"));
+    }
+}

@@ -164,3 +164,40 @@ mod tests {
         assert_eq!(request.page_size, Some(20));
     }
 }
+
+#[cfg(test)]
+mod unit84_task_list_without_page_size {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit84_task_list_without_page_size() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/task/v2/tasks"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "has_more": false, "items": [], "total": 0 }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = ListTasksRequest::new(Arc::new(config))
+            .execute()
+            .await
+            .expect("task list without page_size");
+        assert!(!resp.has_more);
+        assert!(resp.items.is_empty());
+        assert_eq!(resp.total, Some(0));
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("page_size="), "{query}");
+    }
+}

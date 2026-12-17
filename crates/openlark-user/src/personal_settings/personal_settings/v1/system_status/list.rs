@@ -180,3 +180,50 @@ mod offline_forty_eighth_unit {
             .await;
     }
 }
+
+#[cfg(test)]
+mod unit84_system_status_without_page_size {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit84_system_status_without_page_size() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/personal_settings/v1/system_statuses"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "items": [{
+                        "system_status_id": "ss084",
+                        "title": "出差",
+                        "icon_key": "GeneralBusinessTrip"
+                    }],
+                    "has_more": false
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = std::sync::Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let resp = SystemStatusListRequest::new(config)
+            .execute()
+            .await
+            .expect("system status without page_size");
+        let items = resp.items.expect("items");
+        assert_eq!(items[0].system_status_id.as_deref(), Some("ss084"));
+        assert_eq!(items[0].title.as_deref(), Some("出差"));
+        assert_eq!(resp.has_more, Some(false));
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("page_size="), "{query}");
+    }
+}

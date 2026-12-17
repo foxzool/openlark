@@ -222,3 +222,40 @@ mod offline_fourteenth_unit {
         assert_eq!(UpdateSectionResponse::data_format(), ResponseFormat::Data);
     }
 }
+
+#[cfg(test)]
+mod unit84_section_patch_duplicate_update_field {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit84_section_patch_duplicate_update_field() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/task/v2/sections/sec084"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "section_guid": "sec084", "summary": "分组", "updated_at": "1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let request = UpdateSectionRequest::new(config, "sec084".into())
+            .name("分组")
+            .name("分组");
+        assert_eq!(request.body.update_fields, vec!["name"]);
+        let resp = request.execute().await.expect("section patch");
+        assert_eq!(resp.section_guid, "sec084");
+        assert_eq!(resp.summary, "分组");
+        assert_eq!(resp.updated_at, "1");
+    }
+}

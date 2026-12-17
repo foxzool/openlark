@@ -173,3 +173,38 @@ mod offline_thirty_ninth_unit {
             .expect("options");
     }
 }
+
+#[cfg(test)]
+mod unit84_department_delete_without_id_type {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit84_department_delete_without_id_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("DELETE"))
+            .and(path("/open-apis/contact/v3/departments/dept084"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let _decoded = DeleteDepartmentRequest::new(config)
+            .department_id("dept084")
+            .execute()
+            .await
+            .expect("department delete without department_id_type");
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("department_id_type="), "{query}");
+    }
+}

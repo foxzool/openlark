@@ -180,3 +180,40 @@ mod offline_thirty_ninth_unit {
             .expect("options");
     }
 }
+
+#[cfg(test)]
+mod unit84_message_get_without_user_id_type {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit84_message_get_without_user_id_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/im/v1/messages/om084"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "message_id": "om084", "msg_type": "text" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let data = GetMessageRequest::new(config)
+            .message_id("om084")
+            .execute()
+            .await
+            .expect("message get without user_id_type");
+        assert_eq!(data["message_id"], "om084");
+        assert_eq!(data["msg_type"], "text");
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("user_id_type="), "{query}");
+    }
+}

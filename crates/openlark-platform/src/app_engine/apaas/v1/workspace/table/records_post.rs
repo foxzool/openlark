@@ -251,3 +251,43 @@ mod offline_forty_seventh_unit {
             .expect("records post");
     }
 }
+
+#[cfg(test)]
+mod unit84_records_post_without_optional_query {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit84_records_post_without_optional_query() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/apaas/v1/workspaces/ws084/tables/user/records",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "record_ids": ["rec084"] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = TableRecordsPostRequestBuilder::new(config, "ws084", "user")
+            .record(json!({"name": "王一一"}))
+            .execute()
+            .await
+            .expect("records post without optional query");
+        assert_eq!(resp.record_ids[0], "rec084");
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("columns="), "{query}");
+        assert!(!query.contains("on_conflict="), "{query}");
+    }
+}

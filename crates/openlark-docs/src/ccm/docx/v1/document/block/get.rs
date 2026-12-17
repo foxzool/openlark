@@ -130,3 +130,43 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod unit84_document_block_without_revision {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit84_document_block_without_revision() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/docx/v1/documents/doc084/blocks/blk084"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "block": { "block_id": "blk084", "block_type": 1 } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = GetDocumentBlockRequest::new(config)
+            .execute(GetDocumentBlockParams {
+                document_id: "doc084".into(),
+                block_id: "blk084".into(),
+                document_revision_id: None,
+            })
+            .await
+            .expect("document block without revision");
+        assert_eq!(resp.block.block_id, "blk084");
+        assert_eq!(resp.block.block_type, 1);
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("document_revision_id="), "{query}");
+    }
+}

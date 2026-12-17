@@ -129,3 +129,40 @@ mod tests {
         assert_eq!(sent["name"], "李四");
     }
 }
+
+#[cfg(test)]
+mod unit84_user_patch_without_body {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit84_user_patch_without_body() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/acs/v1/users/u084"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "user_id": "u084", "name": "李四" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let data = PatchUserRequest::new(config, "u084")
+            .execute()
+            .await
+            .expect("user patch without body");
+        assert_eq!(data["user_id"], "u084");
+        assert_eq!(data["name"], "李四");
+        let received = server.received_requests().await.unwrap_or_default();
+        assert!(received[0].body.is_empty());
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("user_id_type="), "{query}");
+    }
+}

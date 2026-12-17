@@ -750,3 +750,74 @@ mod offline_forty_sixth_unit {
         .expect("folder");
     }
 }
+
+#[cfg(test)]
+mod unit84_folder_children_without_doc_type {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit84_folder_children_without_doc_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/drive/v1/files"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "files": [{
+                        "token": "file084",
+                        "name": "清单",
+                        "type": "docx",
+                        "created_time": "1",
+                        "modified_time": "2"
+                    }],
+                    "has_more": false
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let without_params = GetFolderChildrenRequest::new(config.clone(), "folder084", None)
+            .execute()
+            .await
+            .expect("folder children without params");
+        let items = without_params.data.expect("children data").items;
+        assert_eq!(items[0].file_token, "file084");
+        assert_eq!(items[0].title, "清单");
+        let without_doc_type = GetFolderChildrenRequest::new(
+            config,
+            "folder084",
+            Some(GetFolderChildrenParams {
+                page_size: Some(20),
+                page_token: None,
+                doc_type: None,
+            }),
+        )
+        .execute()
+        .await
+        .expect("folder children without doc type");
+        assert_eq!(
+            without_doc_type.data.expect("children data").items[0].doc_type,
+            "docx"
+        );
+        let received = server.received_requests().await.unwrap_or_default();
+        assert!(
+            received[0]
+                .url
+                .query()
+                .unwrap_or("")
+                .contains("folder_token=folder084")
+        );
+        assert!(!received[0].url.query().unwrap_or("").contains("type="));
+        let second = received[1].url.query().unwrap_or("");
+        assert!(second.contains("page_size=20"), "{second}");
+        assert!(!second.contains("type="), "{second}");
+    }
+}
