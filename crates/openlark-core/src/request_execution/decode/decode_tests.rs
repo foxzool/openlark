@@ -641,3 +641,202 @@ async fn unit71_text_body_raw_format_covers_error_and_other_arms() {
         .is_err()
     );
 }
+
+#[tokio::test]
+async fn unit72_switchable_decode_covers_optional_and_dispatch_arms() {
+    use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+    use wiremock::{Mock, MockServer, ResponseTemplate, matchers::method};
+
+    static REQUIRE_DATA: AtomicBool = AtomicBool::new(true);
+    static EMPTY_DATA: AtomicBool = AtomicBool::new(false);
+    static FORMAT: AtomicU8 = AtomicU8::new(0);
+
+    #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+    struct Unit72Data {
+        id: i32,
+        name: String,
+    }
+    impl ApiResponseTrait for Unit72Data {
+        fn data_format() -> ResponseFormat {
+            ResponseFormat::Data
+        }
+        fn requires_payload() -> bool {
+            REQUIRE_DATA.load(Ordering::SeqCst)
+        }
+        fn empty_success() -> Option<Self> {
+            if EMPTY_DATA.load(Ordering::SeqCst) {
+                Some(Self {
+                    id: 0,
+                    name: String::new(),
+                })
+            } else {
+                None
+            }
+        }
+    }
+
+    #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+    struct Unit72Flatten {
+        code: i32,
+        msg: String,
+        id: i32,
+    }
+    impl ApiResponseTrait for Unit72Flatten {
+        fn data_format() -> ResponseFormat {
+            ResponseFormat::Flatten
+        }
+        fn requires_payload() -> bool {
+            REQUIRE_DATA.load(Ordering::SeqCst)
+        }
+    }
+
+    #[derive(Debug)]
+    struct Unit72Format;
+    impl ApiResponseTrait for Unit72Format {
+        fn data_format() -> ResponseFormat {
+            match FORMAT.load(Ordering::SeqCst) {
+                1 => ResponseFormat::Flatten,
+                2 => ResponseFormat::Text,
+                _ => ResponseFormat::Data,
+            }
+        }
+        fn from_text(text: String) -> Option<Self> {
+            let _ = text;
+            Some(Self)
+        }
+    }
+    impl<'de> Deserialize<'de> for Unit72Format {
+        fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+            let _ = serde_json::Value::deserialize(deserializer)?;
+            Ok(Self)
+        }
+    }
+
+    async fn decode_data(body: serde_json::Value) -> SDKResult<crate::api::Response<Unit72Data>> {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+            .mount(&server)
+            .await;
+        ResponseDecoder::handle_response::<Unit72Data>(get_response(&server).await, 1024).await
+    }
+
+    REQUIRE_DATA.store(true, Ordering::SeqCst);
+    EMPTY_DATA.store(false, Ordering::SeqCst);
+    let parsed = decode_data(serde_json::json!({
+        "code": 0, "msg": "ok", "data": {"id": 1, "name": "n"}
+    }))
+    .await
+    .expect("data");
+    assert_eq!(
+        parsed.data,
+        Some(Unit72Data {
+            id: 1,
+            name: "n".into()
+        })
+    );
+    assert!(
+        decode_data(serde_json::json!({
+            "code": 0, "msg": "ok", "data": {"id": "nope", "name": "n"}
+        }))
+        .await
+        .is_err()
+    );
+    assert!(
+        decode_data(serde_json::json!({"code": 0, "msg": "ok"}))
+            .await
+            .is_err()
+    );
+
+    EMPTY_DATA.store(true, Ordering::SeqCst);
+    let empty = decode_data(serde_json::json!({"code": 0, "msg": "ok"}))
+        .await
+        .expect("empty success");
+    assert_eq!(
+        empty.data,
+        Some(Unit72Data {
+            id: 0,
+            name: String::new()
+        })
+    );
+
+    REQUIRE_DATA.store(false, Ordering::SeqCst);
+    EMPTY_DATA.store(false, Ordering::SeqCst);
+    let optional_missing = decode_data(serde_json::json!({"code": 0, "msg": "ok"}))
+        .await
+        .expect("optional missing");
+    assert!(optional_missing.data.is_none());
+    let optional_bad = decode_data(serde_json::json!({
+        "code": 0, "msg": "ok", "data": {"id": "nope", "name": "n"}
+    }))
+    .await
+    .expect("optional parse");
+    assert!(optional_bad.data.is_none());
+
+    async fn decode_flatten(
+        body: serde_json::Value,
+    ) -> SDKResult<crate::api::Response<Unit72Flatten>> {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+            .mount(&server)
+            .await;
+        ResponseDecoder::handle_response::<Unit72Flatten>(get_response(&server).await, 1024).await
+    }
+
+    REQUIRE_DATA.store(true, Ordering::SeqCst);
+    let flat = decode_flatten(serde_json::json!({"code": 0, "msg": "ok", "id": 3}))
+        .await
+        .expect("flatten");
+    assert_eq!(flat.data.as_ref().map(|value| value.id), Some(3));
+    assert!(
+        decode_flatten(serde_json::json!({"code": 0, "msg": "ok", "id": "nope"}))
+            .await
+            .is_err()
+    );
+    REQUIRE_DATA.store(false, Ordering::SeqCst);
+    let flat_optional = decode_flatten(serde_json::json!({"code": 0, "msg": "ok", "id": "nope"}))
+        .await
+        .expect("optional flatten");
+    assert!(flat_optional.data.is_none());
+
+    FORMAT.store(0, Ordering::SeqCst);
+    let data_server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "code": 0, "msg": "ok", "data": {"id": 1}
+        })))
+        .mount(&data_server)
+        .await;
+    let data_dispatch =
+        ResponseDecoder::handle_response::<Unit72Format>(get_response(&data_server).await, 1024)
+            .await
+            .expect("dispatch data");
+    assert!(data_dispatch.data.is_some());
+
+    FORMAT.store(1, Ordering::SeqCst);
+    let flat_server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "code": 0, "msg": "ok"
+        })))
+        .mount(&flat_server)
+        .await;
+    let flat_dispatch =
+        ResponseDecoder::handle_response::<Unit72Format>(get_response(&flat_server).await, 1024)
+            .await
+            .expect("dispatch flatten");
+    assert!(flat_dispatch.data.is_some());
+
+    FORMAT.store(2, Ordering::SeqCst);
+    let text_server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("hello"))
+        .mount(&text_server)
+        .await;
+    let text_dispatch =
+        ResponseDecoder::handle_response::<Unit72Format>(get_response(&text_server).await, 1024)
+            .await
+            .expect("dispatch text");
+    assert!(text_dispatch.data.is_some());
+}

@@ -954,3 +954,32 @@ mod offline_fifty_second_unit {
         assert_eq!(assertion, "fake-assertion");
     }
 }
+
+#[cfg(test)]
+mod offline_seventy_second_unit {
+    #[tokio::test]
+    async fn unit72_truncated_chunk_is_a_body_read_error() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        tokio::spawn(async move {
+            let (mut sock, _) = listener.accept().await.expect("accept");
+            let mut buf = [0_u8; 1024];
+            let _ = sock.read(&mut buf).await;
+            sock.write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n10\r\nabc")
+                .await
+                .expect("partial chunk");
+        });
+        let response = reqwest::Client::new()
+            .get(format!("http://{addr}/chunk"))
+            .send()
+            .await
+            .expect("headers");
+        let err = crate::http::read_body_with_limit(response, 1024)
+            .await
+            .expect_err("truncated chunk");
+        assert!(!err.to_string().is_empty());
+    }
+}

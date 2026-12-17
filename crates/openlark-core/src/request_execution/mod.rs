@@ -637,3 +637,72 @@ mod offline_fifty_first_unit {
         assert!(!err.to_string().is_empty());
     }
 }
+
+#[cfg(test)]
+mod offline_seventy_second_unit {
+    use super::*;
+    use crate::api::{ApiRequest, RequestData};
+    use crate::constants::{AccessTokenType, AppType};
+
+    fn cfg() -> Config {
+        Config::builder()
+            .app_id("test_app_id")
+            .app_secret("test_app_secret")
+            .app_type(AppType::SelfBuild)
+            .base_url("https://open.feishu.cn")
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit72_build_patch_binary_multipart_and_query_multi() {
+        let config = cfg();
+        let option = RequestOption::default();
+
+        let mut patch = ApiRequest::<()>::patch("https://open.feishu.cn/open-apis/test");
+        let built =
+            UnifiedRequestBuilder::build(&mut patch, AccessTokenType::None, &config, &option)
+                .await
+                .expect("patch")
+                .build()
+                .expect("patch request");
+        assert_eq!(built.method(), reqwest::Method::PATCH);
+
+        let mut binary = ApiRequest::<()>::post("https://open.feishu.cn/open-apis/test")
+            .body(RequestData::Binary(vec![1, 2, 3]));
+        let built =
+            UnifiedRequestBuilder::build(&mut binary, AccessTokenType::None, &config, &option)
+                .await
+                .expect("binary")
+                .build()
+                .expect("binary request");
+        assert_eq!(
+            built
+                .headers()
+                .get(crate::constants::CONTENT_TYPE_HEADER)
+                .and_then(|value| value.to_str().ok()),
+            Some(crate::constants::DEFAULT_CONTENT_TYPE)
+        );
+
+        let mut multipart = ApiRequest::<()>::post("https://open.feishu.cn/open-apis/test")
+            .file_content(b"abc".to_vec())
+            .body(serde_json::json!({ "name": "unit72" }));
+        let built =
+            UnifiedRequestBuilder::build(&mut multipart, AccessTokenType::None, &config, &option)
+                .await
+                .expect("multipart")
+                .build()
+                .expect("multipart request");
+        let content_type = built
+            .headers()
+            .get(crate::constants::CONTENT_TYPE_HEADER)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or("");
+        assert!(content_type.starts_with("multipart/form-data"));
+
+        let url_req = ApiRequest::<()>::get("https://open.feishu.cn/open-apis/test")
+            .query_multi("status", ["1", "2"]);
+        let url = UnifiedRequestBuilder::build_url(&config, &url_req).expect("query_multi");
+        assert!(url.as_str().contains("status=1"));
+        assert!(url.as_str().contains("status=2"));
+    }
+}

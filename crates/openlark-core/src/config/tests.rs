@@ -888,3 +888,16 @@ fn unit68_env_lock_recovers_after_poison() {
     });
     unsafe { std::env::remove_var("OPENLARK_UNIT68_POISON") };
 }
+
+#[test]
+fn unit72_oauth_base_url_keeps_non_blank_origin() {
+    let config = Config::builder()
+        .app_id("cli_demo")
+        .app_secret("secret")
+        .oauth_base_url("https://accounts.example.test")
+        .build();
+    assert_eq!(
+        config.oauth_base_url(),
+        Some("https://accounts.example.test")
+    );
+}

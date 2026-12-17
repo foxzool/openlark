@@ -1798,3 +1798,40 @@ mod offline_forty_fourth_unit {
         assert!(plain.context().get_context("endpoint").is_none());
     }
 }
+
+#[cfg(test)]
+mod offline_seventy_second_unit {
+    use super::*;
+    use crate::error::traits::ErrorTrait;
+
+    #[test]
+    fn unit72_error_messages_records_and_builder_fallbacks() {
+        let api = api_error(404, "/api", "missing", None::<String>);
+        assert_eq!(ErrorTrait::user_message(&api), Some("missing"));
+        let validation = validation_error("name", "bad name");
+        assert_eq!(ErrorTrait::user_message(&validation), Some("bad name"));
+
+        let fallback_validation = CoreError::validation_builder().message("bad").build();
+        assert!(matches!(
+            fallback_validation,
+            CoreError::Validation { ref field, .. } if field.as_ref() == "field"
+        ));
+        let fallback_unavailable = CoreError::builder(BuilderKind::ServiceUnavailable)
+            .message("down")
+            .build();
+        assert!(matches!(
+            fallback_unavailable,
+            CoreError::ServiceUnavailable { ref service, .. } if service.as_ref() == "service"
+        ));
+
+        let serialized = serialization_error("serde", Some(std::io::Error::other("bad json")));
+        assert_eq!(serialized.code(), ErrorCode::SerializationError);
+
+        let mut ctx = ErrorContext::new();
+        ctx.set_request_id("req-72");
+        ctx.set_component("core");
+        let recorded = CoreError::network(std::io::Error::other("boom"), ctx).record();
+        assert_eq!(recorded.request_id.as_deref(), Some("req-72"));
+        assert_eq!(recorded.component.as_deref(), Some("core"));
+    }
+}

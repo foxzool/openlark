@@ -598,3 +598,33 @@ mod offline_seventh_unit {
         assert_eq!(*empty.method(), HttpMethod::Get);
     }
 }
+
+#[cfg(test)]
+mod offline_seventy_second_unit {
+    use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    struct Flip(AtomicBool);
+
+    impl serde::Serialize for Flip {
+        fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+        where
+            S: serde::Serializer,
+        {
+            if self.0.swap(true, Ordering::SeqCst) {
+                serializer.serialize_i32(7)
+            } else {
+                Err(serde::ser::Error::custom("flip"))
+            }
+        }
+    }
+
+    #[test]
+    fn unit72_json_body_records_success_after_failure() {
+        let flip = Flip(AtomicBool::new(false));
+        let failed = ApiRequest::<()>::post("/open-apis/example").json_body(&flip);
+        assert_eq!(failed.to_bytes(), b"null");
+        let ok = ApiRequest::<()>::post("/open-apis/example").json_body(&flip);
+        assert_eq!(ok.to_bytes(), b"7");
+    }
+}

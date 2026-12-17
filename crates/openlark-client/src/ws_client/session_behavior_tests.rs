@@ -1082,3 +1082,121 @@ async fn session_callback_ack_round_trips_base64_data() {
     );
     assert_normal_close(run_result);
 }
+
+/// Closing 且 handler 仍在飞时再收到 Binary，返回 DataWhileClosing。
+/// 心跳超时进入 Closing，对端仍可发送数据帧。
+#[tokio::test]
+async fn unit72_binary_while_closing_is_rejected() {
+    let (handler, mut started_rx, gate_tx) = gated_handler();
+    let (run_result, ()) = run_session(
+        3600,
+        handler,
+        SessionOptions {
+            heartbeat_timeout: Duration::from_millis(200),
+        },
+        move |mut peer| async move {
+            peer.send(Message::Binary(
+                event_data_frame(br#"{"header":{"event_type":"slow"},"event":{}}"#)
+                    .encode_to_vec()
+                    .into(),
+            ))
+            .await
+            .expect("send event");
+            started_rx.recv().await.expect("handler started");
+            tokio::time::sleep(Duration::from_millis(450)).await;
+            peer.send(Message::Binary(
+                event_data_frame(br#"{"header":{"event_type":"late"},"event":{}}"#)
+                    .encode_to_vec()
+                    .into(),
+            ))
+            .await
+            .expect("late binary");
+            gate_tx.send(()).expect("release gate");
+            while let Some(Ok(_)) = peer.next().await {}
+        },
+    )
+    .await;
+
+    match run_result {
+        Err(WsClientError::InvalidStateTransition {
+            kind: super::session::InvalidStateKind::DataWhileClosing,
+        }) => {}
+        other => panic!("expected DataWhileClosing, got: {other:?}"),
+    }
+}
+
+/// 队列满后帧留在 outbox，首个 handler 放行后 reserve 再送出。
+#[tokio::test]
+async fn unit72_outbox_reserve_drains_after_worker_slot() {
+    struct HoldFirst {
+        started: tokio::sync::mpsc::Sender<()>,
+        gate: Mutex<sync_mpsc::Receiver<()>>,
+        held: std::sync::atomic::AtomicBool,
+    }
+    impl EventHandler for HoldFirst {
+        fn handle(&self, _payload: &[u8]) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+            if !self.held.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                self.started
+                    .blocking_send(())
+                    .expect("started channel alive");
+                self.gate
+                    .lock()
+                    .expect("gate mutex")
+                    .recv()
+                    .expect("gate released before channel closed");
+            }
+            Ok(())
+        }
+    }
+
+    let (started_tx, mut started_rx) = tokio::sync::mpsc::channel::<()>(1);
+    let (gate_tx, gate_rx) = sync_mpsc::channel::<()>();
+    let handler = EventDispatcherHandler::builder()
+        .register_raw(
+            EventDispatcherHandler::RAW_EVENT_KEY,
+            HoldFirst {
+                started: started_tx,
+                gate: Mutex::new(gate_rx),
+                held: std::sync::atomic::AtomicBool::new(false),
+            },
+        )
+        .expect("register hold handler")
+        .build();
+
+    let (run_result, ()) = run_session(
+        3600,
+        handler,
+        SessionOptions::default(),
+        move |mut peer| async move {
+            peer.send(Message::Binary(
+                event_data_frame(br#"{"header":{"event_type":"hold"},"event":{}}"#)
+                    .encode_to_vec()
+                    .into(),
+            ))
+            .await
+            .expect("send hold event");
+            started_rx.recv().await.expect("handler started");
+            for i in 0..80 {
+                let payload = format!(
+                    r#"{{"header":{{"event_type":"im.message.receive_v1"}},"event":{{"n":{i}}}}}"#
+                );
+                peer.send(Message::Binary(
+                    multipart_event_frame(&format!("reserve-{i}"), None, None, payload.as_bytes())
+                        .encode_to_vec()
+                        .into(),
+                ))
+                .await
+                .expect("send queued frame");
+            }
+            gate_tx.send(()).expect("release gate");
+            peer.send(Message::Close(None)).await.expect("close");
+            while let Some(Ok(_)) = peer.next().await {}
+        },
+    )
+    .await;
+
+    match run_result {
+        Ok(()) | Err(WsClientError::ConnectionClosed { .. }) => {}
+        other => panic!("expected close after outbox drain, got: {other:?}"),
+    }
+}

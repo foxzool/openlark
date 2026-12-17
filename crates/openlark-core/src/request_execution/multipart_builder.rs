@@ -491,3 +491,20 @@ mod offline_forty_seventh_unit {
         assert!(result.is_ok());
     }
 }
+
+#[cfg(test)]
+mod offline_seventy_second_unit {
+    use super::*;
+
+    #[test]
+    fn unit72_hidden_file_name_sets_multipart_filename() {
+        let mut form_data = serde_json::Map::new();
+        form_data.insert(
+            "__file_name".to_string(),
+            serde_json::Value::String("unit72.txt".to_string()),
+        );
+        let form = reqwest::multipart::Form::new();
+        let result = MultipartBuilder::add_file_part(form, &form_data, b"bytes", "file");
+        assert!(result.is_ok());
+    }
+}
