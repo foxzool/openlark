@@ -645,3 +645,38 @@ mod offline_fifty_third_unit {
             .await;
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_fourth_unit {
+    use super::*;
+
+    fn cfg() -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url("http://127.0.0.1:9")
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit54_validation_branches() {
+        let blank = CreateRequest::new(cfg())
+            .execute()
+            .await
+            .expect_err("blank archive");
+        assert!(!blank.to_string().is_empty());
+        let missing_items = CreateRequest::new(cfg())
+            .unique_id("u".to_string())
+            .user_id("user".to_string())
+            .effective_time("2024-01-01".to_string())
+            .currency_id("c".to_string())
+            .plan_id("p".to_string())
+            .plan_tid("t".to_string())
+            .change_reason_id("r".to_string())
+            .execute()
+            .await
+            .expect_err("empty items");
+        assert!(!missing_items.to_string().is_empty());
+    }
+}

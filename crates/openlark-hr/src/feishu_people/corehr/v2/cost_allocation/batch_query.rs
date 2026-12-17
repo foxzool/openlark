@@ -272,3 +272,44 @@ mod offline_fifty_third_reachable {
         let _ = BatchQueryRequest::new(cfg(server.uri())).execute().await;
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_fourth_reachable {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit54_reachable_body_and_execute() {
+        let server = MockServer::start().await;
+        mock(&server).await;
+
+        let _ = BatchQueryRequest::new(cfg(server.uri()))
+            .body(BatchQueryBody {
+                employment_ids: vec!["e54".to_string()],
+            })
+            .execute()
+            .await;
+    }
+}

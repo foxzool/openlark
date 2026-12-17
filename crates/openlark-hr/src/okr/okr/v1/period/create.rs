@@ -394,3 +394,31 @@ mod offline_fifty_third_unit {
             .await;
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_fourth_unit {
+    use super::*;
+
+    fn cfg() -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url("http://127.0.0.1:9")
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit54_validation_branches() {
+        let blank = CreateRequest::new(cfg(), "  ".to_string(), "2022-01".to_string())
+            .execute()
+            .await
+            .expect_err("blank rule");
+        assert!(!blank.to_string().is_empty());
+        let month = CreateRequest::new(cfg(), "rule".to_string(), "  ".to_string())
+            .execute()
+            .await
+            .expect_err("blank month");
+        assert!(!month.to_string().is_empty());
+    }
+}

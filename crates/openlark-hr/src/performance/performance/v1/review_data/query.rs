@@ -813,3 +813,46 @@ mod offline_fifty_third_unit {
             .await;
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_fourth_unit {
+    use super::*;
+
+    fn cfg() -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url("http://127.0.0.1:9")
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit54_validation_branches() {
+        let blank = QueryRequest::new(cfg())
+            .execute()
+            .await
+            .expect_err("blank time");
+        assert!(!blank.to_string().is_empty());
+        let empty = QueryRequest::new(cfg())
+            .start_time("1".to_string())
+            .end_time("2".to_string())
+            .execute()
+            .await
+            .expect_err("empty stages");
+        assert!(
+            empty.to_string().contains("stage_types") || empty.to_string().contains("不能为空")
+        );
+        let users = QueryRequest::new(cfg())
+            .start_time("1".to_string())
+            .end_time("2".to_string())
+            .stage_types(vec!["leader".to_string()])
+            .execute()
+            .await
+            .expect_err("empty users");
+        assert!(
+            users.to_string().contains("reviewee_user_id_list")
+                || users.to_string().contains("不能为空")
+        );
+    }
+}

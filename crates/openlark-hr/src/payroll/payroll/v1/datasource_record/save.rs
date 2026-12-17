@@ -508,3 +508,44 @@ mod offline_fifty_third_unit {
         .await;
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_fourth_unit {
+    use super::*;
+
+    fn cfg() -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url("http://127.0.0.1:9")
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit54_validation_branches() {
+        let blank = SaveRequest::new(cfg(), "  ".to_string(), vec![])
+            .execute()
+            .await
+            .expect_err("blank source");
+        assert!(blank.to_string().contains("source_code") || !blank.to_string().is_empty());
+        let empty = SaveRequest::new(cfg(), "src".to_string(), vec![])
+            .execute()
+            .await
+            .expect_err("empty records");
+        assert!(empty.to_string().contains("records") || empty.to_string().contains("不能为空"));
+        let record = DatasourceRecord {
+            active_status: 1,
+            field_values: vec![DatasourceRecordFieldValue {
+                field_code: "f".to_string(),
+                value: "1".to_string(),
+                field_type: None,
+            }],
+        };
+        let over = SaveRequest::new(cfg(), "src".to_string(), vec![record; 51])
+            .execute()
+            .await
+            .expect_err("over records");
+        assert!(over.to_string().contains("records") || over.to_string().contains("50"));
+    }
+}

@@ -510,3 +510,40 @@ mod offline_fifty_third_unit {
             .await;
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_fourth_unit {
+    use super::*;
+
+    fn cfg() -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url("http://127.0.0.1:9")
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit54_validation_branches() {
+        let blank = FindByUserListRequest::new(cfg(), "  ".to_string())
+            .add_user_id("ou".to_string())
+            .execute()
+            .await
+            .expect_err("blank semester");
+        assert!(!blank.to_string().is_empty());
+        let empty = FindByUserListRequest::new(cfg(), "sem".to_string())
+            .execute()
+            .await
+            .expect_err("empty users");
+        assert!(
+            empty.to_string().contains("user_id_lists") || empty.to_string().contains("不能为空")
+        );
+        let mut req = FindByUserListRequest::new(cfg(), "sem".to_string());
+        for i in 0..51 {
+            req = req.add_user_id(format!("ou{i}"));
+        }
+        let over = req.execute().await.expect_err("over users");
+        assert!(over.to_string().contains("user_id_lists") || over.to_string().contains("50"));
+    }
+}

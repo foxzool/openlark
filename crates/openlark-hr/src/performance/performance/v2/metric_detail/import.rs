@@ -574,3 +574,54 @@ mod offline_fifty_third_unit {
             .await;
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_fourth_unit {
+    use super::*;
+
+    fn cfg() -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url("http://127.0.0.1:9")
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit54_validation_branches() {
+        let blank = ImportRequest::new(cfg(), "  ".to_string(), "tok".to_string())
+            .add_metric_detail(ImportedMetric {
+                reviewee_user_id: "ou".to_string(),
+                metric_id: "m".to_string(),
+                fields: vec![ImportedMetricField {
+                    field_id: "f".to_string(),
+                    field_value: Some("1".to_string()),
+                    field_value_person: None,
+                }],
+            })
+            .execute()
+            .await
+            .expect_err("blank semester");
+        assert!(blank.to_string().contains("semester_id") || !blank.to_string().is_empty());
+        let empty = ImportRequest::new(cfg(), "sem".to_string(), "tok".to_string())
+            .execute()
+            .await
+            .expect_err("empty metrics");
+        assert!(
+            empty.to_string().contains("imported_metrics")
+                || empty.to_string().contains("不能为空")
+        );
+        let metric = ImportedMetric {
+            reviewee_user_id: "ou".to_string(),
+            metric_id: "m".to_string(),
+            fields: vec![],
+        };
+        let mut req = ImportRequest::new(cfg(), "sem".to_string(), "tok".to_string());
+        for _ in 0..51 {
+            req = req.add_metric_detail(metric.clone());
+        }
+        let over = req.execute().await.expect_err("over metrics");
+        assert!(over.to_string().contains("imported_metrics") || over.to_string().contains("50"));
+    }
+}

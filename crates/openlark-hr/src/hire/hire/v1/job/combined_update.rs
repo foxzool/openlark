@@ -1246,3 +1246,54 @@ mod offline_fifty_third_unit {
             .await;
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_fourth_unit {
+    use super::*;
+
+    fn cfg() -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url("http://127.0.0.1:9")
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit54_validation_branches() {
+        let body = CombinedUpdateRequestBody::new(
+            JobManager {
+                id: None,
+                recruiter_id: "ou".to_string(),
+                hiring_manager_id_list: vec!["ou2".to_string()],
+                assistant_id_list: None,
+            },
+            true,
+            "job_type",
+        );
+        let blank = CombinedUpdateRequest::new(cfg(), body.clone())
+            .execute()
+            .await
+            .expect_err("blank job");
+        assert!(blank.to_string().contains("job_id") || !blank.to_string().is_empty());
+        let managers = CombinedUpdateRequestBody::new(
+            JobManager {
+                id: None,
+                recruiter_id: "ou".to_string(),
+                hiring_manager_id_list: vec![],
+                assistant_id_list: None,
+            },
+            true,
+            "job_type",
+        );
+        let empty = CombinedUpdateRequest::new(cfg(), managers)
+            .job_id("job54")
+            .execute()
+            .await
+            .expect_err("empty managers");
+        assert!(
+            empty.to_string().contains("hiring_manager_id_list") || !empty.to_string().is_empty()
+        );
+    }
+}

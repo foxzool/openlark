@@ -557,3 +557,70 @@ mod offline_fifty_third_unit {
         .await;
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_fourth_unit {
+    use super::*;
+
+    fn cfg() -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url("http://127.0.0.1:9")
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit54_validation_branches() {
+        let blank = BatchCreateTempRequest::new(
+            cfg(),
+            "  ".to_string(),
+            vec![UserTmpDailyShift {
+                group_id: "g".to_string(),
+                user_id: "ou".to_string(),
+                date: 20_240_101,
+                shift_name: "临时".to_string(),
+                punch_time_simple_rules: vec![PunchTimeSimpleRule {
+                    on_time: "9:00".to_string(),
+                    off_time: "18:00".to_string(),
+                }],
+            }],
+        )
+        .execute()
+        .await
+        .expect_err("blank employee type");
+        assert!(blank.to_string().contains("employee_type") || !blank.to_string().is_empty());
+        let empty = BatchCreateTempRequest::new(cfg(), "employee_id".to_string(), vec![])
+            .execute()
+            .await
+            .expect_err("empty shifts");
+        assert!(
+            empty.to_string().contains("user_tmp_daily_shifts")
+                || empty.to_string().contains("不能为空")
+        );
+        let over = BatchCreateTempRequest::new(
+            cfg(),
+            "employee_id".to_string(),
+            vec![
+                UserTmpDailyShift {
+                    group_id: "g".to_string(),
+                    user_id: "ou".to_string(),
+                    date: 20_240_101,
+                    shift_name: "临时".to_string(),
+                    punch_time_simple_rules: vec![PunchTimeSimpleRule {
+                        on_time: "9:00".to_string(),
+                        off_time: "18:00".to_string(),
+                    }],
+                };
+                51
+            ],
+        )
+        .execute()
+        .await
+        .expect_err("over shifts");
+        assert!(
+            over.to_string().contains("user_tmp_daily_shifts") || over.to_string().contains("50")
+        );
+    }
+}

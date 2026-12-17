@@ -1791,3 +1791,43 @@ mod offline_forty_fifth_unit {
         assert!(rows.is_empty());
     }
 }
+
+#[cfg(all(test, feature = "ccm-core"))]
+mod offline_fifty_fourth_reachable {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn mock_config(server: &MockServer) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit54_write_ranges_missing_data() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/sheets/v2/spreadsheets/sht54/values_batch_update",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success"
+            })))
+            .mount(&server)
+            .await;
+        let err = DocsClient::new(mock_config(&server))
+            .write_sheet_ranges(
+                "sht54",
+                vec![SheetWriteRange::new(
+                    SheetRange::from_range_expr("sheet_1", "A1").expect("range"),
+                    vec![vec![serde_json::json!("a")]],
+                )],
+            )
+            .await;
+        assert!(err.is_err());
+    }
+}

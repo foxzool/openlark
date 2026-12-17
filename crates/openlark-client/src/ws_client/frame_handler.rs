@@ -1055,6 +1055,45 @@ mod tests {
         }
         let kind_err = ack_data_base64::deserialize(WrongKind).expect_err("wrong kind");
         assert!(!kind_err.to_string().is_empty());
+
+        struct AnyVisitor;
+        impl<'de> serde::de::Visitor<'de> for AnyVisitor {
+            type Value = ();
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("any")
+            }
+            fn visit_i64<E>(self, _value: i64) -> Result<Self::Value, E>
+            where
+                E: serde::de::Error,
+            {
+                Ok(())
+            }
+        }
+        serde::Deserializer::deserialize_any(WrongKind, AnyVisitor).expect("wrong kind any");
+        let mut expecting = String::new();
+        std::fmt::write(&mut expecting, format_args!("{}", ExpectingUnit54)).expect("expecting");
+        assert!(expecting.contains("unit54"));
+    }
+
+    struct ExpectingUnit54;
+
+    impl std::fmt::Display for ExpectingUnit54 {
+        fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            struct UnitVisitor54;
+            impl<'de> serde::de::Visitor<'de> for UnitVisitor54 {
+                type Value = Option<Vec<u8>>;
+                fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                    formatter.write_str("unit54")
+                }
+                fn visit_unit<E>(self) -> Result<Self::Value, E>
+                where
+                    E: serde::de::Error,
+                {
+                    Ok(None)
+                }
+            }
+            UnitVisitor54.expecting(formatter)
+        }
     }
 
     struct Unit53Ack;

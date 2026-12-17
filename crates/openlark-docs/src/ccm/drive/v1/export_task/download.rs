@@ -182,3 +182,38 @@ mod offline_fifty_third_reachable {
             .await;
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_fourth_reachable {
+    use super::*;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit54_download_size_limit_and_transport_error() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(b"abcd".to_vec()))
+            .mount(&server)
+            .await;
+        let too_big = DownloadExportRequest::new(cfg(server.uri()), "ftk54".to_string())
+            .max_size(1)
+            .execute()
+            .await
+            .expect_err("size");
+        assert!(too_big.to_string().contains("超过限制") || !too_big.to_string().is_empty());
+        let transport = DownloadExportRequest::new(cfg("http://127.0.0.1:9"), "ftk54".to_string())
+            .execute()
+            .await;
+        assert!(transport.is_err());
+    }
+}

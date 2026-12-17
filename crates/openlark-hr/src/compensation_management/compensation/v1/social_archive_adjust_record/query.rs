@@ -623,3 +623,36 @@ mod offline_fifty_third_unit {
             .await;
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_fourth_unit {
+    use super::*;
+
+    fn cfg() -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url("http://127.0.0.1:9")
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit54_validation_branches() {
+        let empty = QueryRequest::new(cfg(), vec![], "increase".to_string())
+            .execute()
+            .await
+            .expect_err("empty users");
+        assert!(!empty.to_string().is_empty());
+        let blank = QueryRequest::new(cfg(), vec!["u".to_string()], "  ".to_string())
+            .execute()
+            .await
+            .expect_err("blank type");
+        assert!(!blank.to_string().is_empty());
+        let bad = QueryRequest::new(cfg(), vec!["u".to_string()], "other".to_string())
+            .execute()
+            .await
+            .expect_err("bad type");
+        assert!(!bad.to_string().is_empty());
+    }
+}

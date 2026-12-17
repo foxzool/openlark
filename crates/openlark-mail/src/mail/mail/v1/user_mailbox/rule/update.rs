@@ -273,3 +273,34 @@ mod tests {
         assert!(err.to_string().contains("condition.items"));
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_fourth_reachable {
+    use super::*;
+
+    #[tokio::test]
+    async fn unit54_rule_update_empty_action_items() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .enable_token_cache(false)
+                .build(),
+        );
+        let err = UpdateMailboxRuleRequest::new(config, "umb54", "r54")
+            .name("规则54")
+            .condition(MailboxRuleCondition {
+                match_type: 1,
+                items: vec![MailboxRuleConditionItem {
+                    r#type: 1,
+                    operator: Some(1),
+                    input: Some("a@example.com".to_string()),
+                }],
+            })
+            .action(MailboxRuleAction { items: vec![] })
+            .execute()
+            .await
+            .expect_err("empty action");
+        assert!(err.to_string().contains("action.items") || err.to_string().contains("不能为空"));
+    }
+}

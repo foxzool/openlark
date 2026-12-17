@@ -401,3 +401,38 @@ mod offline_fifty_third_unit {
             .await;
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_fourth_unit {
+    use super::*;
+
+    fn cfg() -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url("http://127.0.0.1:9")
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit54_validation_branches() {
+        let empty = BatchDelUserFlowRequest::new(cfg())
+            .execute()
+            .await
+            .expect_err("empty ids");
+        assert!(!empty.to_string().is_empty());
+        let over = BatchDelUserFlowRequest::new(cfg())
+            .record_ids((0..11).map(|i| format!("r{i}")).collect())
+            .execute()
+            .await
+            .expect_err("over ids");
+        assert!(!over.to_string().is_empty());
+        let blank = BatchDelUserFlowRequest::new(cfg())
+            .record_ids(vec!["  ".to_string()])
+            .execute()
+            .await
+            .expect_err("blank id");
+        assert!(!blank.to_string().is_empty());
+    }
+}

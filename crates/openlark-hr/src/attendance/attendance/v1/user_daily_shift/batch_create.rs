@@ -525,3 +525,61 @@ mod offline_fifty_third_unit {
         .await;
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_fourth_unit {
+    use super::*;
+
+    fn cfg() -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url("http://127.0.0.1:9")
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit54_validation_branches() {
+        let blank = BatchCreateRequest::new(
+            cfg(),
+            "  ".to_string(),
+            vec![UserDailyShift {
+                group_id: "g".to_string(),
+                shift_id: "s".to_string(),
+                month: 202401,
+                user_id: "ou".to_string(),
+                day_no: 1,
+                is_clear_schedule: None,
+            }],
+        )
+        .execute()
+        .await
+        .expect_err("blank type");
+        assert!(!blank.to_string().is_empty());
+        let empty = BatchCreateRequest::new(cfg(), "employee_id".to_string(), vec![])
+            .execute()
+            .await
+            .expect_err("empty shifts");
+        assert!(!empty.to_string().is_empty());
+        let over = BatchCreateRequest::new(
+            cfg(),
+            "employee_id".to_string(),
+            vec![
+                UserDailyShift {
+                    group_id: "g".to_string(),
+                    shift_id: "s".to_string(),
+                    month: 202401,
+                    user_id: "ou".to_string(),
+                    day_no: 1,
+                    is_clear_schedule: None,
+                };
+                51
+            ],
+        )
+        .execute()
+        .await
+        .expect_err("over shifts");
+        assert!(!over.to_string().is_empty());
+    }
+}

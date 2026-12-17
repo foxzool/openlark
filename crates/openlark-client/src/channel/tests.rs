@@ -1620,3 +1620,29 @@ async fn unit53_channel_self_message_and_handler_errors() {
     tokio::time::sleep(Duration::from_millis(40)).await;
     assert!(channel.make_dispatcher().is_ok());
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn unit54_ensure_workers_race_and_card_dispatcher() {
+    for _ in 0..40 {
+        let channel = LarkChannel::builder(config())
+            .with_outbound(FakeOutbound::recording())
+            .on_message(|_message, _channel| async { Ok(()) })
+            .build()
+            .expect("channel");
+        let left = channel.clone();
+        let right = channel.clone();
+        let (a, b) = tokio::join!(
+            tokio::task::spawn_blocking(move || left.ensure_workers()),
+            tokio::task::spawn_blocking(move || right.ensure_workers()),
+        );
+        assert!(a.expect("left join").is_ok());
+        assert!(b.expect("right join").is_ok());
+    }
+
+    let cards = LarkChannel::builder(config())
+        .with_outbound(FakeOutbound::recording())
+        .on_card_action(|_channel, _action| CardAck::toast("ok"))
+        .build()
+        .expect("cards");
+    assert!(cards.make_dispatcher().is_ok());
+}

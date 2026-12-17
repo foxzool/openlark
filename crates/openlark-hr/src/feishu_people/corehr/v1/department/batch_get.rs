@@ -298,3 +298,32 @@ mod offline_fifty_third_unit {
             .await;
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_fourth_unit {
+    use super::*;
+
+    fn cfg() -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url("http://127.0.0.1:9")
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit54_validation_branches() {
+        let empty = BatchGetRequest::new(cfg())
+            .execute()
+            .await
+            .expect_err("empty ids");
+        assert!(!empty.to_string().is_empty());
+        let over = BatchGetRequest::new(cfg())
+            .department_ids((0..101).map(|i| format!("d{i}")).collect())
+            .execute()
+            .await
+            .expect_err("over ids");
+        assert!(!over.to_string().is_empty());
+    }
+}

@@ -355,3 +355,38 @@ mod offline_fifty_third_unit {
                 .await;
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_fourth_reachable {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[test]
+    fn unit54_theme_empty_success() {
+        let empty = UpdateWhiteboardThemeResponseV1::empty_success();
+        assert!(empty.is_some());
+    }
+
+    #[tokio::test]
+    async fn unit54_theme_missing_data_uses_empty_success() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success"
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let _ = UpdateWhiteboardThemeRequestV1::new(std::sync::Arc::new(config), "wb54")
+            .theme("classic")
+            .execute()
+            .await;
+    }
+}

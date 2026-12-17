@@ -1010,3 +1010,44 @@ mod offline_fifty_third_unit {
             .await;
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_fourth_unit {
+    use super::*;
+
+    fn cfg() -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url("http://127.0.0.1:9")
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit54_validation_branches() {
+        let empty = QueryRequest::new(cfg())
+            .execute()
+            .await
+            .expect_err("empty semesters");
+        assert!(
+            empty.to_string().contains("semester_ids") || empty.to_string().contains("不能为空")
+        );
+        let users = QueryRequest::new(cfg())
+            .semester_ids(vec!["s".to_string()])
+            .execute()
+            .await
+            .expect_err("empty users");
+        assert!(
+            users.to_string().contains("reviewee_user_ids")
+                || users.to_string().contains("不能为空")
+        );
+        let over = QueryRequest::new(cfg())
+            .semester_ids((0..11).map(|i| format!("s{i}")).collect())
+            .reviewee_user_ids(vec!["u".to_string()])
+            .execute()
+            .await
+            .expect_err("over semesters");
+        assert!(over.to_string().contains("semester_ids") || over.to_string().contains("10"));
+    }
+}

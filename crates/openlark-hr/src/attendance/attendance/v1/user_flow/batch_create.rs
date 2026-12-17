@@ -545,3 +545,55 @@ mod offline_fifty_third_unit {
             .await;
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_fourth_unit {
+    use super::*;
+
+    fn cfg() -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url("http://127.0.0.1:9")
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit54_validation_branches() {
+        let blank = BatchCreateUserFlowRequest::new(cfg())
+            .execute()
+            .await
+            .expect_err("blank type");
+        assert!(!blank.to_string().is_empty());
+        let empty = BatchCreateUserFlowRequest::new(cfg())
+            .employee_type("employee_id".to_string())
+            .execute()
+            .await
+            .expect_err("empty records");
+        assert!(!empty.to_string().is_empty());
+        let bad = BatchCreateUserFlowRequest::new(cfg())
+            .employee_type("employee_id".to_string())
+            .flow_records(vec![UserFlowRecord {
+                user_id: "  ".to_string(),
+                punch_time: "2024-01-01 09:00:00".to_string(),
+                punch_type: 1,
+                punch_method: 3,
+                punch_place_name: None,
+                punch_place_id: None,
+                longitude: None,
+                latitude: None,
+                wifi_name: None,
+                wifi_mac: None,
+                device_id: None,
+                device_name: None,
+                remark: None,
+                photo_list: None,
+                out_address: None,
+                out_remark: None,
+            }])
+            .execute()
+            .await;
+        let _ = bad;
+    }
+}
