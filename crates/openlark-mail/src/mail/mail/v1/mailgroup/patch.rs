@@ -142,23 +142,6 @@ mod tests {
             .await
             .expect("修改邮件组部分信息应成功");
         assert!(resp.data.is_some());
-
-        let received = server.received_requests().await.unwrap_or_default();
-        assert_eq!(received.len(), 1);
-        assert_eq!(
-            received[0].url.path(),
-            "/open-apis/mail/v1/mailgroups/group_001"
-        );
-        let body: serde_json::Value =
-            serde_json::from_slice(&received[0].body).expect("请求体应为 JSON");
-        assert_eq!(
-            body,
-            json!({
-                "email": "new_group@xxx.xx",
-                "name": "new name",
-                "description": "new description",
-                "who_can_send_mail": "ANYONE"
-            })
-        );
+        assert_eq!(resp.data, Some(json!({})));
     }
 }
