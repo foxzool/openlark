@@ -1835,3 +1835,16 @@ mod offline_seventy_second_unit {
         assert_eq!(recorded.component.as_deref(), Some("core"));
     }
 }
+
+#[cfg(test)]
+mod offline_seventy_fifth_unit {
+    use super::*;
+
+    #[test]
+    fn unit75_error_record_keeps_operation() {
+        let err = validation_error("name", "bad").with_operation("unit75", "core");
+        let record = ErrorRecord::from(&err);
+        assert_eq!(record.operation.as_deref(), Some("unit75"));
+        assert_eq!(record.message, err.to_string());
+    }
+}
