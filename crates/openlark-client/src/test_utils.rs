@@ -49,3 +49,19 @@ pub(crate) fn with_env_vars<R>(vars: &[(&str, Option<&str>)], f: impl FnOnce() -
     let _restore = EnvRestore { saved };
     f()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unit69_env_lock_recovers_after_poison() {
+        let lock = ENV_LOCK.get_or_init(|| Mutex::new(()));
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _guard = lock.lock().expect("lock");
+            panic!("poison env lock");
+        }));
+        let ran = with_env_vars(&[], || 69);
+        assert_eq!(ran, 69);
+    }
+}

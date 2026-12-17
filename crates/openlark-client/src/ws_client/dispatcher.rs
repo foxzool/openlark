@@ -325,6 +325,28 @@ mod offline_twenty_seventh_unit {
             .handle_from_value(&serde_json::json!({}), payload)
             .expect("callback default");
     }
+
+    #[test]
+    fn unit69_duplicate_processor_registration_is_rejected() {
+        let raw = EventDispatcherHandler::builder()
+            .register_raw("unit69.raw", Noop)
+            .expect("raw");
+        let raw_err = raw
+            .register_raw("unit69.raw", Noop)
+            .expect_err("duplicate raw");
+        assert!(raw_err.contains("already registered"), "{raw_err}");
+
+        let callback = EventDispatcherHandler::builder()
+            .register_callback("unit69.callback", NoopCallback)
+            .expect("callback");
+        let callback_err = callback
+            .register_callback("unit69.callback", NoopCallback)
+            .expect_err("duplicate callback");
+        assert!(
+            callback_err.contains("already registered"),
+            "{callback_err}"
+        );
+    }
 }
 
 #[cfg(test)]

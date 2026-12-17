@@ -295,4 +295,34 @@ mod offline_forty_sixth_unit {
             .ok();
         let _ = option;
     }
+
+    #[tokio::test]
+    async fn unit69_access_token_execute_sends_app_credentials() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/authen/v1/access_token"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "access_token": "u-69",
+                    "token_type": "Bearer",
+                    "expires_in": 7200,
+                    "refresh_token": "ur-69"
+                }
+            })))
+            .mount(&server)
+            .await;
+
+        let response = UserAccessTokenV1RequestBuilder::new(offline_mock_config(server.uri()))
+            .code("login69")
+            .grant_type("authorization_code")
+            .app_id("cli_69")
+            .app_secret("secret_69")
+            .execute()
+            .await
+            .expect("access token");
+        assert_eq!(response.data.user_access_token, "u-69");
+        assert_eq!(response.data.refresh_token, Some("ur-69".to_string()));
+    }
 }

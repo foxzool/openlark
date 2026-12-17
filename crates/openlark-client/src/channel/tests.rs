@@ -2200,3 +2200,139 @@ async fn unit67_waiting_bot_outbound_methods_stay_offline() {
         .await
         .expect("patch");
 }
+
+#[test]
+fn unit69_non_empty_ids_keeps_non_blank_values() {
+    let from_vec = super::non_empty_ids(vec!["ou_1".to_string(), "  ".to_string()]).expect("vec");
+    assert!(from_vec.contains("ou_1"));
+    assert!(!from_vec.contains("  "));
+    let from_slice = super::non_empty_ids(["ou_2"]).expect("slice");
+    assert!(from_slice.contains("ou_2"));
+}
+
+#[tokio::test]
+async fn unit69_reconnect_loop_covers_stop_reset_and_socket_error() {
+    let phase = AtomicUsize::new(0);
+    let stopped = AtomicBool::new(true);
+    let opens = AtomicUsize::new(0);
+    let sleeps = Mutex::new(Vec::new());
+
+    let stopped_flag = &stopped;
+    let phase_flag = &phase;
+    let open_count = &opens;
+    let sleep_log = &sleeps;
+    let open = || {
+        open_count.fetch_add(1, Ordering::SeqCst);
+        let current = phase_flag.load(Ordering::SeqCst);
+        async move {
+            match current {
+                1 => {
+                    stopped_flag.store(true, Ordering::Release);
+                    Ok(())
+                }
+                2 => {
+                    tokio::time::sleep(Duration::from_secs(61)).await;
+                    Err(WsClientError::ConnectionClosed { reason: None })
+                }
+                _ => Err(WsClientError::UnexpectedResponse),
+            }
+        }
+    };
+    let sleep = |delay: Duration| {
+        sleep_log.lock().expect("sleeps").push(delay);
+        if phase_flag.load(Ordering::SeqCst) == 2 {
+            stopped_flag.store(true, Ordering::Release);
+        }
+        std::future::ready(())
+    };
+
+    let result = super::reconnect_loop(open, sleep, &stopped).await;
+    assert!(result.is_ok());
+    assert_eq!(opens.load(Ordering::SeqCst), 0);
+
+    stopped.store(false, Ordering::Release);
+    phase.store(1, Ordering::SeqCst);
+    let result = super::reconnect_loop(open, sleep, &stopped).await;
+    assert!(result.is_ok());
+
+    stopped.store(false, Ordering::Release);
+    phase.store(2, Ordering::SeqCst);
+    let result = super::reconnect_loop(open, sleep, &stopped).await;
+    assert!(result.is_ok());
+    assert_eq!(
+        sleeps.lock().expect("sleeps").as_slice(),
+        &[Duration::from_secs(1)]
+    );
+
+    stopped.store(false, Ordering::Release);
+    phase.store(3, Ordering::SeqCst);
+    let result = super::reconnect_loop(open, sleep, &stopped).await;
+    assert!(matches!(
+        result,
+        Err(ChannelError::Socket(WsClientError::UnexpectedResponse))
+    ));
+}
+
+#[tokio::test]
+async fn unit69_make_dispatcher_runs_registered_closures() {
+    let hits = Arc::new(AtomicUsize::new(0));
+    let channel = LarkChannel::builder(config())
+        .with_outbound(FakeOutbound::recording())
+        .on_message({
+            let hits = Arc::clone(&hits);
+            move |_message, _channel| {
+                let hits = Arc::clone(&hits);
+                async move {
+                    hits.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
+                }
+            }
+        })
+        .on_card_action(|_channel, _action| CardAck::toast("unit69"))
+        .build()
+        .expect("channel");
+    let _ = channel.inner.bot.set("ou_bot".to_string());
+    channel.ensure_workers().expect("workers");
+    let dispatcher = channel.make_dispatcher().expect("dispatcher");
+    let payload = serde_json::to_vec(&text_message("om_unit69", "p2p", "user-dm", Vec::new()))
+        .expect("im payload");
+    dispatcher
+        .do_without_validation(&payload)
+        .expect("dispatch im");
+    dispatcher
+        .dispatch_with_response(BUTTON_FIXTURE.as_bytes())
+        .expect("dispatch card");
+    wait_until(|| hits.load(Ordering::SeqCst) >= 1).await;
+}
+
+#[tokio::test]
+async fn unit69_poisoned_channel_locks_recover() {
+    let channel = channel_with(FakeOutbound::recording());
+    poison(&channel.inner.seen_messages);
+    poison(&channel.inner.seen_cards);
+    poison(&channel.inner.runtime);
+    poison(&channel.inner.message_tx);
+    poison(&channel.inner.reject_tx);
+    assert!(channel.remember(&channel.inner.seen_messages, "om_poison"));
+    assert!(channel.remember(&channel.inner.seen_cards, "card_poison"));
+    assert!(super::lock(&channel.inner.runtime).is_none());
+    assert!(super::lock(&channel.inner.message_tx).is_none());
+    assert!(super::lock(&channel.inner.reject_tx).is_none());
+
+    let outbound: Arc<dyn super::Outbound> = FakeOutbound::recording();
+    let stream = super::CardStream::start(outbound, MessageId::new("om_unit69").expect("id"))
+        .await
+        .expect("stream");
+    poison(&stream.tx);
+    poison(&stream.done);
+    assert!(super::lock(&stream.tx).is_some());
+    assert!(super::lock(&stream.done).is_some());
+    stream.close().await.expect("close");
+}
+
+fn poison<T>(mutex: &Mutex<T>) {
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _guard = mutex.lock().expect("lock");
+        panic!("poison channel lock");
+    }));
+}

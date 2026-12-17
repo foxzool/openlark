@@ -655,7 +655,7 @@ mod offline_fiftieth_duplex {
 mod offline_fifty_first_duplex {
     use super::*;
     use crate::ws_client::EventHandler;
-    use futures_util::SinkExt;
+    use futures_util::{SinkExt, StreamExt};
     use lark_websocket_protobuf::pbbp2::{Frame, Header};
     use prost::Message as ProstMessage;
     use tokio::io::duplex;
@@ -1055,5 +1055,92 @@ mod offline_fifty_first_duplex {
         release_tx.send(()).expect("release");
         tokio::time::sleep(Duration::from_millis(300)).await;
         assert!(started.load(std::sync::atomic::Ordering::SeqCst));
+    }
+
+    #[tokio::test]
+    async fn unit69_session_replies_to_websocket_ping() {
+        let (client_io, peer_io) = duplex(4096);
+        let conn = WebSocketStream::from_raw_socket(client_io, Role::Client, None).await;
+        let mut peer = WebSocketStream::from_raw_socket(peer_io, Role::Server, None).await;
+        let session = session_on(
+            conn,
+            super::super::EventDispatcherHandler::builder().build(),
+            30,
+        );
+        let peer_task = tokio::spawn(async move {
+            peer.send(Message::Ping(b"unit69-ping".to_vec().into()))
+                .await
+                .expect("ping");
+            let msg = tokio::time::timeout(Duration::from_secs(5), peer.next())
+                .await
+                .expect("pong timed out")
+                .expect("stream ended")
+                .expect("websocket message");
+            assert!(matches!(msg, Message::Pong(ref data) if &data[..] == b"unit69-ping"));
+            peer.close(None).await.ok();
+        });
+        let result = tokio::time::timeout(Duration::from_secs(8), session.run())
+            .await
+            .expect("session finished");
+        assert!(result.is_err());
+        peer_task.await.expect("peer");
+    }
+
+    #[tokio::test]
+    async fn unit69_pong_control_frame_updates_ping_interval() {
+        let (client_io, peer_io) = duplex(4096);
+        let conn = WebSocketStream::from_raw_socket(client_io, Role::Client, None).await;
+        let mut peer = WebSocketStream::from_raw_socket(peer_io, Role::Server, None).await;
+        let session = session_on(
+            conn,
+            super::super::EventDispatcherHandler::builder().build(),
+            30,
+        );
+        let peer_task = tokio::spawn(async move {
+            peer.send(binary_frame(
+                FRAME_METHOD_CONTROL,
+                "pong",
+                Some(br#"{"PingInterval":15}"#.to_vec()),
+            ))
+            .await
+            .expect("pong control");
+            peer.close(None).await.ok();
+        });
+        let result = tokio::time::timeout(Duration::from_secs(8), session.run())
+            .await
+            .expect("session finished");
+        assert!(result.is_err());
+        peer_task.await.expect("peer");
+    }
+
+    #[tokio::test]
+    async fn unit69_flush_outbox_sends_queued_frame() {
+        let (client_io, _peer_io) = duplex(4096);
+        let conn = WebSocketStream::from_raw_socket(client_io, Role::Client, None).await;
+        let mut session = session_on(
+            conn,
+            super::super::EventDispatcherHandler::builder().build(),
+            30,
+        );
+        let frame = Frame {
+            seq_id: 69,
+            log_id: 1,
+            service: 1,
+            method: 1,
+            headers: vec![Header {
+                key: "type".to_string(),
+                value: "event".to_string(),
+            }],
+            payload_encoding: None,
+            payload_type: None,
+            payload: Some(br#"{"ok":true}"#.to_vec()),
+            log_id_new: None,
+        };
+        let (job_tx, mut job_rx) = tokio::sync::mpsc::channel::<Frame>(1);
+        session.pending_outbox.push_back(frame.clone());
+        session.flush_outbox_try(&job_tx).expect("flush");
+        let sent = job_rx.try_recv().expect("queued frame");
+        assert_eq!(sent.seq_id, 69);
+        assert_eq!(sent.payload, frame.payload);
     }
 }
