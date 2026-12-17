@@ -911,20 +911,29 @@ mod offline_fifty_first_duplex {
         }));
         let preserved =
             session.fail_preserving_close_reason("later error", WsClientError::UnexpectedResponse);
-        match preserved {
+        assert!(matches!(
+            &preserved,
             WsClientError::ConnectionClosed {
                 reason: Some(reason),
-            } => assert_eq!(reason.message, "bye55"),
-            other => panic!("expected preserved close reason, got {other:?}"),
-        }
+            } if reason.message == "bye55"
+        ));
 
         let (job_tx, job_rx) = tokio::sync::mpsc::channel::<Frame>(1);
         drop(job_rx);
-        let Message::Binary(data) = binary_frame(1, "event", Some(br#"{"ok":true}"#.to_vec()))
-        else {
-            panic!("binary frame");
+        let frame = Frame {
+            seq_id: 1,
+            log_id: 1,
+            service: 1,
+            method: 1,
+            headers: vec![Header {
+                key: "type".to_string(),
+                value: "event".to_string(),
+            }],
+            payload_encoding: None,
+            payload_type: None,
+            payload: Some(br#"{"ok":true}"#.to_vec()),
+            log_id_new: None,
         };
-        let frame = Frame::decode(&*data).expect("decode");
         assert!(matches!(
             session.try_send_to_worker(&job_tx, frame.clone()),
             Err(TrySendToWorker::Closed)
@@ -986,5 +995,59 @@ mod offline_fifty_first_duplex {
             .await
             .expect("session finished");
         peer_task.await.expect("peer");
+    }
+
+    struct DropOutcomeHandler {
+        started: std::sync::Arc<std::sync::atomic::AtomicBool>,
+        release: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
+    }
+
+    impl EventHandler for DropOutcomeHandler {
+        fn handle(&self, _payload: &[u8]) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+            self.started
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+            self.release
+                .lock()
+                .expect("release lock")
+                .recv()
+                .expect("release handler");
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn unit56_dropped_run_lets_worker_see_closed_outcome_channel() {
+        let (client_io, peer_io) = duplex(4096);
+        let conn = WebSocketStream::from_raw_socket(client_io, Role::Client, None).await;
+        let mut peer = WebSocketStream::from_raw_socket(peer_io, Role::Server, None).await;
+        let started = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        let handler = super::super::EventDispatcherHandler::builder()
+            .register_raw(
+                super::super::EventDispatcherHandler::RAW_EVENT_KEY,
+                DropOutcomeHandler {
+                    started: std::sync::Arc::clone(&started),
+                    release: std::sync::Mutex::new(release_rx),
+                },
+            )
+            .expect("register")
+            .build();
+        let session = session_on(conn, handler, 30);
+        let run = tokio::spawn(session.run());
+        peer.send(binary_frame(1, "event", Some(br#"{"ok":true}"#.to_vec())))
+            .await
+            .expect("event");
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while !started.load(std::sync::atomic::Ordering::SeqCst) {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("handler started");
+        run.abort();
+        let _ = run.await;
+        release_tx.send(()).expect("release");
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert!(started.load(std::sync::atomic::Ordering::SeqCst));
     }
 }

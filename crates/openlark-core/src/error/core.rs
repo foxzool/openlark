@@ -1546,18 +1546,18 @@ mod tests {
         let err = timeout_error(Duration::from_secs(30), Some("old_op".to_string()))
             .with_operation("new_op", "client");
 
-        match err {
+        assert!(matches!(
+            &err,
             CoreError::Timeout {
-                operation, ref ctx, ..
-            } => {
-                assert_eq!(operation.as_deref(), Some("new_op"));
-                assert_eq!(ctx.operation(), Some("new_op"));
-                assert_eq!(ctx.component(), Some("client"));
-                assert_eq!(ctx.get_context("operation"), Some("new_op"));
-                assert_eq!(ctx.get_context("component"), Some("client"));
-            }
-            other => panic!("expected timeout error, got {:?}", other.error_type()),
-        }
+                operation,
+                ctx,
+                ..
+            } if operation.as_deref() == Some("new_op")
+                && ctx.operation() == Some("new_op")
+                && ctx.component() == Some("client")
+                && ctx.get_context("operation") == Some("new_op")
+                && ctx.get_context("component") == Some("client")
+        ));
     }
 
     #[test]

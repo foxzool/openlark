@@ -433,12 +433,10 @@ mod tests {
                 .to_vec();
         let frame = create_control_frame("pong", Some(payload));
         let effect = FrameHandler::interpret_control_frame(&frame).expect("valid pong");
-        match effect {
-            ControlFrameEffect::UpdatePingInterval(secs) => {
-                assert_eq!(secs, 30);
-            }
-            other => panic!("expected UpdatePingInterval, got {other:?}"),
-        }
+        assert!(matches!(
+            effect,
+            ControlFrameEffect::UpdatePingInterval(secs) if secs == 30
+        ));
     }
 
     #[test]
@@ -989,6 +987,19 @@ mod tests {
         }
         let via_any = serde::Deserializer::deserialize_any(UnitAck, UnitVisitor53).expect("any");
         assert!(via_any.is_none());
+        struct UnitVisitor53Expect;
+        impl std::fmt::Display for UnitVisitor53Expect {
+            fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                UnitVisitor53.expecting(formatter)
+            }
+        }
+        let mut visitor_expecting = String::new();
+        std::fmt::write(
+            &mut visitor_expecting,
+            format_args!("{}", UnitVisitor53Expect),
+        )
+        .expect("visitor expecting");
+        assert!(visitor_expecting.contains("unit"));
         let mut expecting = String::new();
         std::fmt::write(&mut expecting, format_args!("{}", Unit53Expecting)).expect("expecting");
         assert!(expecting.contains("unit"));
@@ -1003,12 +1014,6 @@ mod tests {
                 type Value = Option<Vec<u8>>;
                 fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
                     formatter.write_str("unit")
-                }
-                fn visit_unit<E>(self) -> Result<Self::Value, E>
-                where
-                    E: serde::de::Error,
-                {
-                    Ok(None)
                 }
             }
             UnitVisitor53.expecting(formatter)
@@ -1094,6 +1099,16 @@ mod tests {
             }
         }
         serde::Deserializer::deserialize_any(WrongKind, AnyVisitor).expect("wrong kind any");
+        struct AnyVisitorExpect;
+        impl std::fmt::Display for AnyVisitorExpect {
+            fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                AnyVisitor.expecting(formatter)
+            }
+        }
+        let mut visitor_any = String::new();
+        std::fmt::write(&mut visitor_any, format_args!("{}", AnyVisitorExpect))
+            .expect("visitor any");
+        assert!(visitor_any.contains("any"));
         let mut any_expecting = String::new();
         std::fmt::write(&mut any_expecting, format_args!("{}", ExpectingAny))
             .expect("any expecting");
@@ -1114,12 +1129,6 @@ mod tests {
                 type Value = ();
                 fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
                     formatter.write_str("any")
-                }
-                fn visit_i64<E>(self, _value: i64) -> Result<Self::Value, E>
-                where
-                    E: serde::de::Error,
-                {
-                    Ok(())
                 }
             }
             AnyVisitor.expecting(formatter)
@@ -1143,6 +1152,16 @@ mod tests {
                     Ok(None)
                 }
             }
+            struct UnitVisitor54Expect;
+            impl std::fmt::Display for UnitVisitor54Expect {
+                fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                    UnitVisitor54.expecting(formatter)
+                }
+            }
+            let mut expecting = String::new();
+            std::fmt::write(&mut expecting, format_args!("{}", UnitVisitor54Expect))
+                .expect("visitor expecting");
+            assert!(expecting.contains("unit54"));
             UnitVisitor54
                 .visit_unit::<serde::de::value::Error>()
                 .expect("visit unit")
@@ -1158,12 +1177,6 @@ mod tests {
                 type Value = Option<Vec<u8>>;
                 fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
                     formatter.write_str("unit54")
-                }
-                fn visit_unit<E>(self) -> Result<Self::Value, E>
-                where
-                    E: serde::de::Error,
-                {
-                    Ok(None)
                 }
             }
             UnitVisitor54.expecting(formatter)

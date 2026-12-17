@@ -1869,6 +1869,19 @@ mod offline_fifty_fourth_reachable {
             fn flush(&self) {}
         }
         static LOGGER: InfoLogger = InfoLogger;
+        let metadata = log::Metadata::builder()
+            .level(log::Level::Info)
+            .target("unit55")
+            .build();
+        assert!(log::Log::enabled(&LOGGER, &metadata));
+        log::Log::log(
+            &LOGGER,
+            &log::Record::builder()
+                .metadata(metadata)
+                .args(format_args!("unit55"))
+                .build(),
+        );
+        log::Log::flush(&LOGGER);
         let _ = log::set_logger(&LOGGER);
         log::set_max_level(log::LevelFilter::Info);
 
