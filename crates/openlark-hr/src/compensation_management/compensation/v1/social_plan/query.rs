@@ -71,12 +71,7 @@ impl QueryRequest {
             plan_ids: self.plan_ids,
             effective_date: self.effective_date,
         };
-        let request_body_json = serde_json::to_value(&request_body).map_err(|e| {
-            openlark_core::error::validation_error(
-                "请求体序列化失败",
-                format!("无法序列化请求参数: {e}"),
-            )
-        })?;
+        let request_body_json = crate::common::serialize_request_body(&request_body)?;
         let request = request.body(request_body_json);
 
         // 3. 发送请求

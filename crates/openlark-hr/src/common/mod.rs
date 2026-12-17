@@ -11,6 +11,7 @@ pub mod models;
     feature = "attendance",
     feature = "performance",
     feature = "corehr",
+    feature = "compensation",
     test
 ))]
 pub(crate) mod serialize_body;
@@ -24,6 +25,7 @@ pub use self::models::*;
     feature = "okr",
     feature = "attendance",
     feature = "performance",
-    feature = "corehr"
+    feature = "corehr",
+    feature = "compensation"
 ))]
 pub(crate) use self::serialize_body::serialize_request_body;
