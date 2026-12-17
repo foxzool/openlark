@@ -174,14 +174,14 @@ mod tests {
             .enable_token_cache(false)
             .build();
 
-        ListRequest::new(config)
+        let resp = ListRequest::new(config)
             .usage("test001".to_string())
             .execute()
             .await
             .expect("请求应成功");
 
-        let received = server.received_requests().await.unwrap_or_default();
-        assert_eq!(received.len(), 1);
+        assert!(resp.items.is_empty());
+        assert_eq!(resp.has_more, None);
     }
 }
 

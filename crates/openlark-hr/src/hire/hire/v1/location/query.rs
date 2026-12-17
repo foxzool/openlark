@@ -268,9 +268,7 @@ mod tests {
             item.state.as_ref().and_then(|v| v.state_code.as_deref()),
             Some("ST_1")
         );
-
-        let received = server.received_requests().await.unwrap_or_default();
-        assert_eq!(received.len(), 1);
+        assert_eq!(resp.has_more, Some(true));
     }
 }
 
