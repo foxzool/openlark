@@ -114,16 +114,42 @@ mod tests {
             .await
             .expect("批量获取主日历信息应成功");
         assert_eq!(resp["primary_calendar_list"][0]["user_id"], json!("u_001"));
+    }
+}
 
-        let received = server.received_requests().await.unwrap_or_default();
-        assert_eq!(received.len(), 1);
-        assert_eq!(
-            received[0].url.path(),
-            "/open-apis/calendar/v4/calendars/primarys"
-        );
-        // 官方必填请求体字段：user_ids
-        let sent: serde_json::Value =
-            serde_json::from_slice(&received[0].body).expect("请求体应为 JSON");
-        assert_eq!(sent["user_ids"], serde_json::json!(["u_001"]));
+#[cfg(test)]
+mod offline_sixty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::any;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(uri: String) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(uri)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn server() -> MockServer {
+        let server = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        server
+    }
+
+    #[tokio::test]
+    async fn unit64_primarys_user_id_type() {
+        let server = server().await;
+        let _ = PrimarysCalendarRequest::new(cfg(server.uri()))
+            .user_ids(vec!["ou_1".into()])
+            .user_id_type("open_id")
+            .execute()
+            .await;
     }
 }

@@ -129,3 +129,15 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_sixty_fourth_unit {
+    use super::*;
+
+    #[test]
+    fn unit64_countdown_action_labels() {
+        assert_eq!(BotCountdownAction::Prolong.as_str(), "prolong");
+        assert_eq!(BotCountdownAction::EndInAdvance.as_str(), "end_in_advance");
+        assert_eq!(BotCountdownAction::CloseWindow.as_str(), "close_window");
+    }
+}

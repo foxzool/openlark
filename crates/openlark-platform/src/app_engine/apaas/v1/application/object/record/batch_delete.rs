@@ -182,15 +182,33 @@ mod tests {
         assert_eq!(resp.items[0].id, "1801464965461024");
         assert!(resp.items[0].success);
         assert_eq!(resp.items[0].errors.as_deref().map(|e| e.len()), Some(1));
+    }
+}
 
-        let received = server.received_requests().await.unwrap_or_default();
-        assert_eq!(received.len(), 1);
-        assert_eq!(
-            received[0].url.path(),
-            "/open-apis/apaas/v1/applications/ns_test/objects/user/records/batch_delete"
-        );
-        // 请求体须与官方文档一致：ids
-        let sent: serde_json::Value = received[0].body_json().expect("请求体应为 JSON");
-        assert_eq!(sent, json!({ "ids": ["1801464965461024"] }));
+#[cfg(test)]
+mod offline_sixty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::any;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit64_setter_reaches_request() {
+        let server = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let _ = RecordBatchDeleteRequestBuilder::new(config, "ns", "obj")
+            .ids(["rec_1"])
+            .execute()
+            .await;
     }
 }

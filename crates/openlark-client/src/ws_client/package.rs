@@ -116,3 +116,16 @@ pub(crate) fn assemble_frame(
     frame.payload = Some(buffer.combine());
     Some(frame)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unit64_insert_part_ignores_seq_at_sum() {
+        let mut buffer = FramePackageBuffer::new(1);
+        buffer.insert_part(1, b"late".to_vec());
+        assert!(buffer.parts[0].is_none());
+        assert_eq!(buffer.received, 0);
+    }
+}

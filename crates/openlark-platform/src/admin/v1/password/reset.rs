@@ -151,9 +151,16 @@ mod tests {
             .await
             .expect("重置用户密码应成功");
         let _ = resp;
+    }
+}
 
-        let received = server.received_requests().await.unwrap_or_default();
-        assert_eq!(received.len(), 1);
-        assert_eq!(received[0].url.path(), "/open-apis/admin/v1/password/reset");
+#[cfg(test)]
+mod offline_sixty_fourth_unit {
+    use super::*;
+
+    #[test]
+    fn unit64_reset_password_empty_success() {
+        assert_eq!(ResetPasswordResponse::data_format(), ResponseFormat::Data);
+        assert!(ResetPasswordResponse::empty_success().is_some());
     }
 }

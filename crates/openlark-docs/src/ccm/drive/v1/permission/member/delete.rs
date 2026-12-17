@@ -394,3 +394,32 @@ mod offline_seventh_unit {
         }
     }
 }
+
+#[cfg(test)]
+mod offline_sixty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::any;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit64_wikispace_member_kind_is_accepted() {
+        let server = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        DeletePermissionMemberRequest::new(config, "file_token", "wiki", "wiki", "wikispaceid")
+            .member_kind("wiki_space_viewer")
+            .execute()
+            .await
+            .expect("wiki delete");
+    }
+}

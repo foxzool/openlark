@@ -72,3 +72,18 @@ mod tests {
         assert_ne!(VERSION, "");
     }
 }
+
+#[cfg(all(test, feature = "v1"))]
+mod offline_sixty_fourth_unit {
+    use super::*;
+    use openlark_core::config::Config;
+
+    #[test]
+    fn unit64_mail_service_v1_accessor() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let _ = MailService::new(config).v1();
+    }
+}

@@ -61,3 +61,32 @@ mod tests {
         assert!(err.to_string().contains("app_id"));
     }
 }
+
+#[cfg(test)]
+mod offline_sixty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::any;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit64_upload_html_reaches_request() {
+        let server = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = UploadHtmlCodeAndReleaseRequest::new(Arc::new(config), "app_64")
+            .execute(serde_json::json!({"html": "<p>ok</p>"}))
+            .await
+            .expect("upload");
+        assert!(resp.is_object());
+    }
+}

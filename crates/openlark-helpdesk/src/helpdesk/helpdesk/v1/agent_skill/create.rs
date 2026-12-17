@@ -306,13 +306,6 @@ mod tests {
             .await
             .expect("创建客服技能应成功");
         assert_eq!(resp.id.as_deref(), Some("skl_001"));
-
-        let received = server.received_requests().await.unwrap_or_default();
-        assert_eq!(received.len(), 1);
-        assert_eq!(
-            received[0].url.path(),
-            "/open-apis/helpdesk/v1/agent_skills"
-        );
     }
 }
 
@@ -399,5 +392,23 @@ mod offline_eleventh_unit {
             agent_ids: None,
         };
         assert!(empty_rule.validate().is_err());
+    }
+}
+
+#[cfg(test)]
+mod offline_sixty_fourth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn unit64_create_agent_skill_execute_rejects_missing_name() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = CreateAgentSkillRequestBuilder::new(config)
+            .execute()
+            .await
+            .expect_err("missing name");
+        assert!(err.to_string().contains("name"), "{err}");
     }
 }

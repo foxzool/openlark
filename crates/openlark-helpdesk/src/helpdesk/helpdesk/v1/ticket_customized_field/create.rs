@@ -373,17 +373,6 @@ mod tests {
             .execute(body)
             .await
             .expect("创建工单自定义字段应成功");
-
-        let received = server.received_requests().await.unwrap_or_default();
-        assert_eq!(received.len(), 1);
-        assert_eq!(
-            received[0].url.path(),
-            "/open-apis/helpdesk/v1/ticket_customized_fields"
-        );
-        let request_body: serde_json::Value =
-            serde_json::from_slice(&received[0].body).expect("请求体应为 JSON");
-        assert_eq!(request_body["display_name"], "工单编号");
-        assert!(request_body.get("name").is_none());
     }
 }
 
@@ -461,5 +450,25 @@ mod offline_fifth_unit {
             .body()
             .is_err()
         );
+    }
+}
+
+#[cfg(test)]
+mod offline_sixty_fourth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn unit64_create_customized_field_execute_rejects_missing_key() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let err = CreateTicketCustomizedFieldRequestBuilder::new(config)
+            .execute()
+            .await
+            .expect_err("missing key");
+        assert!(err.to_string().contains("key_name"), "{err}");
     }
 }

@@ -828,3 +828,16 @@ fn offline_seventeenth_unit_config_helpers() {
     Config::apply_env_var(&mut inner, "OPENLARK_APP_TYPE", "marketplace");
     assert_eq!(inner.app_type, AppType::Marketplace);
 }
+
+#[tracing_test::traced_test]
+#[test]
+fn unit64_unknown_base_url_warn_names_the_url() {
+    let config = Config::builder()
+        .app_id("app")
+        .app_secret("secret")
+        .base_url("https://evil.example")
+        .build();
+    let err = config.validate().expect_err("unknown host");
+    assert!(format!("{err}").contains("allow_custom_base_url"));
+    assert!(logs_contain("evil.example"));
+}

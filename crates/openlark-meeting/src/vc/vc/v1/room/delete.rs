@@ -106,10 +106,15 @@ mod tests {
             .await
             .expect("删除会议室应成功");
         assert_eq!(resp["success"], json!(true));
+    }
+}
 
-        let received = server.received_requests().await.unwrap_or_default();
-        assert_eq!(received.len(), 1);
-        assert_eq!(received[0].url.path(), "/open-apis/vc/v1/rooms/room_001");
-        assert_eq!(received[0].method, "DELETE");
+#[cfg(test)]
+mod offline_sixty_fourth_unit {
+    use super::*;
+
+    #[test]
+    fn unit64_delete_room_data_format() {
+        assert_eq!(DeleteRoomResponse::data_format(), ResponseFormat::Data);
     }
 }

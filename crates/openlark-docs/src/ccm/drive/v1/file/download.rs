@@ -315,3 +315,23 @@ mod offline_twenty_second_unit {
             .expect("download options");
     }
 }
+
+#[cfg(test)]
+mod offline_sixty_fourth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn unit64_download_transport_error_is_returned() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url("http://127.0.0.1:1")
+            .enable_token_cache(false)
+            .build();
+        let err = DownloadFileRequest::new(config, "file_tok")
+            .execute()
+            .await
+            .expect_err("transport");
+        assert!(!err.to_string().is_empty());
+    }
+}

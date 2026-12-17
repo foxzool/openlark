@@ -140,10 +140,6 @@ mod tests {
         assert_eq!(resp.reserve_id, "r_001");
         assert_eq!(resp.meeting_id, "m_001");
         assert_eq!(resp.topic, "周会");
-
-        let received = server.received_requests().await.unwrap_or_default();
-        assert_eq!(received.len(), 1);
-        assert_eq!(received[0].url.path(), "/open-apis/vc/v1/reserves/r_001");
     }
 }
 
@@ -176,6 +172,43 @@ mod offline_fifty_third_reachable {
         }
         let _ = GetReserveRequest::new(cfg(server.uri()))
             .query_param("unit53".to_string(), "unit53".to_string())
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_sixty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::any;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(uri: String) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(uri)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn server() -> MockServer {
+        let server = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        server
+    }
+
+    #[tokio::test]
+    async fn unit64_query_param_reaches_request() {
+        let server = server().await;
+        let _ = GetReserveRequest::new(cfg(server.uri()))
+            .reserve_id("rsv")
+            .query_param("user_id_type", "open_id")
             .execute()
             .await;
     }

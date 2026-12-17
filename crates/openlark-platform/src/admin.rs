@@ -49,3 +49,18 @@ mod tests {
         assert_eq!(service.config().app_id(), "test_app_id");
     }
 }
+
+#[cfg(test)]
+mod offline_sixty_fourth_unit {
+    use super::*;
+
+    #[test]
+    fn unit64_admin_v1_accessor() {
+        let config = PlatformConfig::builder()
+            .app_id("test_app_id")
+            .app_secret("test_app_secret")
+            .build();
+        let service = AdminService::new(std::sync::Arc::new(config));
+        let _ = service.v1();
+    }
+}

@@ -574,3 +574,41 @@ mod offline_sixth_unit {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_sixty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::any;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit64_wikispace_member_kind_is_accepted() {
+        let server = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "member": { "member_type": "wikispaceid", "member_id": "wiki", "perm": "edit" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = UpdatePermissionMemberRequest::new(
+            config,
+            "file_token",
+            "wiki",
+            "wiki",
+            "wikispaceid",
+            "edit",
+        )
+        .member_kind("wiki_space_editor")
+        .execute()
+        .await
+        .expect("wiki update");
+        assert_eq!(resp.member.member_id, "wiki");
+    }
+}

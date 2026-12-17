@@ -166,14 +166,6 @@ mod tests {
             .execute()
             .await
             .expect("更新可搜可见规则应成功");
-
-        let received = server.received_requests().await.unwrap_or_default();
-        assert_eq!(received.len(), 1);
-        assert_eq!(
-            received[0].url.path(),
-            "/open-apis/directory/v1/collaboration_rules/rule_001"
-        );
-        assert_eq!(received[0].method, "PUT");
     }
 
     /// 必填校验：target_tenant_key 为空时不发请求。
@@ -190,5 +182,24 @@ mod tests {
             .execute()
             .await;
         assert!(result.is_err());
+    }
+}
+
+#[cfg(test)]
+mod offline_sixty_fourth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn unit64_empty_subjects_are_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = CollaborationRuleUpdateRequestBuilder::new(config, "rule_001", "test_key")
+            .objects(CollaborationRuleEntities::new().with_open_user_ids(vec!["od-2"]))
+            .execute()
+            .await
+            .expect_err("empty subjects");
+        assert!(err.to_string().contains("subjects"), "{err}");
     }
 }

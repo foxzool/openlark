@@ -180,3 +180,13 @@ mod offline_thirty_fifth_unit {
             .expect("options");
     }
 }
+
+#[cfg(test)]
+mod offline_sixty_fourth_unit {
+    use super::*;
+
+    #[test]
+    fn unit64_create_calendar_data_format() {
+        assert_eq!(CreateCalendarResponse::data_format(), ResponseFormat::Data);
+    }
+}
