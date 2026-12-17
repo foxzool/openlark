@@ -486,14 +486,32 @@ mod offline_fifty_third_unit {
             .respond_with(ResponseTemplate::new(500).set_body_json(json!({"code": 1, "msg": "no"})))
             .mount(&server)
             .await;
-        let err = SendWebhookMessageRequest::new(format!("{}/hook74", server.uri()))
+        let http_err = SendWebhookMessageRequest::new(format!("{}/hook74", server.uri()))
             .text("hello".to_string())
             .execute()
             .await
             .expect_err("http 500");
-        match err {
-            WebhookError::Http(message) => assert!(message.contains("500"), "{message}"),
-            other => panic!("expected http error, got {other:?}"),
+
+        let parse_server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_string("not-json"))
+            .mount(&parse_server)
+            .await;
+        let parse_err =
+            SendWebhookMessageRequest::new(format!("{}/hook74-json", parse_server.uri()))
+                .text("hello".to_string())
+                .execute()
+                .await
+                .expect_err("invalid json");
+
+        for err in [http_err, parse_err] {
+            match err {
+                WebhookError::Http(message) => assert!(message.contains("500"), "{message}"),
+                other => assert!(
+                    matches!(other, WebhookError::Serialization(_)),
+                    "expected serialization error, got {other:?}"
+                ),
+            }
         }
     }
 }
