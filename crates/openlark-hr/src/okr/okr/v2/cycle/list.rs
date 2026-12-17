@@ -236,6 +236,9 @@ mod tests {
 
         let data = Request::new(std::sync::Arc::new(config))
             .user_id("user_id_001")
+            .user_id_type("open_id")
+            .page_size(10)
+            .page_token("tok")
             .execute()
             .await
             .expect("okr_v2_cycle_list 应成功");

@@ -134,6 +134,7 @@ mod tests {
             .build();
 
         let data = ListRequest::new(config)
+            .period_id("7071200999834255380".to_string())
             .execute()
             .await
             .expect("okr_v1_period_rule_list 应成功");

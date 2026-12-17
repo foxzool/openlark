@@ -147,6 +147,7 @@ mod tests {
             .build();
 
         let data = GetRequest::new(config, "progress_001".to_string())
+            .user_id_type("open_id".to_string())
             .execute()
             .await
             .expect("okr_v1_progress_record_get 应成功");

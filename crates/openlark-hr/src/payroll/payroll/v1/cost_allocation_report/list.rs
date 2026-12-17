@@ -445,6 +445,15 @@ mod offline_twenty_ninth_unit {
             ListRequest::new(config.clone())
                 .cost_allocation_plan_id("p1".into())
                 .pay_period("2024-06".into())
+                .report_type(0)
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ListRequest::new(config.clone())
+                .cost_allocation_plan_id("p1".into())
+                .pay_period("2024-06".into())
                 .report_type(9)
                 .page_size(10)
                 .execute()

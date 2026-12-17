@@ -142,6 +142,7 @@ mod tests {
 
         let data = GetRequest::new(config)
             .pre_hire_id("test001".to_string())
+            .user_id_type("open_id".to_string())
             .execute()
             .await
             .expect("请求应成功");

@@ -212,6 +212,7 @@ mod tests {
                     org_codes: Some(vec!["W01".to_string()]),
                 },
             ]])
+            .user_id_type("open_id")
             .execute()
             .await
             .expect("请求应成功");

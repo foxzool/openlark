@@ -178,6 +178,7 @@ mod tests {
             vec!["ou_1".to_string()],
             vec!["period_1".to_string()],
         )
+        .user_id_type("open_id".to_string())
         .execute()
         .await
         .expect("okr_v1_review_query 应成功");

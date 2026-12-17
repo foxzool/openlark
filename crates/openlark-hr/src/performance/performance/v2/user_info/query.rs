@@ -194,6 +194,7 @@ mod tests {
             .semester_id("6992035450862224940")
             .user_ids(vec!["ou_3245842393d09e9428ad4655da6e30b3".to_string()])
             .user_id_type("open_id")
+            .department_id_type("open_department_id")
             .execute()
             .await
             .expect("performance_v2_user_info_query 应成功");

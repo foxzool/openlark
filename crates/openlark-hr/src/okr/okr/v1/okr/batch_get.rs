@@ -302,6 +302,7 @@ mod tests {
 
         let data = BatchGetRequest::new(config, vec!["id_001".to_string(), "id_002".to_string()])
             .lang("zh_cn".to_string())
+            .user_id_type("open_id".to_string())
             .execute()
             .await
             .expect("batch_get 应成功");

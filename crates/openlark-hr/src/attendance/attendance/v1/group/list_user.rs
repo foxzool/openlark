@@ -199,6 +199,8 @@ mod tests {
             "open_id".to_string(),
             1,
         )
+        .page_size(10)
+        .page_token("tok".to_string())
         .execute()
         .await
         .expect("attendance_v1_group_list_user 应成功");

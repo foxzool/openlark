@@ -160,6 +160,8 @@ mod tests {
             .build();
 
         let data = ListRequest::new(config)
+            .page_size(10)
+            .page_token("tok".to_string())
             .execute()
             .await
             .expect("okr_v1_period_list 应成功");

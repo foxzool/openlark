@@ -163,6 +163,7 @@ mod tests {
 
         let resp = GetByParamRequest::new(config)
             .employment_id("6967639606963471902")
+            .user_id_type("open_id")
             .execute()
             .await
             .expect("请求应成功");

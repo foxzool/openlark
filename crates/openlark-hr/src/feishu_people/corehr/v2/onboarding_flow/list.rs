@@ -232,4 +232,29 @@ mod tests {
             .expect("第二页应返回一条流程");
         assert_eq!(flow.id.as_deref(), Some("flow2"));
     }
+
+    #[tokio::test]
+    async fn unit60_default_execute_reads_flow_list() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/corehr/v2/onboarding_flows"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "flow_list": [{"id": "flow-default"}]
+                }
+            })))
+            .mount(&server)
+            .await;
+        let response = ListOnboardingFlowRequest::new(config(&server))
+            .execute()
+            .await
+            .expect("default execute");
+        let flow = response
+            .flow_list
+            .and_then(|mut items| items.pop())
+            .expect("flow");
+        assert_eq!(flow.id.as_deref(), Some("flow-default"));
+    }
 }

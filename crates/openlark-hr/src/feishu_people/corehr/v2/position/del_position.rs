@@ -123,4 +123,14 @@ mod tests {
         let received = server.received_requests().await.unwrap_or_default();
         assert_eq!(received.len(), 1);
     }
+
+    #[test]
+    fn unit60_body_setter() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let req = DelPositionRequest::new(config).body(DelPositionBody::default());
+        assert!(req.body.position_id.is_empty());
+    }
 }

@@ -151,6 +151,8 @@ mod tests {
 
         let data = SearchGroupRequest::new(config)
             .group_name("group_name_val".to_string())
+            .page_size(10)
+            .page_token("tok".to_string())
             .execute()
             .await
             .expect("attendance_v1_group_search 应成功");

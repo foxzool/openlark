@@ -277,4 +277,14 @@ mod offline_thirty_fourth_unit {
             .await
             .expect("options");
     }
+
+    #[tokio::test]
+    async fn unit60_empty_calendar_ids_are_rejected() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        let err = WorkCalendarDateRequest::new(config)
+            .execute()
+            .await
+            .expect_err("empty wk_calendar_ids");
+        assert!(err.to_string().contains("wk_calendar_ids"), "{err}");
+    }
 }

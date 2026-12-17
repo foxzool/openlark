@@ -154,4 +154,14 @@ mod tests {
         let received = server.received_requests().await.unwrap_or_default();
         assert_eq!(received.len(), 1);
     }
+
+    #[test]
+    fn unit60_body_setter() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let req = ActiveRequest::new(config).body(ActiveBody::default());
+        assert!(req.body.location_id.is_empty());
+    }
 }

@@ -178,19 +178,13 @@ mod tests {
     #[test]
     fn test_validate_macro() {
         // 测试必填参数验证 - 在正常函数上下文中使用
-        fn test_function() -> Result<(), openlark_core::error::CoreError> {
-            // 正常情况不应该返回错误
-            validate_required!("valid_field", "字段不能为空");
-
-            // 空字段情况应该返回错误
-            validate_required!("", "字段不能为空");
-
+        fn test_function(field: &str) -> Result<(), openlark_core::error::CoreError> {
+            validate_required!(field, "字段不能为空");
             Ok(())
         }
 
-        // 验证空字段确实会返回错误
-        let result = test_function();
-        assert!(result.is_err());
+        assert!(test_function("valid_field").is_ok());
+        assert!(test_function("").is_err());
     }
 
     #[test]
@@ -218,6 +212,10 @@ mod tests {
         };
         let response = TestResponse { data };
 
+        assert_eq!(
+            <TestResponse as openlark_core::api::ApiResponseTrait>::data_format(),
+            openlark_core::api::ResponseFormat::Data
+        );
         assert_eq!(response.data.id, "123");
         assert_eq!(response.data.name, "测试");
         assert_eq!(response.data.created_time, "2023-01-01");
