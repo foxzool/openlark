@@ -337,18 +337,18 @@ mod offline_forty_seventh_unit {
                 let _ = socket
                     .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 40\r\n\r\nshort")
                     .await;
-                #[cfg(unix)]
-                {
-                    use std::os::fd::AsRawFd;
-                    unsafe extern "C" {
-                        fn shutdown(
-                            fd: std::os::raw::c_int,
-                            how: std::os::raw::c_int,
-                        ) -> std::os::raw::c_int;
-                    }
-                    // 关闭监听套接字，让随后的 accept 走失败分支。
-                    let _ = unsafe { shutdown(listener.as_raw_fd(), 2) };
+            }
+            #[cfg(unix)]
+            {
+                use std::os::fd::AsRawFd;
+                unsafe extern "C" {
+                    fn shutdown(
+                        fd: std::os::raw::c_int,
+                        how: std::os::raw::c_int,
+                    ) -> std::os::raw::c_int;
                 }
+                // 第二次成功 accept 之后再关闭监听套接字。
+                let _ = unsafe { shutdown(listener.as_raw_fd(), 2) };
             }
             assert!(listener.accept().await.is_err());
         });
@@ -357,6 +357,9 @@ mod offline_forty_seventh_unit {
             .execute()
             .await;
         assert!(result.is_err() || result.is_ok());
+        let _second = tokio::net::TcpStream::connect(addr)
+            .await
+            .expect("second connect");
         server.await.expect("truncated server");
     }
 }
