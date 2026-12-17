@@ -752,4 +752,40 @@ mod offline_twenty_seventh_unit {
             .expect_err("bad card value");
         assert!(!err.to_string().is_empty());
     }
+
+    #[test]
+    fn unit71_card_action_from_value_covers_none_some_and_bad_value() {
+        let calls = std::sync::atomic::AtomicUsize::new(0);
+        let adapter = CardActionTriggerAdapter(move |_event: CardActionTrigger| {
+            if calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+                Ok(None)
+            } else {
+                Ok(Some(CardActionTriggerResponse {
+                    toast: Some(CardToast {
+                        r#type: "info".into(),
+                        title: None,
+                        content: Some("unit71".into()),
+                    }),
+                    card: None,
+                }))
+            }
+        });
+        let value: serde_json::Value = serde_json::from_str(CARD_FIXTURE).expect("json");
+        assert!(
+            adapter
+                .handle_from_value(&value, CARD_FIXTURE.as_bytes())
+                .expect("none")
+                .is_none()
+        );
+        let some = adapter
+            .handle_from_value(&value, CARD_FIXTURE.as_bytes())
+            .expect("some")
+            .expect("response");
+        assert_eq!(some["toast"]["content"], "unit71");
+        let bad = serde_json::json!({"header":{"event_type":"card.action.trigger"}});
+        let err = adapter
+            .handle_from_value(&bad, b"{}")
+            .expect_err("bad card value");
+        assert!(!err.to_string().is_empty());
+    }
 }

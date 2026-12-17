@@ -574,3 +574,70 @@ fn unit67_raw_response_types_reject_json_deserialize() {
     let custom = serde_json::from_str::<CustomBody>("\"x\"").expect_err("custom only");
     assert!(custom.to_string().contains("custom only"));
 }
+
+#[test]
+fn unit71_require_decoded_payload_keeps_unit_value() {
+    let got = require_decoded_payload::<()>(Some(()), "missing").expect("some");
+    assert_eq!(got, Some(()));
+}
+
+#[tokio::test]
+async fn unit71_text_body_raw_format_covers_error_and_other_arms() {
+    use wiremock::{Mock, MockServer, ResponseTemplate, matchers::method};
+
+    let big = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(b"0123456789".as_slice()))
+        .mount(&big)
+        .await;
+    assert!(
+        ResponseDecoder::handle_raw_format::<TextBody>(
+            get_response(&big).await,
+            4,
+            ResponseFormat::Text
+        )
+        .await
+        .is_err()
+    );
+
+    let envelope = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "code": 12, "msg": "bad"
+        })))
+        .mount(&envelope)
+        .await;
+    let decoded = ResponseDecoder::handle_raw_format::<TextBody>(
+        get_response(&envelope).await,
+        1024,
+        ResponseFormat::Text,
+    )
+    .await
+    .expect("success envelope");
+    assert_eq!(decoded.raw_response.code, 12);
+    assert!(decoded.data.is_none());
+
+    let text = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("hello"))
+        .mount(&text)
+        .await;
+    assert!(
+        ResponseDecoder::handle_raw_format::<TextBody>(
+            get_response(&text).await,
+            1024,
+            ResponseFormat::Binary
+        )
+        .await
+        .is_err()
+    );
+    assert!(
+        ResponseDecoder::handle_raw_format::<TextBody>(
+            get_response(&text).await,
+            1024,
+            ResponseFormat::Custom
+        )
+        .await
+        .is_err()
+    );
+}

@@ -576,4 +576,14 @@ mod offline_forty_fifth_unit {
             .expect_err("empty punch rule");
         assert!(err.to_string().contains("打卡规则不能为空"), "{err}");
     }
+
+    #[tokio::test]
+    async fn unit71_shift_create_rejects_empty_punch_times() {
+        let err = CreateShiftRequest::new(Config::builder().app_id("ci").app_secret("ci").build())
+            .shift_name("班次71".to_string())
+            .execute()
+            .await
+            .expect_err("empty punch times");
+        assert!(err.to_string().contains("打卡时段不能为空"), "{err}");
+    }
 }
