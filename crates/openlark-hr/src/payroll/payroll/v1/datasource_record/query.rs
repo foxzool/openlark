@@ -535,3 +535,61 @@ mod offline_fifty_third_unit {
             .await;
     }
 }
+
+#[cfg(test)]
+mod offline_seventy_sixth_unit {
+    use super::*;
+    use openlark_core::config::Config;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit76_datasource_record_query_sends_page_token() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/payroll/v1/datasource_records/query"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "page_token": "next76",
+                    "has_more": false,
+                    "records": [{
+                        "active_status": 1,
+                        "field_values": [{
+                            "field_code": "employment_id",
+                            "value": "emp76"
+                        }]
+                    }]
+                }
+            })))
+            .mount(&server)
+            .await;
+
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let data = QueryRequest::new(config)
+            .source_code("src76".to_string())
+            .page_size(10)
+            .page_token("tok76".to_string())
+            .execute()
+            .await
+            .expect("datasource record query");
+        assert!(!data.has_more);
+        assert_eq!(data.records.len(), 1);
+        assert_eq!(data.records[0].field_values[0].value, "emp76");
+        assert_eq!(data.page_token.as_deref(), Some("next76"));
+
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received
+            .first()
+            .and_then(|request| request.url.query())
+            .unwrap_or("");
+        assert!(query.contains("page_token=tok76"), "{query}");
+    }
+}

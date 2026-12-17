@@ -265,3 +265,52 @@ mod offline_forty_sixth_unit {
             .expect("list");
     }
 }
+
+#[cfg(test)]
+mod offline_seventy_sixth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit76_evaluation_list_sends_optional_filters() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/hire/v1/evaluations"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "items": [{ "id": "eval76" }], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let data = ListRequest::new(config)
+            .application_id("app76")
+            .update_start_time("1")
+            .update_end_time("2")
+            .user_id_type("open_id")
+            .execute()
+            .await
+            .expect("evaluation list");
+        assert_eq!(data.items.len(), 1);
+        assert_eq!(data.items[0].id.as_deref(), Some("eval76"));
+        assert_eq!(data.has_more, Some(false));
+
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received
+            .first()
+            .and_then(|request| request.url.query())
+            .unwrap_or("");
+        assert!(query.contains("application_id=app76"), "{query}");
+        assert!(query.contains("update_start_time=1"), "{query}");
+        assert!(query.contains("update_end_time=2"), "{query}");
+        assert!(query.contains("user_id_type=open_id"), "{query}");
+    }
+}

@@ -593,3 +593,52 @@ mod offline_fifty_fourth_unit {
         assert!(!blank.to_string().is_empty());
     }
 }
+
+#[cfg(test)]
+mod offline_seventy_sixth_unit {
+    use super::*;
+    use openlark_core::config::Config;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit76_social_archive_query_sends_user_id_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/compensation/v1/social_archive/query"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "archives": [{
+                        "user_id": "u76",
+                        "details": []
+                    }]
+                }
+            })))
+            .mount(&server)
+            .await;
+
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let data = QueryRequest::new(config, vec!["u76".to_string()], "2024-01-01".to_string())
+            .user_id_type("open_id".to_string())
+            .execute()
+            .await
+            .expect("social archive query");
+        assert_eq!(data.archives.len(), 1);
+        assert_eq!(data.archives[0].user_id, "u76");
+
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received
+            .first()
+            .and_then(|request| request.url.query())
+            .unwrap_or("");
+        assert!(query.contains("user_id_type=open_id"), "{query}");
+    }
+}

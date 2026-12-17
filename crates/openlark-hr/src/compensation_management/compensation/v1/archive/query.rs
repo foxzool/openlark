@@ -582,3 +582,58 @@ mod offline_fifty_fourth_unit {
         assert!(!over.to_string().is_empty());
     }
 }
+
+#[cfg(test)]
+mod offline_seventy_sixth_unit {
+    use super::*;
+    use openlark_core::config::Config;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit76_archive_query_sends_page_token() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/compensation/v1/archives/query"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "items": [{
+                        "user_id": "u76",
+                        "id": "archive76",
+                        "tid": "tid76"
+                    }],
+                    "page_token": "next76",
+                    "has_more": false
+                }
+            })))
+            .mount(&server)
+            .await;
+
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let data = QueryRequest::new(config, vec!["u76".to_string()])
+            .page_size(10)
+            .page_token("tok76".to_string())
+            .execute()
+            .await
+            .expect("archive query");
+        assert!(!data.has_more);
+        assert_eq!(data.items.len(), 1);
+        assert_eq!(data.items[0].id, "archive76");
+        assert_eq!(data.page_token.as_deref(), Some("next76"));
+
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received
+            .first()
+            .and_then(|request| request.url.query())
+            .unwrap_or("");
+        assert!(query.contains("page_token=tok76"), "{query}");
+    }
+}
