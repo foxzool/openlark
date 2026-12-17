@@ -331,7 +331,7 @@ mod offline_fiftieth_unit {
     use super::*;
     use crate::baike::baike::v1::models::DisplayStatus;
     use serde_json::json;
-    use wiremock::matchers::method;
+    use wiremock::matchers::{method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     fn cfg(base: impl Into<String>) -> Config {
@@ -406,5 +406,42 @@ mod offline_fiftieth_unit {
                 .await
                 .expect_err("blank alias");
         assert!(err.to_string().contains("aliases") || err.to_string().contains("key"));
+    }
+
+    #[tokio::test]
+    async fn unit88_create_entity_with_non_empty_alias() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/baike/v1/entities"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": { "entity": null }
+            })))
+            .mount(&server)
+            .await;
+        let req = CreateEntityReq {
+            main_keys: vec![Term {
+                key: "词条".into(),
+                display_status: DisplayStatus {
+                    allow_highlight: true,
+                    allow_search: true,
+                },
+            }],
+            aliases: Some(vec![Term {
+                key: "别名".into(),
+                display_status: DisplayStatus {
+                    allow_highlight: true,
+                    allow_search: true,
+                },
+            }]),
+            description: Some("释义".into()),
+            related_meta: None,
+            outer_info: None,
+            rich_text: None,
+        };
+        let response = CreateEntityRequest::new(cfg(server.uri()), req)
+            .execute()
+            .await
+            .expect("create with alias");
+        assert!(response.entity.is_none());
     }
 }

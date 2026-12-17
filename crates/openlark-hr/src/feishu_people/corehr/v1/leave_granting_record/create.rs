@@ -238,4 +238,28 @@ mod offline_forty_third_unit {
             .await
             .expect("field");
     }
+
+    #[tokio::test]
+    async fn unit88_field_on_existing_object_body() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v1/leave_granting_records"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "leave_granting_record": { "id": "lg_88" } }
+            })))
+            .mount(&server)
+            .await;
+        let data = CreateRequest::new(offline_mock_config(server.uri()))
+            .field("employment_id", serde_json::json!("emp_88"))
+            .field("leave_type_id", serde_json::json!("lt_88"))
+            .execute()
+            .await
+            .expect("field on object body");
+        assert_eq!(
+            data.leave_granting_record
+                .as_ref()
+                .and_then(|record| record.id.as_deref()),
+            Some("lg_88")
+        );
+    }
 }

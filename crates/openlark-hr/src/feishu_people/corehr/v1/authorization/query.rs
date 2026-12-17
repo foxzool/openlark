@@ -429,4 +429,24 @@ mod offline_forty_third_unit {
             .await
             .expect("field");
     }
+
+    #[tokio::test]
+    async fn unit88_field_on_existing_object_body() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/corehr/v1/authorizations/query"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let data = QueryRequest::new(offline_mock_config(server.uri()))
+            .field("page_token", serde_json::json!("tok88"))
+            .field("page_size", serde_json::json!(10))
+            .execute()
+            .await
+            .expect("field on object body");
+        assert_eq!(data.items.as_ref().map(Vec::len), Some(0));
+        assert_eq!(data.has_more, Some(false));
+    }
 }

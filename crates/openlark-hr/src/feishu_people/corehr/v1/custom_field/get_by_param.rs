@@ -209,4 +209,23 @@ mod offline_forty_third_unit {
             .await
             .expect("field");
     }
+
+    #[tokio::test]
+    async fn unit88_field_on_existing_object_body() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/corehr/v1/custom_fields/get_by_param"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "data": null }
+            })))
+            .mount(&server)
+            .await;
+        let data = GetByParamRequest::new(offline_mock_config(server.uri()))
+            .field("object_api_name", serde_json::json!("employee"))
+            .field("custom_api_name", serde_json::json!("custom_field"))
+            .execute()
+            .await
+            .expect("field on object body");
+        assert!(data.custom_field.is_none());
+    }
 }

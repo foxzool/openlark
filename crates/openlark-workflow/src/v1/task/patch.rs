@@ -517,4 +517,24 @@ mod offline_fifty_third_reachable {
                 .execute()
                 .await;
     }
+
+    #[tokio::test]
+    async fn unit88_duplicate_update_field_is_not_repeated() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success",
+                "data": { "task": { "id": "task_88", "summary": "重复标题" } }
+            })))
+            .mount(&server)
+            .await;
+        let resp = UpdateTaskRequestV1::new(std::sync::Arc::new(cfg(server.uri())), "task_88")
+            .summary("重复标题")
+            .summary("重复标题")
+            .execute()
+            .await
+            .expect("duplicate summary");
+        assert_eq!(resp.task.id.as_deref(), Some("task_88"));
+        assert_eq!(resp.task.summary.as_deref(), Some("重复标题"));
+    }
 }
