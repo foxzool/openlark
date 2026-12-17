@@ -2482,3 +2482,250 @@ async fn unit82_card_stream_close_without_done_receiver() {
     stream.close().await.expect("close again");
     assert!(stream.closed.load(Ordering::Acquire));
 }
+
+/// Fail `bot_open_id` so `connect` exits in `ensure_bot` without dialing.
+struct FailBot;
+
+impl Outbound for FailBot {
+    fn bot_open_id(&self) -> BoxFut<'_, Result<String, ChannelError>> {
+        Box::pin(async { Err(ChannelError::BotIdentity) })
+    }
+
+    fn send_text(
+        &self,
+        _to: MessageRecipient,
+        _text: String,
+    ) -> BoxFut<'_, Result<SentMessage, ChannelError>> {
+        Box::pin(async { Err(ChannelError::BotIdentity) })
+    }
+
+    fn send_card(
+        &self,
+        _to: MessageRecipient,
+        _card: CardDocument,
+    ) -> BoxFut<'_, Result<SentMessage, ChannelError>> {
+        Box::pin(async { Err(ChannelError::BotIdentity) })
+    }
+
+    fn reply_text(
+        &self,
+        _message_id: String,
+        _text: String,
+        _in_thread: bool,
+    ) -> BoxFut<'_, Result<SentMessage, ChannelError>> {
+        Box::pin(async { Err(ChannelError::BotIdentity) })
+    }
+
+    fn reply_card(
+        &self,
+        _message_id: String,
+        _card: CardDocument,
+        _in_thread: bool,
+    ) -> BoxFut<'_, Result<SentMessage, ChannelError>> {
+        Box::pin(async { Err(ChannelError::BotIdentity) })
+    }
+
+    fn patch_card(
+        &self,
+        _message_id: String,
+        _body: Value,
+    ) -> BoxFut<'_, Result<(), ChannelError>> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
+fn offline_ws_config(base_url: &str) -> Arc<Config> {
+    Arc::new(
+        Config::builder()
+            .app_id("cli_demo")
+            .app_secret("secret_demo")
+            .base_url(base_url)
+            .allow_custom_base_url(true)
+            .req_timeout(Duration::from_secs(5))
+            .build(),
+    )
+}
+
+/// `connect` → `ensure_bot` blank id；不进入 `open_once`。
+#[tokio::test(flavor = "current_thread")]
+async fn unit83_connect_blank_bot_identity_offline() {
+    let blank: Arc<dyn Outbound> = Arc::new(BlankBot { id: "  ".into() });
+    let channel = LarkChannel::builder(config())
+        .with_outbound(blank)
+        .on_message(|_message, _channel| async { Ok(()) })
+        .build()
+        .expect("channel");
+    let err = channel.connect().await.expect_err("blank bot");
+    assert!(matches!(err, ChannelError::BotIdentity));
+}
+
+/// `connect` → `ensure_bot` 直接失败；不进入 `open_once`。
+#[tokio::test(flavor = "current_thread")]
+async fn unit83_connect_fail_bot_identity_offline() {
+    let fail: Arc<dyn Outbound> = Arc::new(FailBot);
+    let channel = LarkChannel::builder(config())
+        .with_outbound(fail)
+        .on_message(|_message, _channel| async { Ok(()) })
+        .build()
+        .expect("channel");
+    let err = channel.connect().await.expect_err("fail bot");
+    assert!(matches!(err, ChannelError::BotIdentity));
+}
+
+/// `connect` → `open_once`：本地 wiremock 端点缺 URL，不拨飞书。
+#[tokio::test(flavor = "current_thread")]
+async fn unit83_connect_open_once_missing_url_offline() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/callback/ws/endpoint"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "code": 0,
+            "msg": "success",
+            "data": { "ClientConfig": { "PingInterval": 30 } }
+        })))
+        .mount(&server)
+        .await;
+
+    let channel = LarkChannel::builder(offline_ws_config(&server.uri()))
+        .with_outbound(FakeOutbound::recording())
+        .on_message(|_message, _channel| async { Ok(()) })
+        .build()
+        .expect("channel");
+    let err = channel.connect().await.expect_err("missing url");
+    assert!(matches!(
+        err,
+        ChannelError::Socket(WsClientError::UnexpectedResponse)
+    ));
+}
+
+/// `connect` → `open_once`：本地 wiremock 业务错误（code!=0），不拨飞书。
+#[tokio::test(flavor = "current_thread")]
+async fn unit83_connect_open_once_endpoint_business_error_offline() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/callback/ws/endpoint"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("X-Tt-Logid", "rid-channel-83")
+                .set_body_json(json!({
+                    "code": 1000040343,
+                    "msg": "no available endpoint",
+                    "data": null,
+                })),
+        )
+        .mount(&server)
+        .await;
+
+    let channel = LarkChannel::builder(offline_ws_config(&server.uri()))
+        .with_outbound(FakeOutbound::recording())
+        .on_message(|_message, _channel| async { Ok(()) })
+        .build()
+        .expect("channel");
+    let err = channel.connect().await.expect_err("business error");
+    assert!(matches!(
+        err,
+        ChannelError::Socket(WsClientError::RequestError(_))
+    ));
+}
+
+/// `connect` → `open_once`：端点指向本机拒绝端口，握手前失败，不拨飞书。
+#[tokio::test(flavor = "current_thread")]
+async fn unit83_connect_open_once_ws_refused_offline() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/callback/ws/endpoint"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "code": 0,
+            "msg": "success",
+            "data": {
+                "URL": "ws://127.0.0.1:9/?service_id=42&device_id=unit83",
+                "ClientConfig": { "PingInterval": 3600 }
+            }
+        })))
+        .mount(&server)
+        .await;
+
+    let channel = LarkChannel::builder(offline_ws_config(&server.uri()))
+        .with_outbound(FakeOutbound::recording())
+        .on_message(|_message, _channel| async { Ok(()) })
+        .build()
+        .expect("channel");
+    let err = channel.connect().await.expect_err("refused");
+    assert!(matches!(err, ChannelError::Socket(_)));
+}
+
+/// `connect` → `open_once`：本机 TcpListener WS peer 正常关闭后 shutdown，覆盖完整 open 路径。
+#[tokio::test(flavor = "current_thread")]
+async fn unit83_connect_open_once_local_ws_then_shutdown() {
+    use futures_util::StreamExt;
+    use tokio::net::TcpListener;
+    use tokio_tungstenite::accept_async;
+    use tokio_tungstenite::tungstenite::protocol::{CloseFrame, frame::coding::CloseCode};
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind local ws");
+    let ws_addr = listener.local_addr().expect("addr");
+    let ws_url = format!("ws://{ws_addr}/?service_id=42&device_id=unit83");
+
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/callback/ws/endpoint"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "code": 0,
+            "msg": "success",
+            "data": {
+                "URL": ws_url,
+                "ClientConfig": { "PingInterval": 3600 }
+            }
+        })))
+        .mount(&server)
+        .await;
+
+    let channel = LarkChannel::builder(offline_ws_config(&server.uri()))
+        .with_outbound(FakeOutbound::recording())
+        .on_message(|_message, _channel| async { Ok(()) })
+        .build()
+        .expect("channel");
+
+    let running = channel.clone();
+    let connect_task = tokio::spawn(async move { running.connect().await });
+
+    let (stream, _) = tokio::time::timeout(Duration::from_secs(5), listener.accept())
+        .await
+        .expect("accept timeout")
+        .expect("accept");
+    let mut peer = accept_async(stream).await.expect("ws handshake");
+
+    // Drain any early client frames, then close normally.
+    let _ = tokio::time::timeout(Duration::from_millis(200), peer.next()).await;
+    channel.shutdown();
+    peer.close(Some(CloseFrame {
+        code: CloseCode::Normal,
+        reason: "unit83 offline".into(),
+    }))
+    .await
+    .ok();
+    // Keep peer task draining until stream ends.
+    while let Some(Ok(_)) = peer.next().await {}
+
+    let result = tokio::time::timeout(Duration::from_secs(5), connect_task)
+        .await
+        .expect("connect join timeout")
+        .expect("join");
+    assert!(
+        result.is_ok(),
+        "expected Ok after shutdown on ConnectionClosed, got {result:?}"
+    );
+}
