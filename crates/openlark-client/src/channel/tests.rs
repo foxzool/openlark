@@ -1264,6 +1264,15 @@ async fn unit51_channel_helpers_without_live_connect() {
     channel.ensure_bot().await.expect("bot cached");
     assert!(channel.make_dispatcher().is_ok());
     assert!(!format!("{channel:?}").is_empty());
+
+    channel
+        .on_im(text_message("om_drop", "p2p", "user-dm", Vec::new()))
+        .expect("drop before workers");
+    let _ = channel.inner.bot.set("ou_user".to_string());
+    channel
+        .on_im(text_message("om_self", "p2p", "user-dm", Vec::new()))
+        .expect("self message");
+    let _ = channel.inner.bot.set("ou_bot".to_string());
     channel.ensure_workers().expect("workers");
     channel
         .on_im(text_message("om_unit67_dm", "p2p", "user-dm", Vec::new()))
@@ -1280,14 +1289,6 @@ async fn unit51_channel_helpers_without_live_connect() {
     let ack = channel.on_card(button).expect("card").expect("toast");
     assert_eq!(ack.toast.expect("toast").content.as_deref(), Some("ok"));
     wait_until(|| hits.load(Ordering::SeqCst) >= 2).await;
-
-    channel
-        .on_im(text_message("om_drop", "p2p", "user-dm", Vec::new()))
-        .expect("drop before workers");
-    let _ = channel.inner.bot.set("ou_user".to_string());
-    channel
-        .on_im(text_message("om_self", "p2p", "user-dm", Vec::new()))
-        .expect("self message");
 
     let hold = Arc::new(AtomicBool::new(true));
     let hold_handler = Arc::clone(&hold);
