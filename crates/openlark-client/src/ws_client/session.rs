@@ -97,6 +97,20 @@ impl Default for SessionOptions {
 
 type HandlerOutcome = WsClientResult<Option<Frame>>;
 
+/// `spawn_blocking` join 结果 → handler 结果；任务被取消/异常结束时映射为 `HandlerPanicked`。
+fn handler_outcome_from_join(
+    joined: Result<HandlerOutcome, tokio::task::JoinError>,
+) -> HandlerOutcome {
+    joined.unwrap_or_else(|_| Err(WsClientError::HandlerPanicked))
+}
+
+/// `mpsc::reserve` 失败（receiver 已丢）→ `WorkerGone`。
+fn permit_or_worker_gone<T>(reserved: Result<T, mpsc::error::SendError<()>>) -> WsClientResult<T> {
+    reserved.map_err(|_| WsClientError::InvalidStateTransition {
+        kind: InvalidStateKind::WorkerGone,
+    })
+}
+
 /// 单一 WebSocket 会话（泛型于底层字节流，ADR-0006）。
 ///
 /// 生产实例化 `S = MaybeTlsStream<TcpStream>`（`connect_async`）；测试用内存
@@ -265,16 +279,17 @@ where
         let worker = tokio::spawn(async move {
             while let Some(frame) = job_rx.recv().await {
                 let handler = worker_handler.clone();
-                let outcome = tokio::task::spawn_blocking(move || {
-                    match std::panic::catch_unwind(AssertUnwindSafe(|| {
-                        FrameHandler::handle_data_frame(frame, &handler)
-                    })) {
-                        Ok(opt) => Ok(opt),
-                        Err(_) => Err(WsClientError::HandlerPanicked),
-                    }
-                })
-                .await
-                .unwrap_or_else(|_| Err(WsClientError::HandlerPanicked));
+                let outcome = handler_outcome_from_join(
+                    tokio::task::spawn_blocking(move || {
+                        match std::panic::catch_unwind(AssertUnwindSafe(|| {
+                            FrameHandler::handle_data_frame(frame, &handler)
+                        })) {
+                            Ok(opt) => Ok(opt),
+                            Err(_) => Err(WsClientError::HandlerPanicked),
+                        }
+                    })
+                    .await,
+                );
                 if outcome_tx.send(outcome).await.is_err() {
                     break;
                 }
@@ -294,11 +309,7 @@ where
 
                 tokio::select! {
                     permit = job_tx.reserve(), if need_reserve => {
-                        let permit = permit.map_err(|_| {
-                            WsClientError::InvalidStateTransition {
-                                kind: InvalidStateKind::WorkerGone,
-                            }
-                        })?;
+                        let permit = permit_or_worker_gone(permit)?;
                         if let Some(frame) = self.pending_outbox.pop_front() {
                             permit.send(frame);
                             self.note_job_enqueued();
@@ -1142,5 +1153,35 @@ mod offline_fifty_first_duplex {
         let sent = job_rx.try_recv().expect("queued frame");
         assert_eq!(sent.seq_id, 69);
         assert_eq!(sent.payload, frame.payload);
+    }
+}
+
+#[cfg(test)]
+mod offline_unit97 {
+    use super::*;
+
+    #[tokio::test]
+    async fn unit97_handler_outcome_from_join_maps_cancelled_task() {
+        let handle = tokio::spawn(async { std::future::pending::<()>().await });
+        handle.abort();
+        let join_err = handle.await.expect_err("join should report cancellation");
+        let outcome = handler_outcome_from_join(Err(join_err));
+        assert!(matches!(outcome, Err(WsClientError::HandlerPanicked)));
+
+        let ok = handler_outcome_from_join(Ok(Ok(None)));
+        assert!(matches!(ok, Ok(None)));
+    }
+
+    #[test]
+    fn unit97_permit_or_worker_gone_maps_closed_reserve() {
+        let closed: Result<u8, mpsc::error::SendError<()>> = Err(mpsc::error::SendError(()));
+        let err = permit_or_worker_gone(closed).expect_err("worker gone");
+        assert!(matches!(
+            err,
+            WsClientError::InvalidStateTransition {
+                kind: InvalidStateKind::WorkerGone
+            }
+        ));
+        assert_eq!(permit_or_worker_gone(Ok(7)).expect("ok permit"), 7);
     }
 }
