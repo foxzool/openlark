@@ -461,3 +461,62 @@ mod offline_nineteenth_unit {
             .expect("patch options");
     }
 }
+
+#[cfg(test)]
+mod offline_eighty_ninth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn wiki_public_permission_patch_accepts_tenant_readable() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path_regex(
+                r"^/open-apis/drive/v1/permissions/wiki89/public",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "permission_public": {
+                        "security_entity": "anyone_can_view",
+                        "comment_entity": "anyone_can_view",
+                        "link_share_entity": "tenant_readable"
+                    }
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let body = PermissionPublicRequest {
+            external_access: None,
+            security_entity: Some("anyone_can_view".to_string()),
+            comment_entity: Some("anyone_can_view".to_string()),
+            share_entity: None,
+            link_share_entity: Some("tenant_readable".to_string()),
+            invite_external: None,
+        };
+        let resp = PatchPublicPermissionRequest::new(config, "wiki89", "wiki", body)
+            .execute()
+            .await
+            .expect("wiki patch");
+        assert_eq!(
+            resp.permission_public.link_share_entity.as_deref(),
+            Some("tenant_readable")
+        );
+        assert_eq!(
+            resp.permission_public.security_entity.as_deref(),
+            Some("anyone_can_view")
+        );
+        assert_eq!(
+            resp.permission_public.comment_entity.as_deref(),
+            Some("anyone_can_view")
+        );
+    }
+}

@@ -325,20 +325,39 @@ mod offline_forty_seventh_unit {
             .await
             .expect("bind");
         let addr = listener.local_addr().expect("addr");
-        tokio::spawn(async move {
-            if let Ok((mut socket, _)) = listener.accept().await {
+        let server = tokio::spawn(async move {
+            let mut served = false;
+            while let Ok((mut socket, _)) = listener.accept().await {
+                if served {
+                    break;
+                }
+                served = true;
                 let mut buf = vec![0u8; 2048];
                 let _ = socket.read(&mut buf).await;
                 let _ = socket
                     .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 40\r\n\r\nshort")
                     .await;
+                #[cfg(unix)]
+                {
+                    use std::os::fd::AsRawFd;
+                    unsafe extern "C" {
+                        fn shutdown(
+                            fd: std::os::raw::c_int,
+                            how: std::os::raw::c_int,
+                        ) -> std::os::raw::c_int;
+                    }
+                    // 关闭监听套接字，让随后的 accept 走失败分支。
+                    let _ = unsafe { shutdown(listener.as_raw_fd(), 2) };
+                }
             }
+            assert!(listener.accept().await.is_err());
         });
         let result = SendWebhookMessageRequest::new(format!("http://{addr}/hook47"))
             .text("hello".to_string())
             .execute()
             .await;
         assert!(result.is_err() || result.is_ok());
+        server.await.expect("truncated server");
     }
 }
 
