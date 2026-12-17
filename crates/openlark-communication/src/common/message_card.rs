@@ -1119,5 +1119,26 @@ mod offline_forty_first_unit {
                 .to_value()
                 .is_err()
         );
+
+        let plain = MessageCard::new()
+            .title("标题")
+            .elements([form(
+                "approve",
+                [
+                    input("reason").element(),
+                    button("提交")
+                        .name("submit")
+                        .action_type(FormAction::Submit)
+                        .element(),
+                ],
+            )])
+            .to_value()
+            .expect("未设置占位和默认值的输入框应该能序列化");
+        let input = &plain["body"]["elements"][0]["elements"][0];
+        assert_eq!(input["tag"], "input");
+        assert_eq!(input["name"], "reason");
+        assert!(input.get("placeholder").is_none());
+        assert!(input.get("default_value").is_none());
+        assert!(input.get("required").is_none());
     }
 }

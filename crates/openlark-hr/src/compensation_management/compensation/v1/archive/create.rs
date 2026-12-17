@@ -679,4 +679,52 @@ mod offline_fifty_fourth_unit {
             .expect_err("empty items");
         assert!(!missing_items.to_string().is_empty());
     }
+
+    #[tokio::test]
+    async fn unit87_archive_create_without_user_id_type() {
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/compensation/v1/archives"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "unique_id": "123e4567-e89b-42d3-a456-426614174000",
+                    "archive_tid": "7434007780111336970"
+                }
+            })))
+            .mount(&server)
+            .await;
+        let data = CreateRequest::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        )
+        .unique_id("123e4567-e89b-42d3-a456-426614174000".to_string())
+        .user_id("7337149697626801708".to_string())
+        .effective_time("2024-11-12".to_string())
+        .currency_id("6863329932261459464".to_string())
+        .plan_id("7431430313074247212".to_string())
+        .plan_tid("7431430313074279980".to_string())
+        .change_reason_id("7125907336899888684".to_string())
+        .item_value_lists(vec![ArchiveItemValue {
+            item_id: "7244131355509917228".to_string(),
+            item_value: "200.00".to_string(),
+            item_value_regular: Some("600.00".to_string()),
+        }])
+        .execute()
+        .await
+        .expect("archive without user id type");
+        assert_eq!(
+            data.unique_id.as_deref(),
+            Some("123e4567-e89b-42d3-a456-426614174000")
+        );
+        assert_eq!(data.archive_tid.as_deref(), Some("7434007780111336970"));
+    }
 }

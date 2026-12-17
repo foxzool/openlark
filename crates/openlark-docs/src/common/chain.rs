@@ -1625,6 +1625,79 @@ mod tests {
             .expect("query records");
         assert!(!filtered.is_empty());
     }
+
+    #[cfg(feature = "ccm-core")]
+    #[tokio::test]
+    async fn unit87_folder_children_without_doc_type() {
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/drive/v1/files"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "files": [{
+                        "token": "file_87",
+                        "name": "Gamma",
+                        "type": "docx",
+                        "created_time": "1",
+                        "modified_time": "2"
+                    }],
+                    "has_more": false
+                }
+            })))
+            .mount(&server)
+            .await;
+        let items = DocsClient::new(mock_config(&server))
+            .list_folder_children_all("folder87", None)
+            .await
+            .expect("folder children without type");
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].title, "Gamma");
+    }
+
+    #[cfg(feature = "bitable")]
+    #[tokio::test]
+    async fn unit87_bitable_query_without_optional_filters() {
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/bitable/v1/apps/app87/tables/tbl87/records/search",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "items": [{ "record_id": "rec_87", "fields": { "名称": "C" } }],
+                    "has_more": false,
+                    "total": 1
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let rows = DocsClient::new(config)
+            .query_bitable_records(BitableRecordQuery::new("app87", "tbl87"))
+            .await
+            .expect("query without optional filters");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].record_id, "rec_87");
+        assert_eq!(
+            rows[0].fields.get("名称").and_then(|value| value.as_str()),
+            Some("C")
+        );
+    }
 }
 
 #[cfg(test)]

@@ -563,4 +563,53 @@ mod offline_fifty_third_unit {
         .execute()
         .await;
     }
+
+    #[tokio::test]
+    async fn unit87_lump_sum_without_user_id_type() {
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/compensation/v1/lump_sum_payment/batch_create",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "operate_results": [{
+                        "id": "7390583861280556588",
+                        "unique_id": "7390583861280556588",
+                        "code": 21270202,
+                        "message": "uqniue id conflict"
+                    }]
+                }
+            })))
+            .mount(&server)
+            .await;
+        let data = BatchCreateRequest::new(
+            cfg(server.uri()),
+            vec![LumpSumPaymentForCreate {
+                unique_id: "7402510801304718380_7309316347007764012_7402523725868058156_1726070400000_10000".to_string(),
+                user_id: "7337149697626801708".to_string(),
+                total_amount: "2000.00".to_string(),
+                binding_period: 2,
+                currency_id: "6863329932261459464".to_string(),
+                issuance_frequency: 3,
+                item_id: "7411039006180312620".to_string(),
+                reference_period_start_date: Some("2024-08-01".to_string()),
+                reference_period_end_date: Some("2024-08-01".to_string()),
+                details: vec![],
+                remark: None,
+                binding_period_decimal: None,
+            }],
+        )
+        .execute()
+        .await
+        .expect("lump sum without user id type");
+        let results = data.operate_results.expect("operate_results");
+        assert_eq!(results[0].id.as_deref(), Some("7390583861280556588"));
+        assert_eq!(results[0].code, Some(21270202));
+    }
 }

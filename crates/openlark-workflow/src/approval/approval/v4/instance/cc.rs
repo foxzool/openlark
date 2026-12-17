@@ -264,4 +264,34 @@ mod offline_thirteenth_unit {
             .expect_err("over limit");
         assert!(err.to_string().contains("被抄送人"), "{err}");
     }
+
+    #[tokio::test]
+    async fn unit87_cc_without_user_id_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/approval/v4/instances/cc"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let response = CcInstanceRequestV4::new(config)
+            .approval_code("appr")
+            .instance_code("ins")
+            .user_id("ou")
+            .cc_user_ids(vec!["ou2".into()])
+            .execute()
+            .await
+            .expect("cc without user id type");
+        let _ = response;
+        assert!(CcInstanceResponseV4::empty_success().is_some());
+    }
 }

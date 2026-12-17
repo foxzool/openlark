@@ -240,4 +240,36 @@ mod offline_fifteenth_unit {
         assert!(TransferTaskResponseV4::empty_success().is_some());
         assert_eq!(TransferTaskResponseV4::data_format(), ResponseFormat::Data);
     }
+
+    #[tokio::test]
+    async fn unit87_transfer_without_user_id_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/approval/v4/tasks/transfer"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let response = TransferTaskRequestV4::new(config)
+            .approval_code("appr")
+            .instance_code("ins")
+            .user_id("ou")
+            .comment("OK")
+            .transfer_user_id("ou2")
+            .task_id("task")
+            .execute()
+            .await
+            .expect("transfer without user id type");
+        let _ = response;
+        assert!(TransferTaskResponseV4::empty_success().is_some());
+    }
 }

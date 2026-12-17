@@ -834,6 +834,10 @@ fn offline_seventeenth_unit_config_helpers() {
     let size_before = inner.max_response_size;
     Config::apply_env_var(&mut inner, "OPENLARK_MAX_RESPONSE_SIZE", "not-a-size");
     assert_eq!(inner.max_response_size, size_before);
+
+    let cache_before = inner.enable_token_cache;
+    Config::apply_env_var(&mut inner, "OPENLARK_ENABLE_TOKEN_CACHE", "   ");
+    assert_eq!(inner.enable_token_cache, cache_before);
 }
 
 #[tracing_test::traced_test]

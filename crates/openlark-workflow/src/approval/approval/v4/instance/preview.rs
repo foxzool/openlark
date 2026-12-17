@@ -275,4 +275,31 @@ mod offline_seventeenth_unit {
             ResponseFormat::Data
         );
     }
+
+    #[tokio::test]
+    async fn unit87_preview_without_user_id_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/approval/v4/instances/preview"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "preview_nodes": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let response = PreviewInstanceRequestV4::new(config)
+            .user_id("ou")
+            .execute()
+            .await
+            .expect("preview without user id type");
+        assert!(response.preview_nodes.is_empty());
+    }
 }

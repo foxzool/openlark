@@ -210,4 +210,33 @@ mod offline_eighteenth_unit {
         assert!(ready(blank).node_ids(Vec::new()).execute().await.is_err());
         assert_eq!(RollbackTaskResponseV4::data_format(), ResponseFormat::Data);
     }
+
+    #[tokio::test]
+    async fn unit87_rollback_without_user_id_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/approval/v4/tasks/rollback"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let response = RollbackTaskRequestV4::new(config)
+            .instance_code("ins")
+            .task_id("task")
+            .node_ids(vec!["n1".to_string()])
+            .execute()
+            .await
+            .expect("rollback without user id type");
+        let _ = response;
+        assert_eq!(RollbackTaskResponseV4::data_format(), ResponseFormat::Data);
+    }
 }

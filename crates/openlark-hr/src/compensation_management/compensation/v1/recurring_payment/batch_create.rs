@@ -505,4 +505,52 @@ mod offline_fifty_third_unit {
         .execute()
         .await;
     }
+
+    #[tokio::test]
+    async fn unit87_recurring_without_user_id_type() {
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/compensation/v1/recurring_payment/batch_create",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "operate_results": [{
+                        "id": "7390583861280556588",
+                        "unique_id": "7390583861280556588",
+                        "code": 21270202,
+                        "message": "uqniue id conflict"
+                    }]
+                }
+            })))
+            .mount(&server)
+            .await;
+        let data = BatchCreateRequest::new(
+            cfg(server.uri()),
+            vec![RecurringPaymentForCreate {
+                unique_id: "7402510801304718380_7309316347007764012_7402523725868058156_1726070400000_10000".to_string(),
+                user_id: "7337149697626801708".to_string(),
+                item_id: "7411039006180312620".to_string(),
+                each_amount: "20.00".to_string(),
+                start_date: "2024-08-01".to_string(),
+                end_date: "2025-08-01".to_string(),
+                currency_id: "6863329932261459464".to_string(),
+                issuance_type: "with_salary".to_string(),
+                issuance_period: "year".to_string(),
+                remark: None,
+                issuance_country_region_id: None,
+            }],
+        )
+        .execute()
+        .await
+        .expect("recurring without user id type");
+        let results = data.operate_results.expect("operate_results");
+        assert_eq!(results[0].unique_id.as_deref(), Some("7390583861280556588"));
+        assert_eq!(results[0].message.as_deref(), Some("uqniue id conflict"));
+    }
 }

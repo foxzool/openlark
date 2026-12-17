@@ -281,4 +281,27 @@ mod offline_thirty_ninth_unit {
             .execute()
             .await;
     }
+
+    #[tokio::test]
+    async fn unit87_update_entity_without_user_id_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path("/open-apis/lingo/v1/entities/ent87"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "entity": null }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let response = UpdateEntityRequest::new(config, "ent87", body())
+            .execute()
+            .await
+            .expect("update without user id type");
+        assert!(response.entity.is_none());
+    }
 }

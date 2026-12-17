@@ -326,4 +326,21 @@ mod offline_forty_sixth_unit {
             .await
             .expect("create");
     }
+
+    #[tokio::test]
+    async fn unit87_create_entity_without_repo_id() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/lingo/v1/entities"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": { "entity": null }
+            })))
+            .mount(&server)
+            .await;
+        let response = CreateEntityRequest::new(offline_mock_config(server.uri()), body())
+            .execute()
+            .await
+            .expect("create without repo");
+        assert!(response.entity.is_none());
+    }
 }

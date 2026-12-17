@@ -249,4 +249,27 @@ mod offline_thirty_eighth_unit {
             .await
             .expect("options");
     }
+
+    #[tokio::test]
+    async fn unit87_create_draft_without_optional_query() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/lingo/v1/drafts"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "draft": null }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let response = CreateDraftRequest::new(config, body())
+            .execute()
+            .await
+            .expect("create draft without query");
+        assert!(response.draft.is_none());
+    }
 }
