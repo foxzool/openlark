@@ -894,6 +894,46 @@ async fn unit72_switchable_decode_covers_optional_and_dispatch_arms() {
     .expect("flatten business error");
     assert!(flat_business.data.is_none());
     assert_eq!(flat_business.raw_response.code, 3);
+
+    let flat_ids = decode_flatten(serde_json::json!({
+        "code": 0,
+        "msg": "ok",
+        "id": 8,
+        "request_id": "rid-86",
+        "error": { "code": 0, "message": "kept" }
+    }))
+    .await
+    .expect("flatten keeps request id");
+    assert_eq!(flat_ids.data.as_ref().map(|value| value.id), Some(8));
+    assert_eq!(flat_ids.raw_response.request_id.as_deref(), Some("rid-86"));
+    assert!(flat_ids.raw_response.error.is_some());
+
+    FORMAT.store(0, Ordering::SeqCst);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    tokio::spawn(async move {
+        if let Ok((mut socket, _)) = listener.accept().await {
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+            let mut buf = vec![0u8; 1024];
+            let _ = socket.read(&mut buf).await;
+            let body = r#"{"code":0,"msg":"ok","data":{"id":1}}"#;
+            let resp = format!("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{body}");
+            let _ = socket.write_all(resp.as_bytes()).await;
+        }
+    });
+    let bare = reqwest::Client::new()
+        .get(format!("http://{addr}/unit86"))
+        .send()
+        .await
+        .expect("bare response");
+    assert!(bare.content_length().is_none());
+    let bare_decoded = ResponseDecoder::handle_response::<Unit72Format>(bare, 1024)
+        .await
+        .expect("decode without content length");
+    assert!(bare_decoded.data.is_some());
+    assert_eq!(bare_decoded.raw_response.code, 0);
 }
 
 #[tokio::test]

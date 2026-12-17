@@ -315,6 +315,25 @@ mod offline_next_unit {
         let _: GetAppResponse = serde_json::from_value(serde_json::json!({"app": app()})).unwrap();
         let _: UpdateAppResponse =
             serde_json::from_value(serde_json::json!({"app": app()})).unwrap();
+        assert!(
+            CopyAppRequest {
+                name: None,
+                folder_token: None,
+                without_content: None,
+                time_zone: None
+            }
+            .validate()
+            .is_ok()
+        );
+        assert!(
+            UpdateAppRequest {
+                name: None,
+                avatar: None,
+                app_settings: None
+            }
+            .validate()
+            .is_ok()
+        );
         let deleted: DeleteAppResponse =
             serde_json::from_value(serde_json::json!({"success": true})).unwrap();
         assert!(deleted.success);

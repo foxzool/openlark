@@ -136,4 +136,14 @@ mod tests {
         assert_eq!(buffer.parts[0].as_deref(), Some(b"first".as_slice()));
         assert_eq!(buffer.received, 1);
     }
+
+    #[test]
+    fn unit86_insert_part_keeps_received_on_duplicate_sequence() {
+        let mut buffer = FramePackageBuffer::new(2);
+        buffer.insert_part(0, b"first".to_vec());
+        buffer.insert_part(0, b"again".to_vec());
+        assert_eq!(buffer.parts[0].as_deref(), Some(b"again".as_slice()));
+        assert_eq!(buffer.received, 1);
+        assert!(!buffer.is_complete());
+    }
 }

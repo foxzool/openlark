@@ -425,26 +425,34 @@ mod tests {
         let err = response.decode("测试").expect_err("业务错误应报错");
         assert_eq!(err.ctx().request_id(), Some("rid-x"));
         assert!(matches!(&err, crate::error::CoreError::Api(_)));
-        if let crate::error::CoreError::Api(api) = &err {
-            assert!(
-                api.message.contains("tenant access token invalid"),
-                "msg preserved: {}",
-                api.message
-            );
-            assert_eq!(
-                api.raw_code, 99991663,
-                "raw_code must preserve full i32 feishu code"
-            );
-            assert_eq!(
-                api.code,
-                crate::error::ErrorCode::TenantAccessTokenInvalid,
-                "classification must use from_code without u16 truncation"
-            );
-            let display = api.to_string();
-            assert!(
-                display.contains("99991663"),
-                "Display must show real code, not truncated garbage: {display}"
-            );
+        let missing: Response<String> = Response {
+            data: None,
+            raw_response: RawResponse::success(),
+        };
+        let other = missing.decode("测试").expect_err("缺 data 应报错");
+        assert!(!matches!(&other, crate::error::CoreError::Api(_)));
+        for err in [&err, &other] {
+            if let crate::error::CoreError::Api(api) = err {
+                assert!(
+                    api.message.contains("tenant access token invalid"),
+                    "msg preserved: {}",
+                    api.message
+                );
+                assert_eq!(
+                    api.raw_code, 99991663,
+                    "raw_code must preserve full i32 feishu code"
+                );
+                assert_eq!(
+                    api.code,
+                    crate::error::ErrorCode::TenantAccessTokenInvalid,
+                    "classification must use from_code without u16 truncation"
+                );
+                let display = api.to_string();
+                assert!(
+                    display.contains("99991663"),
+                    "Display must show real code, not truncated garbage: {display}"
+                );
+            }
         }
     }
 }

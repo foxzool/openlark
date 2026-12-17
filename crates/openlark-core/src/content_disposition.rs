@@ -167,4 +167,10 @@ mod tests {
         let result = extract_filename(raw);
         assert_eq!(result.as_deref(), Some("hidden"));
     }
+
+    #[test]
+    fn unit86_extract_filename_keeps_the_first_filename() {
+        let raw = "attachment; filename=\"first.txt\"; filename=\"second.txt\"";
+        assert_eq!(extract_filename(raw).as_deref(), Some("first.txt"));
+    }
 }

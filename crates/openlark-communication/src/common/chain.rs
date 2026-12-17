@@ -2266,6 +2266,39 @@ mod tests {
             .expect("upload file");
         assert_eq!(file.file_key, "file_uploaded");
     }
+
+    #[cfg(feature = "im")]
+    #[tokio::test]
+    async fn unit86_upload_image_without_file_name() {
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/im/v1/images"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "image_key": "img_no_name" }
+            })))
+            .mount(&server)
+            .await;
+
+        let client = CommunicationClient::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let image = client
+            .im
+            .upload_image(MediaImageUpload::new(vec![1, 2, 3]))
+            .await
+            .expect("upload image without file name");
+        assert_eq!(image.image_key, "img_no_name");
+    }
 }
 
 #[cfg(test)]

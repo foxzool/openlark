@@ -794,5 +794,16 @@ mod offline_seventy_second_unit {
         let url = UnifiedRequestBuilder::build_url(&config, &url_req).expect("query_multi");
         assert!(url.as_str().contains("status=1"));
         assert!(url.as_str().contains("status=2"));
+
+        let mut file_only = ApiRequest::<()>::post("https://open.feishu.cn/open-apis/test")
+            .file_content(b"abc".to_vec());
+        assert!(file_only.body.is_none());
+        let built =
+            UnifiedRequestBuilder::build(&mut file_only, AccessTokenType::None, &config, &option)
+                .await
+                .expect("file without body")
+                .build()
+                .expect("file request");
+        assert_eq!(built.method(), reqwest::Method::POST);
     }
 }

@@ -574,5 +574,9 @@ mod tests {
             determine_token_type(&[AccessTokenType::User], &cache_off_user, false),
             AccessTokenType::User
         );
+
+        let token_type =
+            determine_token_type(&[AccessTokenType::App], &RequestOption::default(), false);
+        assert_eq!(token_type, AccessTokenType::None);
     }
 }

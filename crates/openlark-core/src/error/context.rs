@@ -473,4 +473,15 @@ mod offline_fifty_first_unit {
         let stamp = ErrorContextTrait::timestamp(&context).expect("fallback timestamp");
         assert!(stamp.as_second() > 0);
     }
+
+    #[test]
+    fn unit86_debug_format_omits_missing_timestamp_and_component() {
+        let mut context = ErrorContext::new();
+        context.timestamp = None;
+        context.set_user_message("无时间");
+        let text = context.debug_format();
+        assert!(!text.contains("时间:"));
+        assert!(!text.contains("组件:"));
+        assert!(text.contains("用户消息: 无时间"));
+    }
 }

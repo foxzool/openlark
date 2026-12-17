@@ -303,8 +303,19 @@ mod tests {
         let result = MultipartBuilder::add_file_part(form, &form_data, file_data, "file");
         assert!(result.is_err());
 
-        if let Err(CoreError::Validation { message, .. }) = result {
-            assert!(message.contains("file_name must be a string"));
+        let mut ok_data = serde_json::Map::new();
+        ok_data.insert("file_name".to_string(), json!("a.txt"));
+        let ok = MultipartBuilder::add_file_part(
+            reqwest::multipart::Form::new(),
+            &ok_data,
+            file_data,
+            "file",
+        );
+        assert!(ok.is_ok());
+        for result in [result, ok] {
+            if let Err(CoreError::Validation { message, .. }) = result {
+                assert!(message.contains("file_name must be a string"));
+            }
         }
     }
 

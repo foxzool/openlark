@@ -382,5 +382,10 @@ mod offline_tenth_unit {
             DownloadExportFileResponse::data_format(),
             ResponseFormat::Data
         );
+
+        let mut omitted = valid_create();
+        omitted.export_name = None;
+        omitted.locale = None;
+        assert!(omitted.validate().is_ok());
     }
 }

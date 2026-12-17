@@ -436,5 +436,15 @@ mod offline_twelfth_unit {
             assert_eq!(error.to_string(), expected);
             assert!(!error.user_friendly_message().is_empty());
         }
+
+        let config = OAuthConfig::new(
+            "test_app_id".to_string(),
+            "test_app_secret".to_string(),
+            "https://example.com/callback".to_string(),
+        );
+        let url = config.build_authorization_url(None);
+        assert!(url.contains("app_id=test_app_id"));
+        assert!(!url.contains("scope="));
+        assert!(!url.contains("state="));
     }
 }

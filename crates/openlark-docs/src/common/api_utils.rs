@@ -50,5 +50,16 @@ mod tests {
         assert_eq!(err.context().component(), Some(ERROR_COMPONENT));
         assert_eq!(err.context().get_context("resource"), Some("获取多维表格"));
         assert_eq!(err.context().request_id(), Some("req-docs-456"));
+
+        let missing = missing_response_data_error("获取多维表格", None);
+        assert_eq!(missing.context().request_id(), None);
+        assert_eq!(
+            missing.context().get_context("resource"),
+            Some("获取多维表格")
+        );
+
+        let blank = missing_response_data_error("获取多维表格", Some("   ".to_string()));
+        assert_eq!(blank.context().request_id(), None);
+        assert_eq!(blank.context().operation(), Some("extract_response_data"));
     }
 }

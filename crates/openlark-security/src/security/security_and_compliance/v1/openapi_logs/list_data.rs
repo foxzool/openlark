@@ -183,4 +183,32 @@ mod offline_fifty_third_reachable {
             .execute()
             .await;
     }
+
+    #[tokio::test]
+    async fn unit86_openapi_logs_time_range_on_non_object_body() {
+        let skipped = ListOpenApiLogsRequest::new(cfg("http://127.0.0.1"))
+            .body(json!([]))
+            .time_range(1, 2);
+        assert!(skipped.body.as_array().is_some());
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "items": [{ "request_id": "req_086" }],
+                    "has_more": false
+                }
+            })))
+            .mount(&server)
+            .await;
+        let data = ListOpenApiLogsRequest::new(cfg(server.uri()))
+            .body(json!({ "start_time": 1700000000, "end_time": 1700003600 }))
+            .execute()
+            .await
+            .expect("获取审计日志数据应成功");
+        assert_eq!(data["items"][0]["request_id"], "req_086");
+        assert_eq!(data["has_more"], false);
+    }
 }

@@ -222,6 +222,7 @@ pub type DepartmentPatchBuilder = DepartmentPatchRequestBuilder;
 mod tests {
     use super::*;
     use serde_json::json;
+    use std::collections::HashMap;
     use wiremock::MockServer;
     use wiremock::matchers::{body_json, method, path};
     use wiremock::{Mock, ResponseTemplate};
@@ -278,6 +279,44 @@ mod tests {
             "/open-apis/directory/v1/departments/dept_001"
         );
         assert_eq!(received[0].method, "PATCH");
+    }
+
+    #[tokio::test]
+    async fn unit86_department_patch_name_i18n_without_name() {
+        let mut i18n = HashMap::new();
+        i18n.insert("en_us".into(), "Engineering".into());
+        let skipped =
+            DepartmentPatchRequestBuilder::new(Config::default(), "dept_001").name_i18n(i18n);
+        assert!(skipped.department.name.is_none());
+
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/directory/v1/departments/dept_001"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "department_id": "dept_001",
+                    "name": "Engineering",
+                    "updated_at": 1700000000
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = DepartmentPatchRequestBuilder::new(config, "dept_001")
+            .name("Engineering")
+            .execute()
+            .await
+            .expect("更新部门应成功");
+        assert_eq!(resp.department_id, "dept_001");
+        assert_eq!(resp.name, "Engineering");
+        assert_eq!(resp.updated_at, 1700000000);
     }
 }
 

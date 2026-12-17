@@ -551,8 +551,14 @@ mod test {
             result,
             Err(crate::error::CoreError::Validation { .. })
         ));
-        if let Err(crate::error::CoreError::Validation { message, .. }) = result {
-            assert!(message.contains("user access token is empty"));
+        let mut option_ok = RequestOption::default();
+        option_ok.user_access_token = Some("user_token".to_string());
+        let ok = validate(&config, &option_ok, AccessTokenType::User);
+        assert!(ok.is_ok());
+        for result in [result, ok] {
+            if let Err(crate::error::CoreError::Validation { message, .. }) = result {
+                assert!(message.contains("user access token is empty"));
+            }
         }
     }
 

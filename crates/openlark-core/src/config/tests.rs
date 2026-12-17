@@ -827,6 +827,13 @@ fn offline_seventeenth_unit_config_helpers() {
     assert_eq!(inner.app_type, AppType::SelfBuild);
     Config::apply_env_var(&mut inner, "OPENLARK_APP_TYPE", "marketplace");
     assert_eq!(inner.app_type, AppType::Marketplace);
+
+    let cache_before = inner.enable_token_cache;
+    Config::apply_env_var(&mut inner, "OPENLARK_ENABLE_TOKEN_CACHE", "not-a-bool");
+    assert_eq!(inner.enable_token_cache, cache_before);
+    let size_before = inner.max_response_size;
+    Config::apply_env_var(&mut inner, "OPENLARK_MAX_RESPONSE_SIZE", "not-a-size");
+    assert_eq!(inner.max_response_size, size_before);
 }
 
 #[tracing_test::traced_test]

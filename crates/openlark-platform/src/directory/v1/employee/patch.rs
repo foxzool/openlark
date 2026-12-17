@@ -487,6 +487,7 @@ pub type EmployeePatchBuilder = EmployeePatchRequestBuilder;
 mod tests {
     use super::*;
     use serde_json::json;
+    use std::collections::HashMap;
     use wiremock::MockServer;
     use wiremock::matchers::{body_json, method, path};
     use wiremock::{Mock, ResponseTemplate};
@@ -539,5 +540,43 @@ mod tests {
             "/open-apis/directory/v1/employees/emp_001"
         );
         assert_eq!(received[0].method, "PATCH");
+    }
+
+    #[tokio::test]
+    async fn unit86_employee_patch_name_i18n_without_name() {
+        let mut i18n = HashMap::new();
+        i18n.insert("zh_cn".to_string(), "张三".to_string());
+        let skipped =
+            EmployeePatchRequestBuilder::new(Config::default(), "emp_001").name_i18n(i18n);
+        assert!(skipped.employee.name.is_none());
+
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/directory/v1/employees/emp_001"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "employee_id": "emp_001",
+                    "name": "alice_updated",
+                    "updated_at": 1700000000
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = EmployeePatchRequestBuilder::new(config, "emp_001")
+            .name("alice_updated")
+            .execute()
+            .await
+            .expect("更新员工信息应成功");
+        assert_eq!(resp.employee_id, "emp_001");
+        assert_eq!(resp.name, "alice_updated");
+        assert_eq!(resp.updated_at, 1700000000);
     }
 }
