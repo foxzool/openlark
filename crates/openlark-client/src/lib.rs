@@ -840,6 +840,24 @@ mod tests {
     }
 
     #[test]
+    fn unit67_diagnose_system_records_missing_env() {
+        test_utils::with_env_vars(
+            &[("OPENLARK_APP_ID", None), ("OPENLARK_APP_SECRET", None)],
+            || {
+                let diagnostics = utils::diagnose_system();
+                assert!(diagnostics.env_config_status.contains("❌"));
+                assert!(diagnostics.has_critical_issues());
+                assert!(
+                    diagnostics
+                        .issues
+                        .iter()
+                        .any(|issue| issue.category.contains("环境变量"))
+                );
+            },
+        );
+    }
+
+    #[test]
     fn test_system_diagnostics_new() {
         let diagnostics = utils::SystemDiagnostics::new();
         assert_eq!(diagnostics.env_config_status, "未检查");

@@ -486,6 +486,8 @@ async fn offline_eighteenth_unit_remaining_decode_branches() {
             .await
             .is_err()
     );
+    let missing = serde_json::from_str::<MissingText>("\"x\"").expect_err("text only");
+    assert!(missing.to_string().contains("text only"));
 
     let big = MockServer::start().await;
     Mock::given(method("GET"))
@@ -561,4 +563,14 @@ async fn offline_nineteenth_unit_remaining_decode_branches() {
             .await
             .expect("flatten error info");
     assert!(decoded.raw_response.error.is_some());
+}
+
+#[test]
+fn unit67_raw_response_types_reject_json_deserialize() {
+    let binary = serde_json::from_str::<BinFile>("\"x\"").expect_err("binary only");
+    assert!(binary.to_string().contains("binary only"));
+    let text = serde_json::from_str::<TextBody>("\"x\"").expect_err("text only");
+    assert!(text.to_string().contains("text only"));
+    let custom = serde_json::from_str::<CustomBody>("\"x\"").expect_err("custom only");
+    assert!(custom.to_string().contains("custom only"));
 }

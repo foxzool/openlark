@@ -1234,17 +1234,52 @@ async fn unit51_channel_helpers_without_live_connect() {
 
     let fake = FakeOutbound::recording();
     let outbound: Arc<dyn Outbound> = fake;
+    let hits = Arc::new(AtomicUsize::new(0));
     let channel = LarkChannel::builder(config())
         .with_outbound(outbound)
-        .on_message(|_message, _channel| async { Ok(()) })
+        .on_message({
+            let hits = Arc::clone(&hits);
+            move |_message, _channel| {
+                let hits = Arc::clone(&hits);
+                async move {
+                    hits.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
+                }
+            }
+        })
         .on_card_action(|_channel, _action| CardAck::toast("ok"))
-        .on_reject(|_message, _reason| async { Ok(()) })
+        .on_reject({
+            let hits = Arc::clone(&hits);
+            move |_message, _reason| {
+                let hits = Arc::clone(&hits);
+                async move {
+                    hits.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
+                }
+            }
+        })
         .build()
         .expect("channel");
     channel.ensure_bot().await.expect("bot");
     channel.ensure_bot().await.expect("bot cached");
     assert!(channel.make_dispatcher().is_ok());
     assert!(!format!("{channel:?}").is_empty());
+    channel.ensure_workers().expect("workers");
+    channel
+        .on_im(text_message("om_unit67_dm", "p2p", "user-dm", Vec::new()))
+        .expect("dm");
+    channel
+        .on_im(text_message(
+            "om_unit67_group",
+            "group",
+            "oc_room",
+            Vec::new(),
+        ))
+        .expect("group reject");
+    let button: CardActionTrigger = serde_json::from_str(BUTTON_FIXTURE).expect("fixture");
+    let ack = channel.on_card(button).expect("card").expect("toast");
+    assert_eq!(ack.toast.expect("toast").content.as_deref(), Some("ok"));
+    wait_until(|| hits.load(Ordering::SeqCst) >= 2).await;
 
     channel
         .on_im(text_message("om_drop", "p2p", "user-dm", Vec::new()))
@@ -1457,6 +1492,11 @@ impl tracing::Subscriber for AlwaysTrace {
 #[tokio::test(flavor = "current_thread")]
 async fn unit52_channel_remaining_offline_helpers() {
     let _guard = tracing::subscriber::set_default(AlwaysTrace);
+    let first = tracing::info_span!("unit67_channel_a");
+    let second = tracing::info_span!("unit67_channel_b", detail = tracing::field::Empty);
+    second.follows_from(&first);
+    second.record("detail", "offline");
+    let _entered = second.enter();
 
     let live = LarkChannel::builder(config())
         .on_message(|_message, _channel| async { Ok(()) })
@@ -1795,6 +1835,32 @@ async fn unit66_reconnect_loop_sleeps_after_closed_session() {
 #[tokio::test]
 async fn unit66_blank_bot_outbound_methods_return_identity_error() {
     let bot = BlankBot { id: "  ".into() };
+    let card = CardDocument::from_value(json!({"schema": "2.0"})).expect("card");
+    let send = bot
+        .send_text(MessageRecipient::chat_id("oc_room"), "hi".to_string())
+        .await;
+    assert!(matches!(send, Err(ChannelError::BotIdentity)));
+    let send_card = bot
+        .send_card(MessageRecipient::chat_id("oc_room"), card.clone())
+        .await;
+    assert!(matches!(send_card, Err(ChannelError::BotIdentity)));
+    let reply = bot
+        .reply_text("om_1".to_string(), "hi".to_string(), false)
+        .await;
+    assert!(matches!(reply, Err(ChannelError::BotIdentity)));
+    let reply_card = bot.reply_card("om_1".to_string(), card, false).await;
+    assert!(matches!(reply_card, Err(ChannelError::BotIdentity)));
+    bot.patch_card("om_1".to_string(), json!({"schema": "2.0"}))
+        .await
+        .expect("patch");
+}
+
+#[tokio::test]
+async fn unit67_waiting_bot_outbound_methods_stay_offline() {
+    let bot = WaitingBot {
+        entered: Arc::new(AtomicUsize::new(0)),
+        release: Mutex::new(None),
+    };
     let card = CardDocument::from_value(json!({"schema": "2.0"})).expect("card");
     let send = bot
         .send_text(MessageRecipient::chat_id("oc_room"), "hi".to_string())

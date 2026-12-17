@@ -284,6 +284,16 @@ fn raw_binary_ws_frame(payload: &[u8]) -> Vec<u8> {
     frame
 }
 
+#[test]
+fn unit67_raw_binary_frame_uses_extended_length() {
+    let payload = vec![7_u8; 200];
+    let frame = raw_binary_ws_frame(&payload);
+    assert_eq!(frame[0], 0x82);
+    assert_eq!(frame[1], 126);
+    assert_eq!(&frame[2..4], &(200_u16).to_be_bytes());
+    assert_eq!(&frame[4..], payload.as_slice());
+}
+
 async fn recv_next_frame(peer: &mut PeerWs) -> Frame {
     loop {
         let msg = timeout(SESSION_TIMEOUT, peer.next())
@@ -933,6 +943,18 @@ async fn session_handlers_run_serially_in_arrival_order() {
         "handlers must run in arrival order (serial worker)"
     );
     assert_normal_close(run_result);
+
+    let (started1, _) = tokio::sync::mpsc::channel(1);
+    let (started2, _) = tokio::sync::mpsc::channel(1);
+    let (_gate_tx, gate_rx) = sync_mpsc::channel();
+    let other = OrderedHandler {
+        log: Arc::clone(&log),
+        started1,
+        started2,
+        gate1: Mutex::new(gate_rx),
+    };
+    other.handle(&[9]).expect("other id");
+    assert_eq!(log.lock().expect("mutex").last().copied(), Some(9));
 }
 
 /// 队列(64) + outbox(64) 双满 → BacklogFull。确定性形态：首个 handler gated

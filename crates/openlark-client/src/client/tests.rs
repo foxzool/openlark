@@ -195,6 +195,8 @@ fn test_with_core_config_empty_app_id_field_and_operation() {
     let err = Client::with_core_config(config).unwrap_err();
     assert!(err.is_validation_error());
     assert_eq!(validation_field(&err), Some("app_id"));
+    let other = openlark_core::error::configuration_error("offline");
+    assert_eq!(validation_field(&other), None);
     assert_eq!(
         err.context().get_context("operation"),
         Some("Client::with_core_config")
@@ -492,6 +494,11 @@ fn test_builder_default_requires_credentials() {
         fn exit(&self, _span: &tracing::span::Id) {}
     }
     let _guard = tracing::subscriber::set_default(AlwaysTrace);
+    let first = tracing::info_span!("unit67_client_a");
+    let second = tracing::info_span!("unit67_client_b", detail = tracing::field::Empty);
+    second.follows_from(&first);
+    second.record("detail", "offline");
+    let _entered = second.enter();
     // 空 builder 构建失败（经公开 interface 观察，不读私有字段）
     let result = ClientBuilder::default().build();
     assert!(result.is_err());

@@ -841,3 +841,35 @@ fn unit64_unknown_base_url_warn_names_the_url() {
     assert!(format!("{err}").contains("allow_custom_base_url"));
     assert!(logs_contain("evil.example"));
 }
+
+#[test]
+fn unit67_leaky_assertion_debug_and_retrieve_stay_offline() {
+    assert_eq!(format!("{LeakyAssertion:?}"), "ASSERTION_LEAK_sentinel");
+    let value = crate::auth::ClientAssertionProvider::retrieve_assertion(&LeakyAssertion, "aud");
+    let token = futures_executor_block(value).expect("assertion");
+    assert_eq!(token, "assertion-secret-value");
+}
+
+fn futures_executor_block<F: std::future::Future>(future: F) -> F::Output {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime")
+        .block_on(future)
+}
+
+#[test]
+fn unit67_env_restore_rewrites_previous_value() {
+    unsafe { std::env::set_var("OPENLARK_UNIT67_CORE_RESTORE", "seed") };
+    with_env_vars(&[("OPENLARK_UNIT67_CORE_RESTORE", Some("inner"))], || {
+        assert_eq!(
+            std::env::var("OPENLARK_UNIT67_CORE_RESTORE").as_deref(),
+            Ok("inner")
+        );
+    });
+    assert_eq!(
+        std::env::var("OPENLARK_UNIT67_CORE_RESTORE").as_deref(),
+        Ok("seed")
+    );
+    unsafe { std::env::remove_var("OPENLARK_UNIT67_CORE_RESTORE") };
+}

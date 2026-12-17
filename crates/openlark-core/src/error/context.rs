@@ -461,4 +461,16 @@ mod offline_fifty_first_unit {
         assert!(text.contains("时间:"));
         assert!(text.contains("组件: core"));
     }
+
+    #[test]
+    fn unit67_trait_timestamp_falls_back_when_seconds_are_out_of_range() {
+        use crate::error::ErrorContextTrait;
+        let mut context = ErrorContext::new();
+        let far = std::time::UNIX_EPOCH
+            .checked_add(std::time::Duration::from_secs(400_000_000_000))
+            .expect("far timestamp");
+        context.timestamp = Some(far);
+        let stamp = ErrorContextTrait::timestamp(&context).expect("fallback timestamp");
+        assert!(stamp.as_second() > 0);
+    }
 }

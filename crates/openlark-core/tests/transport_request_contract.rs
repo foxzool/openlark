@@ -1115,3 +1115,25 @@ async fn request_typed_feishu_business_error_classifies_and_attaches_context() {
         other => panic!("expected CoreError::Api for business error, got: {other:?}"),
     }
 }
+
+#[test]
+fn unit67_contract_response_types_round_trip_serde() {
+    let text = TextBody("hello".into());
+    let encoded = serde_json::to_string(&text).expect("text json");
+    let decoded: TextBody = serde_json::from_str(&encoded).expect("text decode");
+    assert_eq!(decoded, text);
+
+    let binary = BinaryFile {
+        file_name: "a.bin".into(),
+        content: vec![1, 2],
+    };
+    let encoded = serde_json::to_value(&binary).expect("binary json");
+    assert_eq!(encoded["file_name"], "a.bin");
+    let binary_err = serde_json::from_value::<BinaryFile>(encoded).expect_err("from_binary only");
+    assert!(binary_err.to_string().contains("from_binary"));
+
+    let custom = CustomRaw(vec![9]);
+    let encoded = serde_json::to_value(&custom).expect("custom json");
+    let custom_err = serde_json::from_value::<CustomRaw>(encoded).expect_err("from_custom only");
+    assert!(custom_err.to_string().contains("from_custom"));
+}
