@@ -123,6 +123,17 @@ mod ack_data_base64 {
     }
 }
 
+/// 序列化 EventAck 写回 payload；失败时回退固定 JSON。
+///
+/// 生产路径上 `EventAck` 几乎总能序列化；泛型注入便于离线覆盖 `map_err` 臂。
+pub(crate) fn encode_event_ack_payload<T: serde::Serialize>(response: &T) -> Vec<u8> {
+    serde_json::to_vec(response).unwrap_or_else(|e| {
+        error!("Failed to serialize EventAck: {e:?}");
+        // 保证写回合法 JSON，避免空 payload 伪装成功（无业务数据，不带 data）
+        br#"{"code":500,"headers":{}}"#.to_vec()
+    })
+}
+
 impl EventAck {
     fn ok() -> Self {
         Self {
@@ -224,11 +235,7 @@ impl FrameHandler {
                     });
                 }
 
-                frame.payload = Some(serde_json::to_vec(&response).unwrap_or_else(|e| {
-                    error!("Failed to serialize EventAck: {e:?}");
-                    // 保证写回合法 JSON，避免空 payload 伪装成功（无业务数据，不带 data）
-                    br#"{"code":500,"headers":{}}"#.to_vec()
-                }));
+                frame.payload = Some(encode_event_ack_payload(&response));
 
                 Some(frame)
             }
@@ -1225,5 +1232,37 @@ mod tests {
         {
             Ok(None)
         }
+    }
+}
+
+#[cfg(test)]
+mod offline_unit101 {
+    use super::encode_event_ack_payload;
+    use serde::ser::{Error as _, Serialize, Serializer};
+
+    struct FailSerialize;
+
+    impl Serialize for FailSerialize {
+        fn serialize<S: Serializer>(&self, _serializer: S) -> Result<S::Ok, S::Error> {
+            Err(S::Error::custom(
+                "unit101 forced EventAck serialize failure",
+            ))
+        }
+    }
+
+    #[test]
+    fn encode_event_ack_payload_falls_back_on_serialize_err() {
+        let bytes = encode_event_ack_payload(&FailSerialize);
+        assert_eq!(bytes, br#"{"code":500,"headers":{}}"#);
+        let v: serde_json::Value = serde_json::from_slice(&bytes).expect("fallback is JSON");
+        assert_eq!(v["code"], 500);
+    }
+
+    #[test]
+    fn encode_event_ack_payload_ok_for_real_ack() {
+        let ack = super::EventAck::ok();
+        let bytes = encode_event_ack_payload(&ack);
+        let v: serde_json::Value = serde_json::from_slice(&bytes).expect("ack JSON");
+        assert_eq!(v["code"], 200);
     }
 }
