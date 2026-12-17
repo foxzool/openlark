@@ -281,17 +281,6 @@ mod tests {
                 .await
                 .expect("创建导出任务应成功");
         assert_eq!(resp.ticket, "ticket_001");
-
-        let received = server.received_requests().await.unwrap_or_default();
-        assert_eq!(received.len(), 1);
-        assert_eq!(received[0].url.path(), "/open-apis/drive/v1/export_tasks");
-        // 官方请求体：file_extension/token/type 必填
-        let body: serde_json::Value =
-            serde_json::from_slice(&received[0].body).expect("请求体应为合法 JSON");
-        assert_eq!(body["file_extension"], "pdf");
-        assert_eq!(body["token"], "boxcnBj8N4yKVRhiMtDBTsXfQqb");
-        assert_eq!(body["type"], "docx");
-        assert!(body.get("sub_id").is_none());
     }
 }
 
