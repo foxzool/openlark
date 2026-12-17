@@ -111,6 +111,26 @@ fn permit_or_worker_gone<T>(reserved: Result<T, mpsc::error::SendError<()>>) -> 
     })
 }
 
+/// `mem::replace` 后取出 Closing 原因；若状态已非 Closing 则原样退回（防御分支）。
+fn closing_reason_or_restore(
+    replaced: SessionState,
+) -> Result<Option<WsCloseReason>, SessionState> {
+    match replaced {
+        SessionState::Closing(reason) => Ok(reason),
+        other => Err(other),
+    }
+}
+
+/// `reserve` 成功后从 outbox 取一帧发送；outbox 已空时返回 `false`（防御空转）。
+fn dispatch_reserved_outbox(outbox: &mut VecDeque<Frame>, permit: mpsc::Permit<'_, Frame>) -> bool {
+    if let Some(frame) = outbox.pop_front() {
+        permit.send(frame);
+        true
+    } else {
+        false
+    }
+}
+
 /// 单一 WebSocket 会话（泛型于底层字节流，ADR-0006）。
 ///
 /// 生产实例化 `S = MaybeTlsStream<TcpStream>`（`connect_async`）；测试用内存
@@ -212,9 +232,12 @@ where
             && self.inflight_handlers == 0
             && self.pending_outbox.is_empty()
         {
-            let reason = match std::mem::replace(&mut self.state, SessionState::Closed) {
-                SessionState::Closing(reason) => reason,
-                other => {
+            let reason = match closing_reason_or_restore(std::mem::replace(
+                &mut self.state,
+                SessionState::Closed,
+            )) {
+                Ok(reason) => reason,
+                Err(other) => {
                     self.state = other;
                     return None;
                 }
@@ -310,8 +333,7 @@ where
                 tokio::select! {
                     permit = job_tx.reserve(), if need_reserve => {
                         let permit = permit_or_worker_gone(permit)?;
-                        if let Some(frame) = self.pending_outbox.pop_front() {
-                            permit.send(frame);
+                        if dispatch_reserved_outbox(&mut self.pending_outbox, permit) {
                             self.note_job_enqueued();
                         }
                     }
@@ -1183,5 +1205,67 @@ mod offline_unit97 {
             }
         ));
         assert_eq!(permit_or_worker_gone(Ok(7)).expect("ok permit"), 7);
+    }
+}
+
+#[cfg(test)]
+mod offline_unit99 {
+    use super::*;
+    use lark_websocket_protobuf::pbbp2::Header;
+    use std::collections::VecDeque;
+
+    #[test]
+    fn unit99_closing_reason_or_restore_covers_non_closing() {
+        assert!(matches!(
+            closing_reason_or_restore(SessionState::Active),
+            Err(SessionState::Active)
+        ));
+        assert!(matches!(
+            closing_reason_or_restore(SessionState::Closed),
+            Err(SessionState::Closed)
+        ));
+        assert!(matches!(
+            closing_reason_or_restore(SessionState::Closing(None)),
+            Ok(None)
+        ));
+        let reason = WsCloseReason {
+            code: tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode::Normal,
+            message: "bye".to_string(),
+        };
+        assert!(matches!(
+            closing_reason_or_restore(SessionState::Closing(Some(reason.clone()))),
+            Ok(Some(got)) if got.message == "bye"
+        ));
+    }
+
+    #[test]
+    fn unit99_dispatch_reserved_outbox_empty_and_nonempty() {
+        let (tx, mut rx) = mpsc::channel::<Frame>(1);
+        let permit = tx.try_reserve().expect("reserve");
+        let mut outbox = VecDeque::new();
+        assert!(!dispatch_reserved_outbox(&mut outbox, permit));
+        assert!(rx.try_recv().is_err());
+
+        let frame = Frame {
+            seq_id: 99,
+            log_id: 1,
+            service: 1,
+            method: 1,
+            headers: vec![Header {
+                key: "type".to_string(),
+                value: "event".to_string(),
+            }],
+            payload_encoding: None,
+            payload_type: None,
+            payload: Some(br#"{"ok":true}"#.to_vec()),
+            log_id_new: None,
+        };
+        outbox.push_back(frame.clone());
+        let permit = tx.try_reserve().expect("reserve again");
+        assert!(dispatch_reserved_outbox(&mut outbox, permit));
+        assert!(outbox.is_empty());
+        let sent = rx.try_recv().expect("frame sent");
+        assert_eq!(sent.seq_id, 99);
+        assert_eq!(sent.payload, frame.payload);
     }
 }
