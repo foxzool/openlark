@@ -84,9 +84,7 @@ impl HighlightEntityRequest {
         validate_required!(self.body.text, "text 不能为空");
 
         // ===== 构建请求 =====
-        let body = serde_json::to_value(&self.body).map_err(|e| {
-            openlark_core::error::serialization_error("序列化词条高亮请求体失败", Some(e))
-        })?;
+        let body = crate::common::serialize_request_body("序列化词条高亮请求体失败", &self.body)?;
 
         let api_request: ApiRequest<HighlightEntityResp> =
             LingoApiV1::EntityHighlight.to_request().body(body);

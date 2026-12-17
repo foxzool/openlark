@@ -88,9 +88,7 @@ impl CreateDraftRequest {
         }
 
         // ===== 序列化请求体 =====
-        let body = serde_json::to_value(&self.body).map_err(|e| {
-            openlark_core::error::serialization_error("序列化创建草稿请求体失败", Some(e))
-        })?;
+        let body = crate::common::serialize_request_body("序列化创建草稿请求体失败", &self.body)?;
 
         // ===== 构建请求 =====
         let mut api_request: ApiRequest<CreateDraftResp> =

@@ -7,9 +7,8 @@
 //! 旧实现字段名错误（发的是 `{rule_id, device_ids[], overwrite}`），已修正。
 
 use openlark_core::{
-    SDKResult, api::ApiRequest, config::Config, constants::AccessTokenType,
-    error::validation_error, http::Transport, req_option::RequestOption, validate_required,
-    validate_required_list,
+    SDKResult, api::ApiRequest, config::Config, constants::AccessTokenType, http::Transport,
+    req_option::RequestOption, validate_required, validate_required_list,
 };
 use serde::{Deserialize, Serialize};
 
@@ -71,11 +70,10 @@ impl BindDeviceToRuleRequest {
 
         let req: ApiRequest<serde_json::Value> =
             ApiRequest::post("/open-apis/acs/v1/rule_external/device_bind")
-                .body(
-                    serde_json::to_value(&self.body).map_err(|e| {
-                        validation_error("设备绑定权限组", format!("序列化失败: {e}"))
-                    })?,
-                )
+                .body(crate::common::serialize_request_body(
+                    "设备绑定权限组",
+                    &self.body,
+                )?)
                 .with_supported_access_token_types(vec![AccessTokenType::User]);
 
         Transport::request_typed(req, &self.config, Some(option), "设备绑定权限组").await

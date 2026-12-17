@@ -92,9 +92,8 @@ impl MatchEntityRequest {
     pub async fn execute_with_options(self, option: RequestOption) -> SDKResult<MatchEntityResp> {
         validate_required!(self.body.word, "word 不能为空");
 
-        let body = serde_json::to_value(&self.body).map_err(|e| {
-            openlark_core::error::serialization_error("序列化精准搜索词条请求体失败", Some(e))
-        })?;
+        let body =
+            crate::common::serialize_request_body("序列化精准搜索词条请求体失败", &self.body)?;
 
         let mut api_request: ApiRequest<MatchEntityResp> =
             LingoApiV1::EntityMatch.to_request().body(body);

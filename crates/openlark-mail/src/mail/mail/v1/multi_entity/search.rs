@@ -105,9 +105,7 @@ impl MultiEntitySearchRequest {
 
         let req: ApiRequest<MultiEntitySearchResponse> =
             ApiRequest::post("/open-apis/mail/v1/multi_entity/search");
-        let body = serde_json::to_value(&self.body).map_err(|e| {
-            openlark_core::error::validation_error("多实体搜索", format!("请求体序列化失败: {e}"))
-        })?;
+        let body = crate::common::serialize_request_body("多实体搜索", &self.body)?;
         let req = req.body(body);
 
         Transport::request_typed(req, &self.config, Some(option), "多实体搜索").await

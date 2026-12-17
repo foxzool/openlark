@@ -193,9 +193,7 @@ impl SearchChatsRequest {
             req = req.query_param("user_id_type", uit);
         }
 
-        let body = serde_json::to_value(&self.body).map_err(|e| {
-            openlark_core::error::validation_error("搜索群组", format!("请求体序列化失败: {e}"))
-        })?;
+        let body = crate::common::serialize_request_body("搜索群组", &self.body)?;
         req = req.body(body);
 
         Transport::request_typed(req, &self.config, Some(option), "搜索群组").await

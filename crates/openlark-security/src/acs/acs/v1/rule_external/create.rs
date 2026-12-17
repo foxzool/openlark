@@ -7,8 +7,8 @@
 //! （为空创建、不为空则更新）、`user_id_type` 可选（默认 `open_id`）。
 
 use openlark_core::{
-    SDKResult, api::ApiRequest, config::Config, constants::AccessTokenType,
-    error::validation_error, http::Transport, req_option::RequestOption,
+    SDKResult, api::ApiRequest, config::Config, constants::AccessTokenType, http::Transport,
+    req_option::RequestOption,
 };
 use serde::{Deserialize, Serialize};
 
@@ -203,9 +203,10 @@ impl CreateRuleExternalRequest {
             ApiRequest::post("/open-apis/acs/v1/rule_external")
                 .query_opt("rule_id", self.rule_id.as_ref())
                 .query_opt("user_id_type", self.user_id_type.as_ref())
-                .body(serde_json::to_value(&self.body).map_err(|e| {
-                    validation_error("创建或更新权限组", format!("序列化失败: {e}"))
-                })?)
+                .body(crate::common::serialize_request_body(
+                    "创建或更新权限组",
+                    &self.body,
+                )?)
                 .with_supported_access_token_types(vec![AccessTokenType::User]);
 
         Transport::request_typed(req, &self.config, Some(option), "创建或更新权限组").await

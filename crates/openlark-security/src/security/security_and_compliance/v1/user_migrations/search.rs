@@ -6,8 +6,8 @@
 //! body 为 `{"user_ids": [...]}`（必填，1~500 个）；查询参数 `user_id_type` 必填（默认 `open_id`）。
 
 use openlark_core::{
-    SDKResult, api::ApiRequest, config::Config, constants::AccessTokenType,
-    error::validation_error, http::Transport, req_option::RequestOption, validate_required_list,
+    SDKResult, api::ApiRequest, config::Config, constants::AccessTokenType, http::Transport,
+    req_option::RequestOption, validate_required_list,
 };
 use serde::{Deserialize, Serialize};
 
@@ -69,9 +69,10 @@ impl SearchUserMigrationsRequest {
         let req: ApiRequest<serde_json::Value> =
             ApiRequest::post("/open-apis/security_and_compliance/v1/user_migrations/search")
                 .query("user_id_type", &self.user_id_type)
-                .body(serde_json::to_value(&self.body).map_err(|e| {
-                    validation_error("批量获取用户迁移状态", format!("序列化失败: {e}"))
-                })?)
+                .body(crate::common::serialize_request_body(
+                    "批量获取用户迁移状态",
+                    &self.body,
+                )?)
                 .with_supported_access_token_types(vec![
                     AccessTokenType::Tenant,
                     AccessTokenType::User,

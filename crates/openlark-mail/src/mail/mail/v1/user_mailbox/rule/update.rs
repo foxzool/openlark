@@ -157,9 +157,7 @@ impl UpdateMailboxRuleRequest {
             "/open-apis/mail/v1/user_mailboxes/{}/rules/{}",
             self.user_mailbox_id, self.rule_id
         );
-        let body = serde_json::to_value(&self.body).map_err(|e| {
-            openlark_core::error::validation_error("更新收信规则", format!("请求体序列化失败: {e}"))
-        })?;
+        let body = crate::common::serialize_request_body("更新收信规则", &self.body)?;
         let req: ApiRequest<UpdateMailboxRuleResponse> = ApiRequest::put(&path).body(body);
 
         Transport::request_typed(req, &self.config, Some(option), "更新收信规则").await

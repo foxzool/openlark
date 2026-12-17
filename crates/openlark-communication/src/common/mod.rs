@@ -7,3 +7,6 @@ pub mod chain;
 #[cfg(feature = "im")]
 pub(crate) mod message_card;
 pub mod models;
+
+pub(crate) mod serialize_body;
+pub(crate) use serialize_body::serialize_request_body;

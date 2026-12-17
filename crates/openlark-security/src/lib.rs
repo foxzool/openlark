@@ -97,6 +97,8 @@
 // 错误处理模块
 pub mod error;
 
+mod common;
+
 // Project: acs - 访问控制系统
 pub mod acs;
 pub mod security;
