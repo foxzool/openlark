@@ -894,6 +894,23 @@ mod client_assertion_exchange {
         }
     }
 
+    async fn read_http_headers(socket: &mut tokio::net::TcpStream) -> bool {
+        let mut received = Vec::new();
+        let mut buf = [0_u8; 2048];
+        loop {
+            let n = tokio::io::AsyncReadExt::read(socket, &mut buf)
+                .await
+                .expect("read headers");
+            if n == 0 {
+                return false;
+            }
+            received.extend_from_slice(&buf[..n]);
+            if received.windows(4).any(|window| window == b"\r\n\r\n") {
+                return true;
+            }
+        }
+    }
+
     fn limited_config(
         uri: &str,
         provider: FixedAssertion,
@@ -1016,19 +1033,8 @@ mod client_assertion_exchange {
         let origin = format!("http://{}", listener.local_addr().expect("addr"));
         let server = tokio::spawn(async move {
             let (mut socket, _) = listener.accept().await.expect("accept");
-            let mut received = Vec::new();
-            let mut buf = [0_u8; 2048];
-            loop {
-                let n = tokio::io::AsyncReadExt::read(&mut socket, &mut buf)
-                    .await
-                    .expect("read headers");
-                if n == 0 {
-                    return;
-                }
-                received.extend_from_slice(&buf[..n]);
-                if received.windows(4).any(|window| window == b"\r\n\r\n") {
-                    break;
-                }
+            if !read_http_headers(&mut socket).await {
+                return;
             }
             let chunk = "x".repeat(128);
             let head = format!(
@@ -1075,6 +1081,26 @@ mod client_assertion_exchange {
             }
             other => panic!("应是 ResponseTooLarge，实际 {other:?}"),
         }
+    }
+
+    #[tokio::test]
+    async fn unit68_header_reader_returns_when_peer_closes_before_headers() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let origin = listener.local_addr().expect("addr");
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.expect("accept");
+            read_http_headers(&mut socket).await
+        });
+        let mut stream = tokio::net::TcpStream::connect(origin)
+            .await
+            .expect("connect");
+        tokio::io::AsyncWriteExt::shutdown(&mut stream)
+            .await
+            .expect("close before headers");
+        let saw_headers = server.await.expect("server");
+        assert!(!saw_headers);
     }
 
     #[test]

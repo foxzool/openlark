@@ -423,7 +423,7 @@ async fn transport_oversized_known_body_returns_response_too_large() {
 /// Transfer-Encoding: chunked（无 Content-Length）且 body 超限 → 流式累计限流（#422 streamed oversized）。
 #[tokio::test]
 async fn transport_oversized_streamed_body_returns_response_too_large() {
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::io::AsyncWriteExt;
     use tokio::net::TcpListener;
 
     let listener = TcpListener::bind("127.0.0.1:0")
@@ -437,14 +437,8 @@ async fn transport_oversized_streamed_body_returns_response_too_large() {
         let (mut stream, _) = listener.accept().await.expect("accept");
         let mut buf = vec![0u8; 4096];
         // 读完请求头
-        loop {
-            let n = stream.read(&mut buf).await.expect("read req");
-            if n == 0 {
-                return;
-            }
-            if buf[..n].windows(4).any(|w| w == b"\r\n\r\n") {
-                break;
-            }
+        if !read_request_headers(&mut stream, &mut buf).await {
+            return;
         }
         // 无 Content-Length 的 chunked 响应 → content_length() 为 None，走流式累计
         let resp = format!(
@@ -1114,6 +1108,39 @@ async fn request_typed_feishu_business_error_classifies_and_attaches_context() {
         }
         other => panic!("expected CoreError::Api for business error, got: {other:?}"),
     }
+}
+
+async fn read_request_headers(stream: &mut tokio::net::TcpStream, buf: &mut [u8]) -> bool {
+    use tokio::io::AsyncReadExt;
+    loop {
+        let n = stream.read(buf).await.expect("read req");
+        if n == 0 {
+            return false;
+        }
+        if buf[..n].windows(4).any(|w| w == b"\r\n\r\n") {
+            return true;
+        }
+    }
+}
+
+#[tokio::test]
+async fn unit68_chunked_reader_returns_when_peer_closes_before_headers() {
+    use tokio::io::AsyncWriteExt;
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind early close");
+    let addr = listener.local_addr().expect("addr");
+    let server = tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.expect("accept");
+        let mut buf = vec![0u8; 64];
+        read_request_headers(&mut stream, &mut buf).await
+    });
+    let mut client = tokio::net::TcpStream::connect(addr).await.expect("connect");
+    client.shutdown().await.expect("close before headers");
+    let saw_headers = server.await.expect("server saw close");
+    assert!(!saw_headers);
 }
 
 #[test]

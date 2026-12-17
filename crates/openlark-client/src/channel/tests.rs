@@ -771,18 +771,51 @@ impl TokenProvider for MarkerProvider {
 
 #[tokio::test(flavor = "current_thread")]
 async fn channel_installs_auth_token_provider() {
+    let hits = Arc::new(AtomicUsize::new(0));
     let channel = LarkChannel::builder(config())
-        .on_message(|_message, _channel| async { Ok(()) })
+        .with_outbound(FakeOutbound::recording())
+        .on_message({
+            let hits = Arc::clone(&hits);
+            move |_message, _channel| {
+                let hits = Arc::clone(&hits);
+                async move {
+                    hits.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
+                }
+            }
+        })
         .build()
         .expect("channel");
     let provider = channel.inner.config.token_provider();
     assert!(!provider.is_noop());
     let rendered = format!("{provider:?}");
     assert!(rendered.contains("AuthTokenProvider"), "{rendered}");
+    let _ = channel.inner.bot.set("ou_bot".to_string());
+    channel.ensure_workers().expect("workers");
+    channel
+        .on_im(text_message(
+            "om_unit68_auth_default",
+            "p2p",
+            "user-dm",
+            Vec::new(),
+        ))
+        .expect("dispatch");
+    wait_until(|| hits.load(Ordering::SeqCst) >= 1).await;
 
     let custom = Arc::new(config().with_token_provider(MarkerProvider));
+    let custom_hits = Arc::new(AtomicUsize::new(0));
     let channel = LarkChannel::builder(custom)
-        .on_message(|_message, _channel| async { Ok(()) })
+        .with_outbound(FakeOutbound::recording())
+        .on_message({
+            let custom_hits = Arc::clone(&custom_hits);
+            move |_message, _channel| {
+                let custom_hits = Arc::clone(&custom_hits);
+                async move {
+                    custom_hits.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
+                }
+            }
+        })
         .build()
         .expect("channel");
     let token = channel
@@ -793,6 +826,12 @@ async fn channel_installs_auth_token_provider() {
         .await
         .expect("marker");
     assert_eq!(token, "tenant-token-marker");
+    let _ = channel.inner.bot.set("ou_bot".to_string());
+    channel.ensure_workers().expect("workers");
+    channel
+        .on_im(text_message("om_unit68_auth", "p2p", "user-dm", Vec::new()))
+        .expect("dispatch");
+    wait_until(|| custom_hits.load(Ordering::SeqCst) >= 1).await;
 }
 
 #[test]
@@ -955,8 +994,18 @@ async fn channel_live_outbound_uses_mock_http() {
             .enable_token_cache(false)
             .build(),
     );
+    let hits = Arc::new(AtomicUsize::new(0));
     let channel = LarkChannel::builder(config)
-        .on_message(|_message, _channel| async { Ok(()) })
+        .on_message({
+            let hits = Arc::clone(&hits);
+            move |_message, _channel| {
+                let hits = Arc::clone(&hits);
+                async move {
+                    hits.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
+                }
+            }
+        })
         .build()
         .expect("channel");
     let bot = channel.inner.outbound.bot_open_id().await.expect("bot");
@@ -994,6 +1043,12 @@ async fn channel_live_outbound_uses_mock_http() {
         .await
         .expect("patch");
     stream.close().await.expect("close");
+    let _ = channel.inner.bot.set(bot);
+    channel.ensure_workers().expect("workers");
+    channel
+        .on_im(text_message("om_unit68_live", "p2p", "user-dm", Vec::new()))
+        .expect("dispatch");
+    wait_until(|| hits.load(Ordering::SeqCst) >= 1).await;
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -1031,13 +1086,37 @@ async fn offline_twenty_sixth_unit_channel_builders_without_connect() {
             || CardDocument::from_value(json!({"schema": "2.0"})).is_ok()
     );
 
+    let hits = Arc::new(AtomicUsize::new(0));
     let channel = LarkChannel::builder(config())
+        .with_outbound(FakeOutbound::recording())
         .policy(InboundPolicy::default().require_mention(false))
-        .on_message(|_message, _channel| async { Ok(()) })
+        .on_message({
+            let hits = Arc::clone(&hits);
+            move |_message, _channel| {
+                let hits = Arc::clone(&hits);
+                async move {
+                    hits.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
+                }
+            }
+        })
         .on_card_action(|_channel, _action| CardAck::toast("ok"))
         .build()
         .expect("channel");
-    let _ = channel;
+    let _ = channel.inner.bot.set("ou_bot".to_string());
+    channel.ensure_workers().expect("workers");
+    channel
+        .on_im(text_message(
+            "om_unit68_builder",
+            "p2p",
+            "user-dm",
+            Vec::new(),
+        ))
+        .expect("dispatch");
+    let button: CardActionTrigger = serde_json::from_str(BUTTON_FIXTURE).expect("fixture");
+    let ack = channel.on_card(button).expect("card").expect("toast");
+    assert_eq!(ack.toast.expect("toast").content.as_deref(), Some("ok"));
+    wait_until(|| hits.load(Ordering::SeqCst) >= 1).await;
 }
 
 #[test]
@@ -1291,13 +1370,17 @@ async fn unit51_channel_helpers_without_live_connect() {
     wait_until(|| hits.load(Ordering::SeqCst) >= 2).await;
 
     let hold = Arc::new(AtomicBool::new(true));
+    let entered = Arc::new(AtomicUsize::new(0));
     let hold_handler = Arc::clone(&hold);
+    let entered_handler = Arc::clone(&entered);
     let outbound: Arc<dyn Outbound> = FakeOutbound::recording();
     let busy = LarkChannel::builder(config())
         .with_outbound(outbound)
         .on_message(move |_message, _channel| {
             let hold = Arc::clone(&hold_handler);
+            let entered = Arc::clone(&entered_handler);
             async move {
+                entered.fetch_add(1, Ordering::SeqCst);
                 while hold.load(Ordering::SeqCst) {
                     tokio::task::yield_now().await;
                 }
@@ -1306,9 +1389,12 @@ async fn unit51_channel_helpers_without_live_connect() {
         })
         .on_reject({
             let hold = Arc::clone(&hold);
+            let entered = Arc::clone(&entered);
             move |_message, _reason| {
                 let hold = Arc::clone(&hold);
+                let entered = Arc::clone(&entered);
                 async move {
+                    entered.fetch_add(1, Ordering::SeqCst);
                     while hold.load(Ordering::SeqCst) {
                         tokio::task::yield_now().await;
                     }
@@ -1339,8 +1425,9 @@ async fn unit51_channel_helpers_without_live_connect() {
         ))
         .expect("reject");
     }
-    hold.store(false, Ordering::SeqCst);
+    wait_until(|| entered.load(Ordering::SeqCst) >= 2).await;
     wait_until(|| busy.inner.dropped.load(Ordering::Relaxed) > 0).await;
+    hold.store(false, Ordering::SeqCst);
 
     let panic_channel = LarkChannel::builder(config())
         .with_outbound(FakeOutbound::recording())
@@ -1364,9 +1451,19 @@ async fn unit51_channel_helpers_without_live_connect() {
         .expect("after channel");
     let _ = after_channel.on_card(button.clone()).expect("after card");
 
+    let message_hits = Arc::new(AtomicUsize::new(0));
     let message_only = LarkChannel::builder(config())
         .with_outbound(FakeOutbound::recording())
-        .on_message(|_message, _channel| async { Ok(()) })
+        .on_message({
+            let message_hits = Arc::clone(&message_hits);
+            move |_message, _channel| {
+                let message_hits = Arc::clone(&message_hits);
+                async move {
+                    message_hits.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
+                }
+            }
+        })
         .build()
         .expect("message only");
     assert!(
@@ -1375,6 +1472,17 @@ async fn unit51_channel_helpers_without_live_connect() {
             .expect("no card handler")
             .is_none()
     );
+    let _ = message_only.inner.bot.set("ou_bot".to_string());
+    message_only.ensure_workers().expect("workers");
+    message_only
+        .on_im(text_message(
+            "om_unit68_message",
+            "p2p",
+            "user-dm",
+            Vec::new(),
+        ))
+        .expect("dispatch");
+    wait_until(|| message_hits.load(Ordering::SeqCst) >= 1).await;
 
     let mut dedup = super::Dedup::default();
     for index in 0..(super::DEDUP_LIMIT + 2) {
@@ -1455,8 +1563,18 @@ async fn unit51_live_reply_text_in_thread_uses_mock_http() {
             .enable_token_cache(false)
             .build(),
     );
+    let hits = Arc::new(AtomicUsize::new(0));
     let channel = LarkChannel::builder(config)
-        .on_message(|_message, _channel| async { Ok(()) })
+        .on_message({
+            let hits = Arc::clone(&hits);
+            move |_message, _channel| {
+                let hits = Arc::clone(&hits);
+                async move {
+                    hits.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
+                }
+            }
+        })
         .build()
         .expect("channel");
     let sent = channel
@@ -1466,6 +1584,17 @@ async fn unit51_live_reply_text_in_thread_uses_mock_http() {
         .await
         .expect("thread reply");
     assert_eq!(sent.message_id.as_str(), "om_thread");
+    let _ = channel.inner.bot.set("ou_bot".to_string());
+    channel.ensure_workers().expect("workers");
+    channel
+        .on_im(text_message(
+            "om_unit68_thread",
+            "p2p",
+            "user-dm",
+            Vec::new(),
+        ))
+        .expect("dispatch");
+    wait_until(|| hits.load(Ordering::SeqCst) >= 1).await;
 }
 
 struct AlwaysTrace;
@@ -1499,11 +1628,32 @@ async fn unit52_channel_remaining_offline_helpers() {
     second.record("detail", "offline");
     let _entered = second.enter();
 
+    let live_hits = Arc::new(AtomicUsize::new(0));
     let live = LarkChannel::builder(config())
-        .on_message(|_message, _channel| async { Ok(()) })
+        .with_outbound(FakeOutbound::recording())
+        .on_message({
+            let live_hits = Arc::clone(&live_hits);
+            move |_message, _channel| {
+                let live_hits = Arc::clone(&live_hits);
+                async move {
+                    live_hits.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
+                }
+            }
+        })
         .build()
         .expect("live outbound channel");
     assert!(!format!("{live:?}").is_empty());
+    let _ = live.inner.bot.set("ou_bot".to_string());
+    live.ensure_workers().expect("workers");
+    live.on_im(text_message(
+        "om_unit68_live_handler",
+        "p2p",
+        "user-dm",
+        Vec::new(),
+    ))
+    .expect("dispatch");
+    wait_until(|| live_hits.load(Ordering::SeqCst) >= 1).await;
 
     let channel = LarkChannel::builder(config())
         .with_outbound(FakeOutbound::recording())
@@ -1605,8 +1755,18 @@ async fn unit52_live_bot_lookup_maps_http_failure() {
             .enable_token_cache(false)
             .build(),
     );
+    let hits = Arc::new(AtomicUsize::new(0));
     let channel = LarkChannel::builder(config)
-        .on_message(|_message, _channel| async { Ok(()) })
+        .on_message({
+            let hits = Arc::clone(&hits);
+            move |_message, _channel| {
+                let hits = Arc::clone(&hits);
+                async move {
+                    hits.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
+                }
+            }
+        })
         .build()
         .expect("channel");
     let err = channel
@@ -1616,16 +1776,42 @@ async fn unit52_live_bot_lookup_maps_http_failure() {
         .await
         .expect_err("bot lookup");
     assert!(matches!(err, ChannelError::BotIdentity));
+    let _ = channel.inner.bot.set("ou_bot".to_string());
+    channel.ensure_workers().expect("workers");
+    channel
+        .on_im(text_message(
+            "om_unit68_bot_err",
+            "p2p",
+            "user-dm",
+            Vec::new(),
+        ))
+        .expect("dispatch");
+    wait_until(|| hits.load(Ordering::SeqCst) >= 1).await;
 }
 
 #[tokio::test(flavor = "current_thread")]
 async fn unit53_channel_self_message_and_handler_errors() {
     let _guard = tracing::subscriber::set_default(AlwaysTrace);
+    let self_hits = Arc::new(AtomicUsize::new(0));
     let self_channel = LarkChannel::builder(config())
         .with_outbound(FakeOutbound::recording())
-        .on_message(|_message, _channel| async { Ok(()) })
+        .on_message({
+            let self_hits = Arc::clone(&self_hits);
+            move |_message, _channel| {
+                let self_hits = Arc::clone(&self_hits);
+                async move {
+                    self_hits.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
+                }
+            }
+        })
         .build()
         .expect("self channel");
+    self_channel.ensure_workers().expect("workers");
+    self_channel
+        .on_im(text_message("om_unit68_self", "p2p", "user-dm", Vec::new()))
+        .expect("dispatch");
+    wait_until(|| self_hits.load(Ordering::SeqCst) >= 1).await;
     let _ = self_channel.inner.bot.set("ou_user".to_string());
     self_channel
         .on_im(text_message("om_self53", "p2p", "user-dm", Vec::new()))
@@ -1664,10 +1850,19 @@ async fn unit53_channel_self_message_and_handler_errors() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn unit54_ensure_workers_race_and_card_dispatcher() {
+    let race_hits = Arc::new(AtomicUsize::new(0));
+    let mut raced = None;
     for _ in 0..40 {
+        let race_hits = Arc::clone(&race_hits);
         let channel = LarkChannel::builder(config())
             .with_outbound(FakeOutbound::recording())
-            .on_message(|_message, _channel| async { Ok(()) })
+            .on_message(move |_message, _channel| {
+                let race_hits = Arc::clone(&race_hits);
+                async move {
+                    race_hits.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
+                }
+            })
             .build()
             .expect("channel");
         let left = channel.clone();
@@ -1678,7 +1873,41 @@ async fn unit54_ensure_workers_race_and_card_dispatcher() {
         );
         assert!(a.expect("left join").is_ok());
         assert!(b.expect("right join").is_ok());
+        raced = Some(channel);
     }
+    let raced = raced.expect("race channel");
+    let _ = raced.inner.bot.set("ou_bot".to_string());
+    raced
+        .on_im(text_message(
+            "om_unit68_race_loop",
+            "p2p",
+            "user-dm",
+            Vec::new(),
+        ))
+        .expect("dispatch");
+    wait_until(|| race_hits.load(Ordering::SeqCst) >= 1).await;
+
+    let hits = Arc::new(AtomicUsize::new(0));
+    let dispatched = LarkChannel::builder(config())
+        .with_outbound(FakeOutbound::recording())
+        .on_message({
+            let hits = Arc::clone(&hits);
+            move |_message, _channel| {
+                let hits = Arc::clone(&hits);
+                async move {
+                    hits.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
+                }
+            }
+        })
+        .build()
+        .expect("dispatch channel");
+    let _ = dispatched.inner.bot.set("ou_bot".to_string());
+    dispatched.ensure_workers().expect("workers");
+    dispatched
+        .on_im(text_message("om_unit68_race", "p2p", "user-dm", Vec::new()))
+        .expect("dispatch");
+    wait_until(|| hits.load(Ordering::SeqCst) >= 1).await;
 
     let cards = LarkChannel::builder(config())
         .with_outbound(FakeOutbound::recording())
@@ -1686,15 +1915,27 @@ async fn unit54_ensure_workers_race_and_card_dispatcher() {
         .build()
         .expect("cards");
     assert!(cards.make_dispatcher().is_ok());
+    let button: CardActionTrigger = serde_json::from_str(BUTTON_FIXTURE).expect("fixture");
+    let ack = cards.on_card(button).expect("card").expect("toast");
+    assert_eq!(ack.toast.expect("toast").content.as_deref(), Some("ok"));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn unit55_ensure_workers_barrier_race() {
     use std::sync::Barrier;
+    let barrier_hits = Arc::new(AtomicUsize::new(0));
+    let mut barrier_channel = None;
     for _ in 0..20 {
+        let barrier_hits = Arc::clone(&barrier_hits);
         let channel = LarkChannel::builder(config())
             .with_outbound(FakeOutbound::recording())
-            .on_message(|_message, _channel| async { Ok(()) })
+            .on_message(move |_message, _channel| {
+                let barrier_hits = Arc::clone(&barrier_hits);
+                async move {
+                    barrier_hits.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
+                }
+            })
             .build()
             .expect("channel");
         let barrier = Arc::new(Barrier::new(4));
@@ -1710,11 +1951,32 @@ async fn unit55_ensure_workers_barrier_race() {
         for join in joins {
             join.await.expect("join").expect("workers");
         }
+        barrier_channel = Some(channel);
     }
+    let barrier_channel = barrier_channel.expect("barrier channel");
+    let _ = barrier_channel.inner.bot.set("ou_bot".to_string());
+    barrier_channel
+        .on_im(text_message(
+            "om_unit68_barrier_loop",
+            "p2p",
+            "user-dm",
+            Vec::new(),
+        ))
+        .expect("dispatch");
+    wait_until(|| barrier_hits.load(Ordering::SeqCst) >= 1).await;
+    let spawn_hits = Arc::new(AtomicUsize::new(0));
+    let mut spawn_channel = None;
     for _ in 0..80 {
+        let spawn_hits = Arc::clone(&spawn_hits);
         let channel = LarkChannel::builder(config())
             .with_outbound(FakeOutbound::recording())
-            .on_message(|_message, _channel| async { Ok(()) })
+            .on_message(move |_message, _channel| {
+                let spawn_hits = Arc::clone(&spawn_hits);
+                async move {
+                    spawn_hits.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
+                }
+            })
             .build()
             .expect("channel");
         let left = channel.clone();
@@ -1725,7 +1987,19 @@ async fn unit55_ensure_workers_barrier_race() {
         );
         assert!(a.expect("left join").is_ok());
         assert!(b.expect("right join").is_ok());
+        spawn_channel = Some(channel);
     }
+    let spawn_channel = spawn_channel.expect("spawn channel");
+    let _ = spawn_channel.inner.bot.set("ou_bot".to_string());
+    spawn_channel
+        .on_im(text_message(
+            "om_unit68_spawn_loop",
+            "p2p",
+            "user-dm",
+            Vec::new(),
+        ))
+        .expect("dispatch");
+    wait_until(|| spawn_hits.load(Ordering::SeqCst) >= 1).await;
 }
 
 #[tokio::test]
@@ -1769,12 +2043,35 @@ async fn unit55_reconnect_loop_stop_and_reset_delay() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn unit65_ensure_workers_swap_loser_returns_ok() {
     use std::sync::Barrier;
-    for _ in 0..200 {
+    let swap_hits = Arc::new(AtomicUsize::new(0));
+    for index in 0..200 {
+        let loop_hits = Arc::clone(&swap_hits);
         let channel = LarkChannel::builder(config())
             .with_outbound(FakeOutbound::recording())
-            .on_message(|_message, _channel| async { Ok(()) })
+            .on_message(move |_message, _channel| {
+                let loop_hits = Arc::clone(&loop_hits);
+                async move {
+                    loop_hits.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
+                }
+            })
             .build()
             .expect("channel");
+        if index + 1 == 200 {
+            let _ = channel.inner.bot.set("ou_bot".to_string());
+            channel.ensure_workers().expect("workers");
+            channel
+                .on_im(text_message(
+                    "om_unit68_swap_loop",
+                    "p2p",
+                    "user-dm",
+                    Vec::new(),
+                ))
+                .expect("dispatch");
+            let waited = Arc::clone(&swap_hits);
+            wait_until(|| waited.load(Ordering::SeqCst) >= 1).await;
+            continue;
+        }
         let barrier = Arc::new(Barrier::new(8));
         let mut joins = Vec::new();
         for _ in 0..8 {
@@ -1793,6 +2090,28 @@ async fn unit65_ensure_workers_swap_loser_returns_ok() {
             join.join().expect("thread").expect("workers");
         }
     }
+
+    let hits = Arc::new(AtomicUsize::new(0));
+    let channel = LarkChannel::builder(config())
+        .with_outbound(FakeOutbound::recording())
+        .on_message({
+            let hits = Arc::clone(&hits);
+            move |_message, _channel| {
+                let hits = Arc::clone(&hits);
+                async move {
+                    hits.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
+                }
+            }
+        })
+        .build()
+        .expect("channel");
+    let _ = channel.inner.bot.set("ou_bot".to_string());
+    channel.ensure_workers().expect("workers");
+    channel
+        .on_im(text_message("om_unit68_swap", "p2p", "user-dm", Vec::new()))
+        .expect("dispatch");
+    wait_until(|| hits.load(Ordering::SeqCst) >= 1).await;
 }
 
 #[tokio::test(flavor = "current_thread")]

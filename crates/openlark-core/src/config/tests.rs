@@ -873,3 +873,18 @@ fn unit67_env_restore_rewrites_previous_value() {
     );
     unsafe { std::env::remove_var("OPENLARK_UNIT67_CORE_RESTORE") };
 }
+
+#[test]
+fn unit68_env_lock_recovers_after_poison() {
+    let panicked = std::panic::catch_unwind(|| {
+        with_env_vars(&[], || panic!("poison env lock"));
+    });
+    assert!(panicked.is_err());
+    with_env_vars(&[("OPENLARK_UNIT68_POISON", Some("recovered"))], || {
+        assert_eq!(
+            std::env::var("OPENLARK_UNIT68_POISON").as_deref(),
+            Ok("recovered")
+        );
+    });
+    unsafe { std::env::remove_var("OPENLARK_UNIT68_POISON") };
+}
