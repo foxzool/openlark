@@ -71,12 +71,7 @@ impl CreateRequest {
         let request = ApiRequest::<CreateResponse>::post(format!(
             "/open-apis/hire/v1/websites/{website_id}/channels"
         ))
-        .body(serde_json::to_value(&self.body).map_err(|e| {
-            openlark_core::error::validation_error(
-                "请求体序列化失败",
-                format!("无法序列化请求参数: {e}"),
-            )
-        })?);
+        .body(crate::common::serialize_request_body(&self.body)?);
         Transport::request_typed(
             request,
             &self.config,

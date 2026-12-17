@@ -211,12 +211,7 @@ impl PatchRequestBuilder {
         let api_endpoint = FeishuPeopleApiV2::LocationPatch(self.location_id.clone());
         let request = ApiRequest::<PatchResponse>::patch(api_endpoint.to_url())
             .query_opt("client_token", self.client_token)
-            .body(serde_json::to_value(&self.body).map_err(|e| {
-                openlark_core::error::validation_error(
-                    "请求体序列化失败",
-                    format!("无法序列化请求参数: {e}"),
-                )
-            })?);
+            .body(crate::common::serialize_request_body(&self.body)?);
 
         // 发送请求
         Transport::request_typed(request, &self.config, Some(option), "更新地点响应数据为空").await

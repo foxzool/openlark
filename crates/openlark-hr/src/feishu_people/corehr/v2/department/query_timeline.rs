@@ -193,14 +193,8 @@ impl QueryTimelineRequestBuilder {
 
         // 构建端点
         let api_endpoint = FeishuPeopleApiV2::DepartmentQueryTimeline;
-        let request = ApiRequest::<QueryTimelineResponse>::post(api_endpoint.to_url()).body(
-            serde_json::to_value(&self.body).map_err(|e| {
-                openlark_core::error::validation_error(
-                    "请求体序列化失败",
-                    format!("无法序列化请求参数: {e}"),
-                )
-            })?,
-        );
+        let request = ApiRequest::<QueryTimelineResponse>::post(api_endpoint.to_url())
+            .body(crate::common::serialize_request_body(&self.body)?);
 
         // 发送请求
         Transport::request_typed(

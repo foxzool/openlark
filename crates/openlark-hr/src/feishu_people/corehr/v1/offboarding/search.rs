@@ -166,12 +166,7 @@ impl SearchRequest {
             .query("page_size", page_size.to_string())
             .query_opt("page_token", self.page_token)
             .query_opt("user_id_type", self.user_id_type)
-            .body(serde_json::to_value(&self.body).map_err(|e| {
-                openlark_core::error::validation_error(
-                    "请求体序列化失败",
-                    format!("无法序列化请求参数: {e}"),
-                )
-            })?);
+            .body(crate::common::serialize_request_body(&self.body)?);
         Transport::request_typed(
             request,
             &self.config,

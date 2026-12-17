@@ -60,9 +60,7 @@ impl Request {
             ));
         }
         let path = OkrApiV2::ObjectiveKeyResultCreate(self.objective_id).to_url();
-        let body_val = serde_json::to_value(&body).map_err(|e| {
-            openlark_core::error::validation_error("请求体序列化失败", format!("无法序列化: {e}"))
-        })?;
+        let body_val = crate::common::serialize_request_body(&body)?;
         let req: ApiRequest<CreateObjectiveKeyResultResponse> =
             ApiRequest::post(path).body(body_val);
         Transport::request_typed(req, &self.config, Some(option), "在目标下创建关键结果").await

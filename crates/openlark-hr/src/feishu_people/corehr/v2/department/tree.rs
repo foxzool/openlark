@@ -150,12 +150,7 @@ impl TreeRequestBuilder {
             .query("page_size", self.page_size)
             .query_opt("page_token", self.page_token)
             .query_opt("department_id_type", self.department_id_type)
-            .body(serde_json::to_value(&self.body).map_err(|e| {
-                openlark_core::error::validation_error(
-                    "请求体序列化失败",
-                    format!("无法序列化请求参数: {e}"),
-                )
-            })?);
+            .body(crate::common::serialize_request_body(&self.body)?);
 
         // 发送请求
         Transport::request_typed(

@@ -64,12 +64,7 @@ impl PatchRequest {
         let request_body = PatchRequestBody {
             status: self.status,
         };
-        let request = request.body(serde_json::to_value(&request_body).map_err(|e| {
-            openlark_core::error::validation_error(
-                "请求体序列化失败",
-                format!("无法序列化请求参数: {e}"),
-            )
-        })?);
+        let request = request.body(crate::common::serialize_request_body(&request_body)?);
 
         // 3. 发送请求
         Transport::request_typed(

@@ -52,14 +52,8 @@ impl CombinedUpdateRequest {
         validate_required!(self.request_body.talent_id.trim(), "人才 ID 不能为空");
 
         let api_endpoint = HireApiV1::TalentCombinedUpdate;
-        let request = ApiRequest::<CombinedUpdateResponse>::post(api_endpoint.to_url()).body(
-            serde_json::to_value(&self.request_body).map_err(|e| {
-                openlark_core::error::validation_error(
-                    "请求体序列化失败",
-                    format!("无法序列化请求参数: {e}"),
-                )
-            })?,
-        );
+        let request = ApiRequest::<CombinedUpdateResponse>::post(api_endpoint.to_url())
+            .body(crate::common::serialize_request_body(&self.request_body)?);
 
         Transport::request_typed(
             request,
