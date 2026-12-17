@@ -141,3 +141,21 @@ mod offline_sixty_fourth_unit {
         assert_eq!(BotCountdownAction::CloseWindow.as_str(), "close_window");
     }
 }
+
+#[cfg(test)]
+mod offline_seventy_third_unit {
+    use super::*;
+
+    #[test]
+    fn unit73_countdown_set_label_and_valid_body() {
+        assert_eq!(BotCountdownAction::Set.as_str(), "set");
+        validate_countdown_body(&BotCountdownBody {
+            meeting_id: "om_unit73".to_string(),
+            action: "set".to_string(),
+            duration: Some("5".to_string()),
+            need_play_audio_at_end: None,
+            reminder_before_end: None,
+        })
+        .expect("valid set body");
+    }
+}

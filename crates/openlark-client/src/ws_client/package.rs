@@ -128,4 +128,12 @@ mod tests {
         assert!(buffer.parts[0].is_none());
         assert_eq!(buffer.received, 0);
     }
+
+    #[test]
+    fn unit73_insert_part_counts_a_new_sequence() {
+        let mut buffer = FramePackageBuffer::new(2);
+        buffer.insert_part(0, b"first".to_vec());
+        assert_eq!(buffer.parts[0].as_deref(), Some(b"first".as_slice()));
+        assert_eq!(buffer.received, 1);
+    }
 }
