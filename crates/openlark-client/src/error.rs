@@ -730,4 +730,15 @@ mod offline_fifty_first_unit {
         assert!(report.contains("上下文信息"));
         assert!(report.contains("发生时间"));
     }
+
+    #[test]
+    fn unit96_detailed_report_omits_missing_timestamp() {
+        let error = validation_error("email", "邮箱格式不正确").map_context(|ctx| {
+            ctx.clear_timestamp();
+        });
+        assert!(error.context().timestamp().is_none());
+        let report = ErrorAnalyzer::new(&error).detailed_report();
+        assert!(report.contains("错误分析报告"));
+        assert!(!report.contains("发生时间"));
+    }
 }

@@ -141,6 +141,14 @@ impl ErrorContext {
         self.timestamp
     }
 
+    /// 清除错误发生时间戳
+    ///
+    /// 用于测试或刻意省略时间信息的场景（例如脱敏日志）。
+    pub fn clear_timestamp(&mut self) -> &mut Self {
+        self.timestamp = None;
+        self
+    }
+
     /// 清空所有上下文信息
     /// 清空所有上下文信息
     pub fn clear_context(&mut self) {
