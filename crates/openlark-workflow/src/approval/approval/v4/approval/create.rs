@@ -11,8 +11,6 @@ use openlark_core::{
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-use crate::common::api_utils::request_serialization_error;
-
 use crate::approval::approval::v4::models::{ApprovalCreateViewerV4, I18nResourceV4};
 
 /// 审批定义表单（approval_form）
@@ -266,8 +264,7 @@ impl CreateApprovalRequestV4 {
         let api_endpoint = crate::common::api_endpoints::ApprovalApiV4::ApprovalCreate;
         let mut request = ApiRequest::<CreateApprovalResponseV4>::post(api_endpoint.to_url());
 
-        let body_json = serde_json::to_value(&self.body)
-            .map_err(|e| request_serialization_error("创建审批定义", e))?;
+        let body_json = crate::common::serialize_request_body_as("创建审批定义", &self.body)?;
 
         request = request.body(body_json);
 

@@ -12,7 +12,6 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 use crate::approval::approval::v4::models::{ApprovalCreateViewerV4, I18nResourceV4};
-use crate::common::api_utils::request_serialization_error;
 
 /// 三方审批相关信息（approval_create_external）
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -185,8 +184,7 @@ impl CreateExternalApprovalRequestV4 {
         let mut request =
             ApiRequest::<CreateExternalApprovalResponseV4>::post(api_endpoint.to_url());
 
-        let body_json = serde_json::to_value(&self.body)
-            .map_err(|e| request_serialization_error("创建三方审批定义", e))?;
+        let body_json = crate::common::serialize_request_body_as("创建三方审批定义", &self.body)?;
 
         request = request.body(body_json);
 

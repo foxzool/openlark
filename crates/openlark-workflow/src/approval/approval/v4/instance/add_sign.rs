@@ -11,8 +11,6 @@ use openlark_core::{
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-use crate::common::api_utils::request_serialization_error;
-
 /// 审批任务加签请求体（v4）
 #[derive(Debug, Clone, Serialize, Default)]
 pub struct AddSignBodyV4 {
@@ -132,8 +130,7 @@ impl AddSignRequestV4 {
         let api_endpoint = crate::common::api_endpoints::ApprovalApiV4::InstanceAddSign;
         let mut request = ApiRequest::<AddSignResponseV4>::post(api_endpoint.to_url());
 
-        let body_json = serde_json::to_value(&self.body)
-            .map_err(|e| request_serialization_error("审批任务加签", e))?;
+        let body_json = crate::common::serialize_request_body_as("审批任务加签", &self.body)?;
 
         request = request.body(body_json);
 

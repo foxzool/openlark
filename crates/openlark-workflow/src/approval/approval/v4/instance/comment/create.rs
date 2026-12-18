@@ -11,8 +11,6 @@ use openlark_core::{
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-use crate::common::api_utils::request_serialization_error;
-
 /// 评论中艾特人信息（comment_at_info）
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct CommentAtInfoV4 {
@@ -133,8 +131,7 @@ impl CreateInstanceCommentRequestV4 {
         let mut request =
             ApiRequest::<CreateInstanceCommentResponseV4>::post(api_endpoint.to_url());
 
-        let body_json = serde_json::to_value(&self.body)
-            .map_err(|e| request_serialization_error("创建评论", e))?;
+        let body_json = crate::common::serialize_request_body_as("创建评论", &self.body)?;
 
         request = request.body(body_json);
 

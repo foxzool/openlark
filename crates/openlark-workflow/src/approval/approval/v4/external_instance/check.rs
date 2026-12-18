@@ -11,8 +11,6 @@ use openlark_core::{
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-use crate::common::api_utils::request_serialization_error;
-
 /// 校验的任务信息（external_instance_task）
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ExternalInstanceCheckTaskV4 {
@@ -93,8 +91,7 @@ impl CheckExternalInstanceRequestV4 {
         let mut request =
             ApiRequest::<CheckExternalInstanceResponseV4>::post(api_endpoint.to_url());
 
-        let body_json = serde_json::to_value(&self.body)
-            .map_err(|e| request_serialization_error("校验三方审批实例", e))?;
+        let body_json = crate::common::serialize_request_body_as("校验三方审批实例", &self.body)?;
 
         request = request.body(body_json);
 

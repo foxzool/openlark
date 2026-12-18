@@ -12,7 +12,6 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 use crate::approval::approval::v4::models::I18nResourceV4;
-use crate::common::api_utils::request_serialization_error;
 
 /// 发起人自选审批人节点（node_approver）
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -255,8 +254,7 @@ impl CreateInstanceRequestV4 {
         let api_endpoint = crate::common::api_endpoints::ApprovalApiV4::InstanceCreate;
         let mut request = ApiRequest::<CreateInstanceResponseV4>::post(api_endpoint.to_url());
 
-        let body_json = serde_json::to_value(&self.body)
-            .map_err(|e| request_serialization_error("创建审批实例", e))?;
+        let body_json = crate::common::serialize_request_body_as("创建审批实例", &self.body)?;
 
         request = request.body(body_json);
 

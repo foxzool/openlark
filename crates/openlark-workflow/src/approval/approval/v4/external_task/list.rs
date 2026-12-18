@@ -10,8 +10,6 @@ use openlark_core::{
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-use crate::common::api_utils::request_serialization_error;
-
 /// 三方审批实例下的审批任务（external_task_item）
 #[derive(Debug, Clone, Deserialize, Default)]
 pub struct ExternalTaskItemV4 {
@@ -178,8 +176,8 @@ impl ListExternalTaskRequestV4 {
             request = request.query("page_token", page_token);
         }
 
-        let body_json = serde_json::to_value(&self.body)
-            .map_err(|e| request_serialization_error("获取三方审批任务状态", e))?;
+        let body_json =
+            crate::common::serialize_request_body_as("获取三方审批任务状态", &self.body)?;
 
         request = request.body(body_json);
 

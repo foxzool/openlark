@@ -11,8 +11,6 @@ use openlark_core::{
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-use crate::common::api_utils::request_serialization_error;
-
 /// 预览审批流程请求体（v4）
 #[derive(Debug, Clone, Serialize, Default)]
 pub struct PreviewInstanceBodyV4 {
@@ -158,8 +156,7 @@ impl PreviewInstanceRequestV4 {
             request = request.query("user_id_type", user_id_type);
         }
 
-        let body_json = serde_json::to_value(&self.body)
-            .map_err(|e| request_serialization_error("预览审批流程", e))?;
+        let body_json = crate::common::serialize_request_body_as("预览审批流程", &self.body)?;
 
         request = request.body(body_json);
 

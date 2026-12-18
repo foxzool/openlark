@@ -12,7 +12,6 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 use crate::approval::approval::v4::models::I18nResourceV4;
-use crate::common::api_utils::request_serialization_error;
 
 /// 三方审批实例跳转链接（external_instance_link）
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -449,8 +448,7 @@ impl CreateExternalInstanceRequestV4 {
         let mut request =
             ApiRequest::<CreateExternalInstanceResponseV4>::post(api_endpoint.to_url());
 
-        let body_json = serde_json::to_value(&self.body)
-            .map_err(|e| request_serialization_error("同步三方审批实例", e))?;
+        let body_json = crate::common::serialize_request_body_as("同步三方审批实例", &self.body)?;
 
         request = request.body(body_json);
 
