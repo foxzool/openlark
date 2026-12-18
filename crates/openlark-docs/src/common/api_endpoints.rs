@@ -275,6 +275,42 @@ pub use minutes::MinutesApiV1;
 pub const LINGO_API_V1: &str = "/open-apis/lingo/v1";
 
 #[cfg(test)]
+mod offline_unit123_none_tokens {
+    use super::*;
+    use openlark_core::api::{ApiRequest, HttpMethod};
+    use openlark_core::constants::AccessTokenType;
+
+    struct NoAuthEndpoint;
+
+    impl CatalogEndpoint for NoAuthEndpoint {
+        fn to_url(&self) -> String {
+            "/open-apis/unit123/none".into()
+        }
+
+        fn method(&self) -> HttpMethod {
+            HttpMethod::Get
+        }
+
+        fn supported_access_token_types(&self) -> Option<Vec<AccessTokenType>> {
+            None
+        }
+    }
+
+    #[test]
+    fn unit123_none_tokens_skips_with_supported_access_token_types() {
+        // 覆盖 CatalogEndpoint::to_request_with_url 的 None 分支。
+        let req: ApiRequest<()> = NoAuthEndpoint.to_request();
+        assert_eq!(req.method(), &HttpMethod::Get);
+        assert_eq!(req.api_path(), "/open-apis/unit123/none");
+        // None 时 getter 仍回退到默认 User+Tenant，不走 with_supported。
+        assert_eq!(
+            req.supported_access_token_types(),
+            vec![AccessTokenType::User, AccessTokenType::Tenant]
+        );
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::common::api_endpoints::test_support::catalog_semantics_snapshot;

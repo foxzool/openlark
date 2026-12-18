@@ -107,12 +107,8 @@ pub(crate) fn assemble_frame(
         return None;
     }
 
-    // is_complete 已对 entry 判真，remove 必然命中；勿用空 buffer 兜底掩盖逻辑错误
-    let Some(buffer) = buffers.remove(msg_id) else {
-        error!("分包缓存丢失（message_id={msg_id}），放弃本帧");
-        return None;
-    };
-
+    // is_complete 已对 entry 判真，remove 必然命中。
+    let buffer = buffers.remove(msg_id)?;
     frame.payload = Some(buffer.combine());
     Some(frame)
 }
