@@ -9,4 +9,5 @@ pub(crate) mod message_card;
 pub mod models;
 
 pub(crate) mod serialize_body;
+#[cfg(feature = "im")]
 pub(crate) use serialize_body::serialize_request_body;

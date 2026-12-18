@@ -1,15 +1,14 @@
 //! 请求体序列化 helper（离线可注入失败臂）。
 
-use openlark_core::SDKResult;
-use openlark_core::error::serialization_error;
-use serde::Serialize;
-use serde_json::Value;
-
 /// 将请求体序列化为 JSON Value；`message` 保留历史 serialization_error 文案。
-pub(crate) fn serialize_request_body<T: Serialize>(
+///
+/// 仅 `baike` / `lingo` / `bitable` 调用站点与离线测试需要；`--no-default-features` 下不编入。
+#[cfg(any(feature = "baike", feature = "lingo", feature = "bitable", test))]
+pub(crate) fn serialize_request_body<T: serde::Serialize>(
     message: &'static str,
     body: &T,
-) -> SDKResult<Value> {
+) -> openlark_core::SDKResult<serde_json::Value> {
+    use openlark_core::error::serialization_error;
     serde_json::to_value(body).map_err(|e| serialization_error(message, Some(e)))
 }
 

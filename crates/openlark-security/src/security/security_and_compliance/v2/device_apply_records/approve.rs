@@ -6,8 +6,8 @@
 //! body 仅一个必填字段 `{is_approved: boolean}`。
 
 use openlark_core::{
-    SDKResult, api::ApiRequest, config::Config, constants::AccessTokenType,
-    error::validation_error, http::Transport, req_option::RequestOption, validate_required,
+    SDKResult, api::ApiRequest, config::Config, constants::AccessTokenType, http::Transport,
+    req_option::RequestOption, validate_required,
 };
 use serde::{Deserialize, Serialize};
 
@@ -72,10 +72,10 @@ impl ApproveDeviceApplyRecordRequest {
             self.device_apply_record_id
         );
         let req: ApiRequest<serde_json::Value> = ApiRequest::put(&path)
-            .body(
-                serde_json::to_value(self.body)
-                    .map_err(|e| validation_error("审批设备申报", format!("序列化失败: {e}")))?,
-            )
+            .body(crate::common::serialize_request_body(
+                "审批设备申报",
+                &self.body,
+            )?)
             .with_supported_access_token_types(vec![AccessTokenType::Tenant]);
 
         Transport::request_typed(req, &self.config, Some(option), "审批设备申报").await

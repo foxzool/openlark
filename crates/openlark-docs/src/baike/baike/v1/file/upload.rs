@@ -219,10 +219,17 @@ mod offline_thirteenth_unit {
                 .is_err()
         );
         assert!(
-            UploadFileRequest::new(blank, "icon.png", vec![1u8; 1024])
+            UploadFileRequest::new(blank.clone(), "icon.png", vec![1u8; 1024])
                 .execute()
                 .await
                 .is_err()
+        );
+        assert!(
+            UploadFileRequest::new(blank, "icon.png", vec![1u8; 10 * 1024 * 1024 + 1])
+                .execute()
+                .await
+                .is_err(),
+            "over 10MB should fail size validation"
         );
     }
 }

@@ -119,10 +119,10 @@ impl CreateVisitorRequest {
 
         let req: ApiRequest<serde_json::Value> = ApiRequest::post("/open-apis/acs/v1/visitors")
             .query_opt("user_id_type", self.user_id_type.as_ref())
-            .body(
-                serde_json::to_value(&self.body)
-                    .map_err(|e| validation_error("添加访客", format!("序列化失败: {e}")))?,
-            )
+            .body(crate::common::serialize_request_body(
+                "添加访客",
+                &self.body,
+            )?)
             .with_supported_access_token_types(vec![AccessTokenType::User]);
 
         Transport::request_typed(req, &self.config, Some(option), "添加访客").await

@@ -1,15 +1,14 @@
 //! 请求体序列化 helper（离线可注入失败臂）。
 
-use openlark_core::SDKResult;
-use openlark_core::error::validation_error;
-use serde::Serialize;
-use serde_json::Value;
-
 /// 将请求体序列化为 JSON Value；`operation` 保留历史 validation_error 操作名。
-pub(crate) fn serialize_request_body<T: Serialize>(
+///
+/// 仅 `v3` / `v4` 调用站点与离线测试需要；`--no-default-features` 下不编入。
+#[cfg(any(feature = "v3", feature = "v4", test))]
+pub(crate) fn serialize_request_body<T: serde::Serialize>(
     operation: &'static str,
     body: &T,
-) -> SDKResult<Value> {
+) -> openlark_core::SDKResult<serde_json::Value> {
+    use openlark_core::error::validation_error;
     serde_json::to_value(body)
         .map_err(|e| validation_error(operation, format!("请求体序列化失败: {e}")))
 }

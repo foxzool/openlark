@@ -25,4 +25,5 @@ pub mod types {
 }
 
 pub(crate) mod serialize_body;
+#[cfg(feature = "v1")]
 pub(crate) use serialize_body::serialize_request_body;
