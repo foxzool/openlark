@@ -249,8 +249,15 @@ mod offline_sixteenth_unit {
                 .is_err()
         );
         assert!(
-            SearchDepartmentsRequest::new(blank)
+            SearchDepartmentsRequest::new(blank.clone())
                 .page_size(51)
+                .execute(SearchDepartmentsBody::new("研发"))
+                .await
+                .is_err()
+        );
+        assert!(
+            SearchDepartmentsRequest::new(blank)
+                .page_size(0)
                 .execute(SearchDepartmentsBody::new("研发"))
                 .await
                 .is_err()

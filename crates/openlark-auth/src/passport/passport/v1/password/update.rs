@@ -191,3 +191,25 @@ mod unit85_password_update_without_user_id_type {
         assert!(!query.contains("user_id_type="), "{query}");
     }
 }
+
+#[cfg(test)]
+mod offline_unit118_password_validate {
+    use super::*;
+
+    #[tokio::test]
+    async fn unit118_empty_user_id_rejected() {
+        let config = Config::builder()
+            .app_id("a")
+            .app_secret("b")
+            .build();
+        let err = UpdatePasswordRequest::new(config)
+            .execute(UpdatePasswordBody {
+                user_id: String::new(),
+                password: Some("Abcd1234!".into()),
+                require_reset: None,
+            })
+            .await
+            .expect_err("empty user_id");
+        assert!(err.to_string().contains("user_id"), "{err}");
+    }
+}

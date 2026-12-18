@@ -202,3 +202,31 @@ mod unit85_countdown_close_window {
         assert!(sent.get("duration").is_none(), "{sent}");
     }
 }
+
+#[cfg(test)]
+mod offline_unit118_countdown_duration {
+    use super::*;
+
+    #[test]
+    fn unit118_set_requires_duration() {
+        let err = validate_countdown_body(&BotCountdownBody {
+            meeting_id: "om_u118".to_string(),
+            action: "set".to_string(),
+            duration: None,
+            need_play_audio_at_end: None,
+            reminder_before_end: None,
+        })
+        .expect_err("set without duration");
+        assert!(err.to_string().contains("duration"), "{err}");
+
+        let err = validate_countdown_body(&BotCountdownBody {
+            meeting_id: "om_u118".to_string(),
+            action: "prolong".to_string(),
+            duration: Some("  ".to_string()),
+            need_play_audio_at_end: None,
+            reminder_before_end: None,
+        })
+        .expect_err("prolong blank duration");
+        assert!(err.to_string().contains("duration"), "{err}");
+    }
+}

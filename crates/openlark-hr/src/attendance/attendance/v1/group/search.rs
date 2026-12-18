@@ -121,6 +121,15 @@ mod tests {
         let result = rt.block_on(request.execute());
         assert!(result.is_err());
     }
+
+    #[test]
+    fn unit118_blank_group_name_rejected() {
+        let request = SearchGroupRequest::new(TestConfigBuilder::new().build())
+            .group_name("  ".to_string());
+        let rt = tokio::runtime::Runtime::new().expect("创建 tokio runtime 失败");
+        let result = rt.block_on(request.execute());
+        assert!(result.is_err(), "whitespace-only group_name must fail validate_required(trim)");
+    }
     /// 端到端：Builder→execute→Transport→mock→assert 响应解析 + 实际请求形状。
     #[tokio::test]
     async fn test_attendance_v1_group_search_returns_data_on_success() {
