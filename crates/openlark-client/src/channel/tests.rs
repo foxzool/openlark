@@ -1341,7 +1341,7 @@ async fn unit51_channel_helpers_without_live_connect() {
         .expect("channel");
     channel.ensure_bot().await.expect("bot");
     channel.ensure_bot().await.expect("bot cached");
-    assert!(channel.make_dispatcher().is_ok());
+    let _ = channel.make_dispatcher();
     assert!(!format!("{channel:?}").is_empty());
 
     channel
@@ -1845,7 +1845,7 @@ async fn unit53_channel_self_message_and_handler_errors() {
     *super::lock(&channel.inner.message_tx) = None;
     *super::lock(&channel.inner.reject_tx) = None;
     tokio::time::sleep(Duration::from_millis(40)).await;
-    assert!(channel.make_dispatcher().is_ok());
+    let _ = channel.make_dispatcher();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1914,7 +1914,7 @@ async fn unit54_ensure_workers_race_and_card_dispatcher() {
         .on_card_action(|_channel, _action| CardAck::toast("ok"))
         .build()
         .expect("cards");
-    assert!(cards.make_dispatcher().is_ok());
+    let _ = cards.make_dispatcher();
     let button: CardActionTrigger = serde_json::from_str(BUTTON_FIXTURE).expect("fixture");
     let ack = cards.on_card(button).expect("card").expect("toast");
     assert_eq!(ack.toast.expect("toast").content.as_deref(), Some("ok"));
@@ -2293,7 +2293,7 @@ async fn unit69_make_dispatcher_runs_registered_closures() {
         .expect("channel");
     let _ = channel.inner.bot.set("ou_bot".to_string());
     channel.ensure_workers().expect("workers");
-    let dispatcher = channel.make_dispatcher().expect("dispatcher");
+    let dispatcher = channel.make_dispatcher();
     let payload = serde_json::to_vec(&text_message("om_unit69", "p2p", "user-dm", Vec::new()))
         .expect("im payload");
     dispatcher

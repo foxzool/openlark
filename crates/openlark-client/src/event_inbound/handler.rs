@@ -228,8 +228,9 @@ impl HttpEventInbound {
             ));
         }
 
+        // challenge 为 String，serde_json 序列化不会失败。
         let body = serde_json::to_vec(&json!({ "challenge": fuzzy.challenge }))
-            .map_err(|e| validation_error("challenge", format!("serialize failed: {e}")))?;
+            .expect("challenge serialize");
         Ok(HttpEventResponse::json_ok(body))
     }
 }

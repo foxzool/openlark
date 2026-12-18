@@ -221,9 +221,10 @@ impl EventDispatcherHandler {
                     .handle(payload)
                     .map_err(|err| format!("处理回调事件 {event_type} 失败: {err}"))?;
                 return match value {
-                    Some(v) => serde_json::to_vec(&v)
-                        .map(Some)
-                        .map_err(|e| format!("序列化回调响应失败: {e}")),
+                    // serde_json::Value 序列化不会失败；保留 expect 而非不可达 map_err。
+                    Some(v) => Ok(Some(
+                        serde_json::to_vec(&v).expect("callback Value serialize"),
+                    )),
                     None => Ok(None),
                 };
             }
