@@ -228,12 +228,16 @@ impl FrameHandler {
             "event" | "" => {
                 let response = Self::process_event(&payload, event_handler);
 
-                if let Some(biz_rt) = response.headers.get("biz_rt") {
-                    frame.headers.push(Header {
-                        key: "biz_rt".to_string(),
-                        value: biz_rt.clone(),
-                    });
-                }
+                // process_event 总会写入 biz_rt。
+                let biz_rt = response
+                    .headers
+                    .get("biz_rt")
+                    .cloned()
+                    .expect("process_event sets biz_rt");
+                frame.headers.push(Header {
+                    key: "biz_rt".to_string(),
+                    value: biz_rt,
+                });
 
                 frame.payload = Some(encode_event_ack_payload(&response));
 

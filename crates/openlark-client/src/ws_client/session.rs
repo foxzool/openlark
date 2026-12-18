@@ -327,9 +327,10 @@ where
                 tokio::select! {
                     permit = job_tx.reserve(), if need_reserve => {
                         let permit = permit_or_worker_gone(permit)?;
-                        if dispatch_reserved_outbox(&mut self.pending_outbox, permit) {
-                            self.note_job_enqueued();
-                        }
+                        // need_reserve 已保证 outbox 非空，pop 必然成功。
+                        let sent = dispatch_reserved_outbox(&mut self.pending_outbox, permit);
+                        debug_assert!(sent, "need_reserve implies nonempty outbox");
+                        self.note_job_enqueued();
                     }
                     item = self.stream.next(), if stream_open && !self.state.is_closed() => {
                         match item.transpose() {
