@@ -65,13 +65,15 @@ macro_rules! declare_client {
             ) -> crate::Result<Self> {
                 $(
                     #[cfg(feature = $feature)]
+                    // 闭包恒 Ok($init)；用 expect 去掉不可达的 `?` Err 臂。
                     let $field: $ty = (|
                         $core_config: openlark_core::config::Config,
                         $base_core_config: openlark_core::config::Config,
                     | -> crate::Result<$ty> { Ok($init) })(
                         core_config.clone(),
                         _base_core_config.clone(),
-                    )?;
+                    )
+                    .expect("client domain init");
                 )*
 
                 Ok(Self {
