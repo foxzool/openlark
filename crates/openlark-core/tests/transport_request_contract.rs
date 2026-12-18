@@ -1164,3 +1164,18 @@ fn unit67_contract_response_types_round_trip_serde() {
     let custom_err = serde_json::from_value::<CustomRaw>(encoded).expect_err("from_custom only");
     assert!(custom_err.to_string().contains("from_custom"));
 }
+
+#[tokio::test]
+async fn unit128_transport_rejects_multipart_json_array_body() {
+    let config = contract_config("https://open.feishu.cn");
+    let req = ApiRequest::<ContractData>::post("https://open.feishu.cn/open-apis/unit128/upload")
+        .file_content(b"abc".to_vec())
+        .json_body(&serde_json::json!(["not", "object"]));
+    let err = Transport::<ContractData>::request(req, &config, None)
+        .await
+        .expect_err("non-object multipart");
+    assert!(
+        err.to_string().contains("Invalid form data") || format!("{err:?}").contains("form"),
+        "{err:?}"
+    );
+}

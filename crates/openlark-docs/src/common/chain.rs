@@ -1049,6 +1049,20 @@ mod tests {
 
         assert_eq!(full.to_string(), "bytes=0-1023");
         assert_eq!(tail.to_string(), "bytes=2048-");
+        assert_eq!(tail.to_header_value(), "bytes=2048-");
+    }
+
+    #[cfg(feature = "ccm-core")]
+    #[test]
+    fn unit128_sheet_range_expr_without_end_and_empty_part() {
+        let single = SheetRange::from_range_expr("sheet_001", "A1").expect("single cell");
+        assert_eq!(single.range_expr(), "A1");
+        let err = SheetRange::from_range_expr("sheet_001", "  ").expect_err("empty range");
+        assert!(
+            err.to_string().contains("range_expr") || format!("{err:?}").contains("range_expr")
+        );
+        let err = SheetRange::from_range_expr("", "A1").expect_err("empty sheet");
+        let _ = err;
     }
 
     #[cfg(feature = "ccm-core")]
@@ -1076,6 +1090,9 @@ mod tests {
     fn test_wiki_node_path_parses_segments() {
         let path = WikiNodePath::parse("/产品文档/发布计划/周报/").unwrap();
 
+        assert!(WikiNodePath::parse("").is_err());
+        assert!(WikiNodePath::parse("///").is_err());
+        assert!(WikiNodePath::new(vec!["  ".to_string()]).is_err());
         assert_eq!(
             path.segments(),
             &vec![

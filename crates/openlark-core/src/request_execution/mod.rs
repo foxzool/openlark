@@ -726,6 +726,24 @@ mod offline_fifty_first_unit {
             .expect_err("multipart body");
         assert!(!err.to_string().is_empty());
     }
+
+    #[tokio::test]
+    async fn unit128_multipart_build_rejects_json_array_body() {
+        let config = cfg("https://open.feishu.cn");
+        let option = RequestOption::default();
+        let mut req = ApiRequest::<()>::post("https://open.feishu.cn/open-apis/test")
+            .file_content(b"abc".to_vec())
+            .body(crate::api::RequestData::Json(serde_json::json!([
+                "not", "object"
+            ])));
+        let err = UnifiedRequestBuilder::build(&mut req, AccessTokenType::None, &config, &option)
+            .await
+            .expect_err("non-object multipart");
+        assert!(
+            err.to_string().contains("Invalid form data") || format!("{err:?}").contains("form"),
+            "{err:?}"
+        );
+    }
 }
 
 #[cfg(test)]

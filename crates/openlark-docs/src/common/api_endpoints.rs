@@ -62,14 +62,14 @@ pub trait CatalogEndpoint {
             HttpMethod::Put => ApiRequest::put(url),
             HttpMethod::Delete => ApiRequest::delete(url),
             HttpMethod::Patch => ApiRequest::patch(url),
-            _ => unreachable!(
-                "CatalogEndpoint encountered unknown HttpMethod variant — this should never happen"
-            ),
+            HttpMethod::Head => ApiRequest::head(url),
+            HttpMethod::Options => ApiRequest::options(url),
         };
-        match self.supported_access_token_types() {
-            Some(tokens) => req.with_supported_access_token_types(tokens),
-            None => req,
-        }
+        // None 与 getter 回退一致：默认同时声明 User + Tenant。
+        let tokens = self
+            .supported_access_token_types()
+            .unwrap_or_else(|| vec![AccessTokenType::User, AccessTokenType::Tenant]);
+        req.with_supported_access_token_types(tokens)
     }
 }
 
@@ -765,8 +765,28 @@ mod offline_seventy_eighth_unit {
     }
 
     #[test]
-    #[should_panic(expected = "CatalogEndpoint encountered unknown HttpMethod variant")]
-    fn unit78_catalog_rejects_head_method() {
-        let _: ApiRequest<()> = HeadEndpoint.to_request();
+    fn unit78_catalog_builds_head_method() {
+        let req: ApiRequest<()> = HeadEndpoint.to_request();
+        assert_eq!(req.method(), &HttpMethod::Head);
+        assert_eq!(req.api_path(), "/open-apis/unit78/head");
+    }
+
+    struct OptionsEndpoint;
+
+    impl CatalogEndpoint for OptionsEndpoint {
+        fn to_url(&self) -> String {
+            "/open-apis/unit128/options".to_string()
+        }
+
+        fn method(&self) -> HttpMethod {
+            HttpMethod::Options
+        }
+    }
+
+    #[test]
+    fn unit128_catalog_builds_options_method() {
+        let req: ApiRequest<()> = OptionsEndpoint.to_request();
+        assert_eq!(req.method(), &HttpMethod::Options);
+        assert_eq!(req.api_path(), "/open-apis/unit128/options");
     }
 }

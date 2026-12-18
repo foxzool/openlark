@@ -104,6 +104,30 @@ fn handler_outcome_from_join(
     joined.unwrap_or_else(|_| Err(WsClientError::HandlerPanicked))
 }
 
+/// 在 blocking worker 内执行 handler，并把 panic 映射为 `HandlerPanicked`。
+fn catch_handler_panic(frame: Frame, handler: &EventDispatcherHandler) -> HandlerOutcome {
+    match std::panic::catch_unwind(AssertUnwindSafe(|| {
+        FrameHandler::handle_data_frame(frame, handler)
+    })) {
+        Ok(opt) => Ok(opt),
+        Err(_) => Err(WsClientError::HandlerPanicked),
+    }
+}
+
+/// outcome 通道已关闭时结束 worker 循环。
+fn outcome_channel_closed<E>(sent: Result<(), E>) -> bool {
+    sent.is_err()
+}
+
+/// 非泛型入队：Closed/Full 与 `Session<S>` 实例化无关，避免 TLS 副本漏臂。
+fn try_send_job(job_tx: &mpsc::Sender<Frame>, frame: Frame) -> Result<(), TrySendToWorker> {
+    match job_tx.try_send(frame) {
+        Ok(()) => Ok(()),
+        Err(mpsc::error::TrySendError::Full(frame)) => Err(TrySendToWorker::Full(Box::new(frame))),
+        Err(mpsc::error::TrySendError::Closed(_)) => Err(TrySendToWorker::Closed),
+    }
+}
+
 /// `mpsc::reserve` 失败（receiver 已丢）→ `WorkerGone`。
 fn permit_or_worker_gone<T>(reserved: Result<T, mpsc::error::SendError<()>>) -> WsClientResult<T> {
     reserved.map_err(|_| WsClientError::InvalidStateTransition {
@@ -251,15 +275,12 @@ where
         job_tx: &mpsc::Sender<Frame>,
         frame: Frame,
     ) -> Result<(), TrySendToWorker> {
-        match job_tx.try_send(frame) {
+        match try_send_job(job_tx, frame) {
             Ok(()) => {
                 self.note_job_enqueued();
                 Ok(())
             }
-            Err(mpsc::error::TrySendError::Full(frame)) => {
-                Err(TrySendToWorker::Full(Box::new(frame)))
-            }
-            Err(mpsc::error::TrySendError::Closed(_)) => Err(TrySendToWorker::Closed),
+            Err(err) => Err(err),
         }
     }
 
@@ -297,17 +318,9 @@ where
             while let Some(frame) = job_rx.recv().await {
                 let handler = worker_handler.clone();
                 let outcome = handler_outcome_from_join(
-                    tokio::task::spawn_blocking(move || {
-                        match std::panic::catch_unwind(AssertUnwindSafe(|| {
-                            FrameHandler::handle_data_frame(frame, &handler)
-                        })) {
-                            Ok(opt) => Ok(opt),
-                            Err(_) => Err(WsClientError::HandlerPanicked),
-                        }
-                    })
-                    .await,
+                    tokio::task::spawn_blocking(move || catch_handler_panic(frame, &handler)).await,
                 );
-                if outcome_tx.send(outcome).await.is_err() {
+                if outcome_channel_closed(outcome_tx.send(outcome).await) {
                     break;
                 }
             }
@@ -1200,6 +1213,69 @@ mod offline_unit97 {
             }
         ));
         assert_eq!(permit_or_worker_gone(Ok(7)).expect("ok permit"), 7);
+    }
+
+    #[test]
+    fn unit128_non_generic_helpers_cover_panic_closed_and_outcome() {
+        let frame = Frame {
+            seq_id: 128,
+            log_id: 1,
+            service: 1,
+            method: 1,
+            headers: vec![],
+            payload_encoding: None,
+            payload_type: None,
+            payload: Some(br#"{"ok":true}"#.to_vec()),
+            log_id_new: None,
+        };
+        let handler = EventDispatcherHandler::builder().build();
+        let ok = catch_handler_panic(frame.clone(), &handler);
+        assert!(ok.is_ok());
+
+        struct Boom;
+        impl super::super::dispatcher::EventHandler for Boom {
+            fn handle(
+                &self,
+                _payload: &[u8],
+            ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+                panic!("unit128 handler panic");
+            }
+        }
+        let boom_handler = EventDispatcherHandler::builder()
+            .register_raw("im.message.receive_v1", Boom)
+            .expect("register boom");
+        let boom_frame = Frame {
+            seq_id: 129,
+            log_id: 1,
+            service: 1,
+            method: FRAME_METHOD_DATA,
+            headers: vec![lark_websocket_protobuf::pbbp2::Header {
+                key: "type".to_string(),
+                value: "event".to_string(),
+            }],
+            payload_encoding: None,
+            payload_type: None,
+            payload: Some(
+                br#"{"schema":"2.0","header":{"event_type":"im.message.receive_v1"},"event":{}}"#
+                    .to_vec(),
+            ),
+            log_id_new: None,
+        };
+        let mapped = catch_handler_panic(boom_frame, &boom_handler.build());
+        assert!(matches!(mapped, Err(WsClientError::HandlerPanicked)));
+
+        let (tx, rx) = mpsc::channel::<HandlerOutcome>(1);
+        drop(rx);
+        assert!(outcome_channel_closed(tx.try_send(Ok(None))));
+        let (tx_ok, _rx_ok) = mpsc::channel::<HandlerOutcome>(1);
+        assert!(!outcome_channel_closed(tx_ok.try_send(Ok(None))));
+
+        let (job_tx, job_rx) = mpsc::channel::<Frame>(1);
+        drop(job_rx);
+        assert!(matches!(
+            try_send_job(&job_tx, frame),
+            Err(TrySendToWorker::Closed)
+        ));
     }
 }
 

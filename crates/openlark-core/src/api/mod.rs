@@ -204,6 +204,40 @@ impl<R> ApiRequest<R> {
         }
     }
 
+    /// 创建 HEAD 请求
+    pub fn head(url: impl Into<String>) -> Self {
+        Self {
+            method: HttpMethod::Head,
+            url: url.into(),
+            headers: HashMap::new(),
+            query: HashMap::new(),
+            query_multi: Vec::new(),
+            body: None,
+            file: None,
+            file_part_name: None,
+            timeout: None,
+            supported_access_token_types: None,
+            _phantom: std::marker::PhantomData,
+        }
+    }
+
+    /// 创建 OPTIONS 请求
+    pub fn options(url: impl Into<String>) -> Self {
+        Self {
+            method: HttpMethod::Options,
+            url: url.into(),
+            headers: HashMap::new(),
+            query: HashMap::new(),
+            query_multi: Vec::new(),
+            body: None,
+            file: None,
+            file_part_name: None,
+            timeout: None,
+            supported_access_token_types: None,
+            _phantom: std::marker::PhantomData,
+        }
+    }
+
     /// 添加单个请求头
     pub fn header<K, V>(mut self, key: K, value: V) -> Self
     where
