@@ -34,3 +34,14 @@ impl ApiResponseTrait for CreateImageResponse {
         ResponseFormat::Data
     }
 }
+
+#[cfg(test)]
+mod offline_unit119_image_type {
+    use super::*;
+
+    #[test]
+    fn unit119_image_type_as_str() {
+        assert_eq!(ImageType::Message.as_str(), "message");
+        assert_eq!(ImageType::Avatar.as_str(), "avatar");
+    }
+}

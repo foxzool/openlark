@@ -251,3 +251,32 @@ mod offline_forty_seventh_unit {
         assert!(err.to_string().contains("UTF-8") || err.to_string().contains("utf"));
     }
 }
+
+#[cfg(test)]
+mod offline_unit119_oauth_endpoint {
+    use super::*;
+    use openlark_core::constants::FEISHU_BASE_URL;
+
+    #[test]
+    fn unit119_oauth_endpoint_rejects_bad_scheme_and_path() {
+        assert!(
+            resolve_oauth_endpoint(FEISHU_BASE_URL, Some("ftp://accounts.example.test")).is_err()
+        );
+        assert!(
+            resolve_oauth_endpoint(FEISHU_BASE_URL, Some("https://accounts.example.test/oauth"))
+                .is_err()
+        );
+        assert!(
+            resolve_oauth_endpoint(
+                FEISHU_BASE_URL,
+                Some("https://user:pass@accounts.example.test")
+            )
+            .is_err()
+        );
+        assert!(
+            resolve_oauth_endpoint(FEISHU_BASE_URL, Some("https://accounts.example.test?x=1"))
+                .is_err()
+        );
+        assert!(ensure_client_assertion_endpoint("https://custom.example", None).is_err());
+    }
+}

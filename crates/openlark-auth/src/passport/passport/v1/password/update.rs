@@ -198,10 +198,7 @@ mod offline_unit118_password_validate {
 
     #[tokio::test]
     async fn unit118_empty_user_id_rejected() {
-        let config = Config::builder()
-            .app_id("a")
-            .app_secret("b")
-            .build();
+        let config = Config::builder().app_id("a").app_secret("b").build();
         let err = UpdatePasswordRequest::new(config)
             .execute(UpdatePasswordBody {
                 user_id: String::new(),
