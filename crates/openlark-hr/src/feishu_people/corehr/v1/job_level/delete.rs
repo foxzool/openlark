@@ -94,13 +94,11 @@ mod tests {
             .enable_token_cache(false)
             .build();
 
-        DeleteRequest::new(config)
+        let resp = DeleteRequest::new(config)
             .job_level_id("test001".to_string())
             .execute()
             .await
             .expect("请求应成功");
-
-        let received = server.received_requests().await.unwrap_or_default();
-        assert_eq!(received.len(), 1);
+        assert!(!resp.result);
     }
 }

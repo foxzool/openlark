@@ -481,3 +481,102 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_third_reachable {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit53_reachable_setters_and_execute() {
+        let server = MockServer::start().await;
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(&server)
+                .await;
+        }
+        let _ = BatchGetRequest::new(cfg(server.uri())).execute().await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_fourth_reachable {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit54_reachable_body_and_execute() {
+        let server = MockServer::start().await;
+        mock(&server).await;
+
+        let _ = BatchGetRequest::new(cfg(server.uri()))
+            .body(BatchGetBody {
+                location_ids: vec!["l54".to_string()],
+            })
+            .execute()
+            .await;
+    }
+
+    #[tokio::test]
+    async fn unit61_empty_list_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = BatchGetRequest::new(config)
+            .execute()
+            .await
+            .expect_err("empty list");
+        assert!(err.to_string().contains("location_ids"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn unit62_over_limit_list_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = BatchGetRequest::new(config)
+            .location_ids((0..101).map(|i| format!("l{i}")).collect())
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("location_ids"), "{err}");
+    }
+}

@@ -144,3 +144,44 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod unit84_external_application_without_body {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit84_external_application_without_body() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/hire/v1/external_applications"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "ok",
+                "data": {
+                    "external_application": {
+                        "id": "ea084",
+                        "job_title": "高级Java"
+                    }
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = CreateRequest::new(config)
+            .execute()
+            .await
+            .expect("external application without body");
+        let application = resp.external_application.expect("external_application");
+        assert_eq!(application.id.as_deref(), Some("ea084"));
+        assert_eq!(application.job_title.as_deref(), Some("高级Java"));
+        let received = server.received_requests().await.unwrap_or_default();
+        assert!(received[0].body.is_empty());
+    }
+}

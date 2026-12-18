@@ -159,3 +159,98 @@ mod tests {
         assert!(request3.file_type.is_empty());
     }
 }
+
+#[cfg(test)]
+mod offline_twentieth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_drive_comment_get_execute_and_validation() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(
+            get_comment(GetCommentRequest::new("", "c1", "docx"), &config, None)
+                .await
+                .is_err()
+        );
+        assert!(
+            get_comment(GetCommentRequest::new("tok", "", "docx"), &config, None)
+                .await
+                .is_err()
+        );
+        assert!(
+            get_comment(GetCommentRequest::new("tok", "c1", ""), &config, None)
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(r"^/open-apis/drive/v1/files/tok/comments/c1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "comment_id": "c1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        get_comment(
+            GetCommentRequest::new("tok", "c1", "docx").user_id_type("open_id"),
+            &config,
+            Some(openlark_core::req_option::RequestOption::default()),
+        )
+        .await
+        .expect("get comment");
+    }
+}
+
+#[cfg(test)]
+mod unit85_comment_get_without_user_id_type {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit85_comment_get_without_user_id_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(
+                r"^/open-apis/drive/v1/files/tok085/comments/c085",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "comment_id": "c085", "user_id": "ou_085" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let comment = get_comment(
+            GetCommentRequest::new("tok085", "c085", "docx"),
+            &config,
+            Some(openlark_core::req_option::RequestOption::default()),
+        )
+        .await
+        .expect("comment get without user_id_type");
+        assert_eq!(comment.comment_id.as_deref(), Some("c085"));
+        assert_eq!(comment.user_id.as_deref(), Some("ou_085"));
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(query.contains("file_type=docx"), "{query}");
+        assert!(!query.contains("user_id_type="), "{query}");
+    }
+}

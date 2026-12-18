@@ -143,3 +143,40 @@ mod tests {
         assert_eq!(request.user_id_type, Some(UserIdType::OpenId));
     }
 }
+
+#[cfg(test)]
+mod unit84_chat_get_without_user_id_type {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit84_chat_get_without_user_id_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/im/v1/chats/oc084"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "chat_id": "oc084", "name": "测试群" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let data = GetChatRequest::new(config)
+            .chat_id("oc084")
+            .execute()
+            .await
+            .expect("chat get without user_id_type");
+        assert_eq!(data["chat_id"], "oc084");
+        assert_eq!(data["name"], "测试群");
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("user_id_type="), "{query}");
+    }
+}

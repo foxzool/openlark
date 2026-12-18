@@ -189,3 +189,82 @@ mod tests {
         assert!(request2.file_type.is_empty());
     }
 }
+
+#[cfg(test)]
+mod offline_sixteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn replies() -> CreateCommentReplyList {
+        CreateCommentReplyList {
+            replies: vec![super::super::CreateCommentReply {
+                content: super::super::models::CommentContent { elements: vec![] },
+            }],
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_create_comment_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/drive/v1/files/file_token/comments"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "comment_id": "c1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        create_comment(
+            CreateCommentRequest::new("file_token", "docx", replies()).user_id_type("open_id"),
+            &config,
+            Some(openlark_core::req_option::RequestOption::default()),
+        )
+        .await
+        .expect("create comment");
+        create_comment(
+            CreateCommentRequest::new("file_token", "docx", replies()),
+            &config,
+            None,
+        )
+        .await
+        .expect("create comment plain");
+        let blank = Config::builder().app_id("a").app_secret("b").build();
+        assert!(
+            create_comment(
+                CreateCommentRequest::new(" ", "docx", replies()),
+                &blank,
+                None,
+            )
+            .await
+            .is_err()
+        );
+        assert!(
+            create_comment(
+                CreateCommentRequest::new("file_token", " ", replies()),
+                &blank,
+                None,
+            )
+            .await
+            .is_err()
+        );
+        assert!(
+            create_comment(
+                CreateCommentRequest::new(
+                    "file_token",
+                    "docx",
+                    CreateCommentReplyList { replies: vec![] },
+                ),
+                &blank,
+                None,
+            )
+            .await
+            .is_err()
+        );
+    }
+}

@@ -316,3 +316,65 @@ mod tests {
         assert!(response.page_token.is_none());
     }
 }
+
+#[cfg(test)]
+mod offline_twelfth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_view_records_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/drive/v1/files/file_token/view_records"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": {
+                    "items": [{
+                        "viewer_id": "ou",
+                        "name": "n",
+                        "avatar_url": "https://example.com",
+                        "last_view_time": "1"
+                    }],
+                    "has_more": false
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let listed = get_file_view_records(
+            GetFileViewRecordsRequest::new("file_token", "docx", 10)
+                .page_token("tok")
+                .viewer_id_type("open_id"),
+            &config,
+            Some(openlark_core::req_option::RequestOption::default()),
+        )
+        .await
+        .expect("view records");
+        assert_eq!(listed.items[0].viewer_id, "ou");
+        get_file_view_records(
+            GetFileViewRecordsRequest::new("file_token", "docx", 10),
+            &config,
+            None,
+        )
+        .await
+        .expect("view records plain");
+        let blank = Config::builder().app_id("a").app_secret("b").build();
+        for request in [
+            GetFileViewRecordsRequest::new("", "docx", 10),
+            GetFileViewRecordsRequest::new("file_token", "", 10),
+            GetFileViewRecordsRequest::new("file_token", "wiki_bad", 10),
+            GetFileViewRecordsRequest::new("file_token", "docx", 0),
+            GetFileViewRecordsRequest::new("file_token", "docx", 51),
+            GetFileViewRecordsRequest::new("file_token", "docx", 10).viewer_id_type("chat_id"),
+        ] {
+            assert!(get_file_view_records(request, &blank, None).await.is_err());
+        }
+    }
+}

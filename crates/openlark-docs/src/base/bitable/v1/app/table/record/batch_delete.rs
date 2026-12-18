@@ -224,6 +224,20 @@ mod tests {
         assert_eq!(request.record_ids.len(), 501);
     }
 
+    #[tokio::test]
+    async fn unit58_record_ids_over_limit_rejected() {
+        let config = Config::default();
+        let record_ids: Vec<String> = (0..501).map(|i| format!("rec{i}")).collect();
+        let err = BatchDeleteRecordRequest::new(config)
+            .app_token("app_token".to_string())
+            .table_id("table_id".to_string())
+            .record_ids(record_ids)
+            .execute()
+            .await
+            .expect_err("over 500");
+        assert!(err.to_string().contains("500"));
+    }
+
     #[test]
     fn test_record_ids_at_limit() {
         let config = Config::default();

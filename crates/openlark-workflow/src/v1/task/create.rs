@@ -189,9 +189,7 @@ impl CreateTaskRequestV1 {
         let api_endpoint = crate::common::api_endpoints::TaskApiV1::TaskCreate;
         let mut request = ApiRequest::<CreateTaskResponseV1>::post(api_endpoint.to_url());
 
-        let body_json = serde_json::to_value(&self.body).map_err(|e| {
-            openlark_core::error::validation_error("序列化请求体失败", e.to_string().as_str())
-        })?;
+        let body_json = crate::common::serialize_request_body(&self.body)?;
 
         request = request.body(body_json);
 
@@ -310,5 +308,68 @@ mod tests {
     fn test_task_api_v1_url() {
         let endpoint = crate::common::api_endpoints::TaskApiV1::TaskCreate;
         assert_eq!(endpoint.to_url(), "/open-apis/task/v1/tasks");
+    }
+}
+
+#[cfg(test)]
+mod offline_seventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_create_task_v1_setters_and_options() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/task/v1/tasks"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "task_guid": "task_1", "summary": "任务" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let created = CreateTaskRequestV1::new(config.clone())
+            .summary("任务")
+            .description("描述")
+            .extra("Zg==")
+            .due(TaskDueV1 {
+                time: Some("1".into()),
+                timezone: Some("Asia/Shanghai".into()),
+                is_all_day: Some(false),
+            })
+            .origin(TaskOriginV1::default())
+            .can_edit(true)
+            .custom("{}")
+            .collaborator_ids(vec!["u1"])
+            .follower_ids(vec!["u2"])
+            .repeat_rule("FREQ=DAILY")
+            .rich_summary("富文本")
+            .rich_description("备注")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("create");
+        assert_eq!(created.task_guid, "task_1");
+        CreateTaskRequestV1::new(config)
+            .rich_summary("仅富文本")
+            .execute()
+            .await
+            .expect("create execute");
+        assert!(
+            CreateTaskRequestV1::new(Arc::new(
+                Config::builder().app_id("a").app_secret("b").build()
+            ))
+            .execute()
+            .await
+            .is_err()
+        );
+        assert_eq!(CreateTaskResponseV1::data_format(), ResponseFormat::Data);
     }
 }

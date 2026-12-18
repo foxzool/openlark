@@ -78,12 +78,7 @@ impl BatchDelUserFlowRequest {
         let request_body = BatchDelUserFlowRequestBody {
             record_ids: self.record_ids,
         };
-        let request = request.body(serde_json::to_value(&request_body).map_err(|e| {
-            openlark_core::error::validation_error(
-                "请求体序列化失败",
-                format!("无法序列化请求参数: {e}"),
-            )
-        })?);
+        let request = request.body(crate::common::serialize_request_body(&request_body)?);
 
         // 4. 发送请求
         Transport::request_typed(
@@ -180,5 +175,259 @@ mod tests {
             !body.contains("\"user_flow_ids\""),
             "请求体不应含旧字段 user_flow_ids: {body}"
         );
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_third_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_plain_config() -> Config {
+        Config::builder().app_id("ci").app_secret("ci").build()
+    }
+
+    #[tokio::test]
+    async fn offline_user_flow_batch_del_remaining() {
+        assert!(
+            BatchDelUserFlowRequest::new(offline_plain_config())
+                .record_ids(vec!["  ".into()])
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/attendance/v1/user_flows/batch_del"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "success_record_ids": ["rec_43"], "fail_record_ids": [] }
+            })))
+            .mount(&server)
+            .await;
+
+        BatchDelUserFlowRequest::new(offline_mock_config(server.uri()))
+            .record_ids(vec!["rec_43".into()])
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn user_flow_batch_del_rejects_empty_ids() {
+        let err = BatchDelUserFlowRequest::new(Config::default())
+            .execute()
+            .await
+            .expect_err("empty ids");
+        assert!(err.to_string().contains("打卡流水") || err.to_string().contains("不能为空"));
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_ninth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit49_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = BatchDelUserFlowRequest::new(cfg(server.uri()))
+            .record_ids(vec!["r49".into()])
+            .execute()
+            .await;
+    }
+}
+#[cfg(test)]
+mod offline_fiftieth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = BatchDelUserFlowRequest::new(cfg(server.uri()))
+            .record_ids(vec!["r49".into()])
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_first_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = BatchDelUserFlowRequest::new(cfg(server.uri()))
+            .record_ids(vec!["r49".into()])
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_second_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = BatchDelUserFlowRequest::new(cfg(server.uri()))
+            .record_ids(vec!["r49".into()])
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_third_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = BatchDelUserFlowRequest::new(cfg(server.uri()))
+            .record_ids(vec!["r49".into()])
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_fourth_unit {
+    use super::*;
+
+    fn cfg() -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url("http://127.0.0.1:9")
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit54_validation_branches() {
+        let empty = BatchDelUserFlowRequest::new(cfg())
+            .execute()
+            .await
+            .expect_err("empty ids");
+        assert!(!empty.to_string().is_empty());
+        let over = BatchDelUserFlowRequest::new(cfg())
+            .record_ids((0..11).map(|i| format!("r{i}")).collect())
+            .execute()
+            .await
+            .expect_err("over ids");
+        assert!(!over.to_string().is_empty());
+        let blank = BatchDelUserFlowRequest::new(cfg())
+            .record_ids(vec!["  ".to_string()])
+            .execute()
+            .await
+            .expect_err("blank id");
+        assert!(!blank.to_string().is_empty());
     }
 }

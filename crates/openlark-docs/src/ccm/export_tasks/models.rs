@@ -298,3 +298,94 @@ mod tests {
         test_roundtrip(&resp);
     }
 }
+
+#[cfg(test)]
+mod offline_tenth_unit {
+    use super::*;
+
+    fn valid_create() -> CreateExportTaskRequest {
+        CreateExportTaskRequest {
+            file_token: "file123".into(),
+            file_type: "docx".into(),
+            export_type: "pdf".into(),
+            export_name: Some("导出".into()),
+            locale: Some("zh-CN".into()),
+            include_comments: Some(true),
+            password_enable: Some(true),
+            password: Some("secret".into()),
+            attachment_separate: Some(false),
+        }
+    }
+
+    #[test]
+    fn offline_export_task_model_validation_and_formats() {
+        assert!(valid_create().validate().is_ok());
+        let mut bad = valid_create();
+        bad.file_token.clear();
+        assert!(bad.validate().is_err());
+        let mut bad = valid_create();
+        bad.file_type.clear();
+        assert!(bad.validate().is_err());
+        let mut bad = valid_create();
+        bad.export_type.clear();
+        assert!(bad.validate().is_err());
+        let mut bad = valid_create();
+        bad.export_type = "zip".into();
+        assert!(bad.validate().is_err());
+        let mut bad = valid_create();
+        bad.file_type = "wiki".into();
+        assert!(bad.validate().is_err());
+        let mut bad = valid_create();
+        bad.export_name = Some(" ".into());
+        assert!(bad.validate().is_err());
+        let mut bad = valid_create();
+        bad.export_name = Some("n".repeat(201));
+        assert!(bad.validate().is_err());
+        let mut bad = valid_create();
+        bad.locale = Some(" ".into());
+        assert!(bad.validate().is_err());
+        let mut bad = valid_create();
+        bad.password = Some("p".repeat(21));
+        assert!(bad.validate().is_err());
+        assert!(
+            GetExportTaskRequest {
+                ticket: "ticket".into()
+            }
+            .validate()
+            .is_ok()
+        );
+        assert!(
+            GetExportTaskRequest { ticket: " ".into() }
+                .validate()
+                .is_err()
+        );
+        assert!(
+            DownloadExportFileRequest {
+                file_token: "file".into()
+            }
+            .validate()
+            .is_ok()
+        );
+        assert!(
+            DownloadExportFileRequest {
+                file_token: " ".into()
+            }
+            .validate()
+            .is_err()
+        );
+        assert_eq!(
+            CreateExportTaskResponse::data_format(),
+            ResponseFormat::Data
+        );
+        assert_eq!(GetExportTaskResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(
+            DownloadExportFileResponse::data_format(),
+            ResponseFormat::Data
+        );
+
+        let mut omitted = valid_create();
+        omitted.export_name = None;
+        omitted.locale = None;
+        assert!(omitted.validate().is_ok());
+    }
+}

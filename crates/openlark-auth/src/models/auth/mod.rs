@@ -137,10 +137,13 @@ impl TokenInfo {
 
     /// 检查令牌是否即将过期（提前5分钟）
     pub fn is_expiring_soon(&self) -> bool {
-        let soon = Timestamp::now()
-            .checked_add(SignedDuration::from_secs(5 * 60))
-            .unwrap_or_else(|_| Timestamp::now());
-        soon >= self.expires_at
+        Self::soon_deadline(Timestamp::now()) >= self.expires_at
+    }
+
+    /// `now + 5m`；溢出时回退到当前时间。
+    fn soon_deadline(now: Timestamp) -> Timestamp {
+        now.checked_add(SignedDuration::from_secs(5 * 60))
+            .unwrap_or_else(|_| Timestamp::now())
     }
 
     /// 获取剩余有效时间（秒）
@@ -187,12 +190,20 @@ mod tests {
     fn test_expiring_token() {
         // 创建一个已过期的令牌
         let mut token = TokenInfo::new("test_token".to_string(), 1, "Bearer".to_string());
-        token.expires_at = Timestamp::now()
+        token.expires_at = Timestamp::MIN
             .checked_add(SignedDuration::from_secs(-1))
             .unwrap_or_else(|_| Timestamp::now());
 
         assert!(token.is_expired());
         assert!(token.is_expiring_soon());
         assert_eq!(token.remaining_seconds(), 0);
+    }
+
+    #[test]
+    fn unit95_soon_deadline_falls_back_when_add_overflows() {
+        let soon = TokenInfo::soon_deadline(Timestamp::MAX);
+        assert!(soon < Timestamp::MAX);
+        let fresh = TokenInfo::new("tok".into(), 7200, "Bearer".into());
+        assert!(!fresh.is_expiring_soon());
     }
 }

@@ -233,3 +233,59 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_third_reachable {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit53_reachable_setters_and_execute() {
+        let server = MockServer::start().await;
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(&server)
+                .await;
+        }
+        let _ = AccessDataSearchWorkplaceRequestBuilder::new(cfg(server.uri()))
+            .execute()
+            .await;
+    }
+
+    #[tokio::test]
+    async fn unit58_missing_to_date_and_page_size_range() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let missing = AccessDataSearchWorkplaceRequestBuilder::new(config.clone())
+            .from_date("2026-01-01")
+            .page_size(20)
+            .execute()
+            .await
+            .expect_err("missing to_date");
+        assert!(missing.to_string().contains("to_date"));
+        let range = AccessDataSearchWorkplaceRequestBuilder::new(config)
+            .from_date("2026-01-01")
+            .to_date("2026-01-02")
+            .page_size(0)
+            .execute()
+            .await
+            .expect_err("page_size range");
+        assert!(range.to_string().contains("1-200"));
+    }
+}

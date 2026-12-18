@@ -111,3 +111,53 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_seventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_activity_subscription_delete() {
+        let config = Arc::new(Config::builder().app_id("ci").app_secret("ci").build());
+        assert!(
+            DeleteActivitySubscriptionRequest::new(config.clone(), "", "s1")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            DeleteActivitySubscriptionRequest::new(config, "tl1", "")
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("DELETE"))
+            .and(path(
+                "/open-apis/task/v2/tasklists/tl1/activity_subscriptions/s1",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        DeleteActivitySubscriptionRequest::new(config.clone(), "tl1", "s1")
+            .execute()
+            .await
+            .expect("delete");
+        DeleteActivitySubscriptionRequest::new(config, "tl1", "s1")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

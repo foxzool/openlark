@@ -198,3 +198,46 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_user_task_chat_group_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/apaas/v1/user_tasks/task45/chat_group"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "chat_id": "oc45", "name": "群", "message": "ok" }
+            })))
+            .mount(&server)
+            .await;
+
+        ChatGroupRequestBuilder::new(offline_mock_config(server.uri()), "task45")
+            .operator_user_id("u45")
+            .invite_user_id("u46")
+            .chat_id("oc_exist")
+            .execute()
+            .await
+            .expect("chat");
+        ChatGroupRequestBuilder::new(offline_mock_config(server.uri()), "task45")
+            .operator_user_id("u45")
+            .invite_user_id("u47")
+            .chat_id("oc_exist")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

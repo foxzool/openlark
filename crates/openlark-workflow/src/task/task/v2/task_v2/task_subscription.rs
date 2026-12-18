@@ -88,3 +88,39 @@ mod tests {
         assert_eq!(request.user_id_type.as_deref(), Some("open_id"));
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_ninth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_task_subscription() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"^/open-apis/task/v2/task_v2/task_subscription"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "code": 0, "msg": "success" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        TaskSubscriptionRequest::new(config.clone())
+            .user_id_type("open_id")
+            .execute()
+            .await
+            .expect("subscribe");
+        TaskSubscriptionRequest::new(config)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

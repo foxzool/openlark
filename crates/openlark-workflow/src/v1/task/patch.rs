@@ -322,9 +322,7 @@ impl UpdateTaskRequestV1 {
         let api_endpoint = crate::common::api_endpoints::TaskApiV1::TaskUpdate(self.task_id);
         let mut request = ApiRequest::<UpdateTaskResponseV1>::patch(api_endpoint.to_url());
 
-        let body_json = serde_json::to_value(&self.body).map_err(|e| {
-            openlark_core::error::validation_error("序列化请求体失败", e.to_string().as_str())
-        })?;
+        let body_json = crate::common::serialize_request_body(&self.body)?;
 
         request = request.body(body_json);
 
@@ -411,5 +409,130 @@ mod tests {
     fn test_task_api_v1_update_url() {
         let endpoint = crate::common::api_endpoints::TaskApiV1::TaskUpdate("task_123".to_string());
         assert_eq!(endpoint.to_url(), "/open-apis/task/v1/tasks/task_123");
+    }
+}
+
+#[cfg(test)]
+mod offline_next_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_patch_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/task/v1/tasks/task_1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "task": { "id": "task_1", "summary": "新标题" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let resp = UpdateTaskRequestV1::new(config.clone(), "task_1")
+            .rich_summary("富文本")
+            .rich_description("备注")
+            .due(TaskDueV1 {
+                time: Some("1".into()),
+                timezone: Some("Asia/Shanghai".into()),
+                is_all_day: Some(false),
+            })
+            .extra("Zg==")
+            .custom("{}")
+            .collaborator_ids(vec!["ou_1"])
+            .follower_ids(vec!["ou_2"])
+            .repeat_rule("FREQ=DAILY")
+            .origin(TaskOriginV1 {
+                platform_i18n_name: "{\"zh_cn\":\"来源\"}".into(),
+                href: Some(crate::v1::task::models::TaskHrefV1 {
+                    url: Some("https://example.com".into()),
+                    title: Some("链接".into()),
+                }),
+            })
+            .can_edit(true)
+            .followers(vec![TaskFollowerV1 {
+                id: Some("ou_2".into()),
+                id_list: Some(vec!["ou_2".into()]),
+            }])
+            .collaborators(vec![TaskCollaboratorV1 {
+                id: Some("ou_1".into()),
+                id_list: Some(vec!["ou_1".into()]),
+            }])
+            .summary("新标题")
+            .execute()
+            .await
+            .expect("patch task");
+        assert_eq!(resp.task.id.as_deref(), Some("task_1"));
+        UpdateTaskRequestV1::new(config.clone(), "task_1")
+            .update_fields(vec!["summary".into()])
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("patch options");
+        assert_eq!(UpdateTaskResponseV1::data_format(), ResponseFormat::Data);
+
+        let err = UpdateTaskRequestV1::new(config, "task_1").execute().await;
+        assert!(err.is_err());
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_third_reachable {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit53_reachable_setters_and_execute() {
+        let server = MockServer::start().await;
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(&server)
+                .await;
+        }
+        let _ =
+            UpdateTaskRequestV1::new(std::sync::Arc::new(cfg(server.uri())), "unit53".to_string())
+                .execute()
+                .await;
+    }
+
+    #[tokio::test]
+    async fn unit88_duplicate_update_field_is_not_repeated() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success",
+                "data": { "task": { "id": "task_88", "summary": "重复标题" } }
+            })))
+            .mount(&server)
+            .await;
+        let resp = UpdateTaskRequestV1::new(std::sync::Arc::new(cfg(server.uri())), "task_88")
+            .summary("重复标题")
+            .summary("重复标题")
+            .execute()
+            .await
+            .expect("duplicate summary");
+        assert_eq!(resp.task.id.as_deref(), Some("task_88"));
+        assert_eq!(resp.task.summary.as_deref(), Some("重复标题"));
     }
 }

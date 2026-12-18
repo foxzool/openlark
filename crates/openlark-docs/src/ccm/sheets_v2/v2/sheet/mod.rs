@@ -273,3 +273,165 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_sixth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_sheet_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/sheets/v2/spreadsheets/token001/sheets_batch_update",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path(
+                "/open-apis/sheets/v3/spreadsheets/token001/sheets/sid001",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let api = SheetApi::new(config.clone());
+        assert_eq!(api.config().app_id(), "ci_app_id");
+        get_sheet(
+            &config,
+            "token001",
+            GetSheetParams {
+                sheet_id: "sid001".into(),
+            },
+        )
+        .await
+        .expect("get");
+        get_sheet_with_options(
+            &config,
+            "token001",
+            GetSheetParams {
+                sheet_id: "sid001".into(),
+            },
+            RequestOption::default(),
+        )
+        .await
+        .expect("get options");
+        update_sheet(
+            &config,
+            "token001",
+            UpdateSheetParams {
+                sheet_id: "sid001".into(),
+                title: Some("改名".into()),
+                index: Some(1),
+            },
+        )
+        .await
+        .expect("update");
+        update_sheet_with_options(
+            &config,
+            "token001",
+            UpdateSheetParams {
+                sheet_id: "sid001".into(),
+                title: None,
+                index: None,
+            },
+            RequestOption::default(),
+        )
+        .await
+        .expect("update options");
+        delete_sheet(
+            &config,
+            "token001",
+            DeleteSheetParams {
+                sheet_id: "sid001".into(),
+            },
+        )
+        .await
+        .expect("delete");
+        delete_sheet_with_options(
+            &config,
+            "token001",
+            DeleteSheetParams {
+                sheet_id: "sid001".into(),
+            },
+            RequestOption::default(),
+        )
+        .await
+        .expect("delete options");
+        add_sheet_with_options(
+            &config,
+            "token001",
+            AddSheetParams {
+                title: "新表".into(),
+                index: Some("0".into()),
+            },
+            RequestOption::default(),
+        )
+        .await
+        .expect("add options");
+        let blank = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            get_sheet(
+                &blank,
+                " ",
+                GetSheetParams {
+                    sheet_id: "sid".into(),
+                },
+            )
+            .await
+            .is_err()
+        );
+        assert!(
+            update_sheet(
+                &blank,
+                "token001",
+                UpdateSheetParams {
+                    sheet_id: " ".into(),
+                    title: None,
+                    index: None,
+                },
+            )
+            .await
+            .is_err()
+        );
+        assert!(
+            delete_sheet(
+                &blank,
+                "token001",
+                DeleteSheetParams {
+                    sheet_id: "".into(),
+                },
+            )
+            .await
+            .is_err()
+        );
+        assert!(
+            add_sheet(
+                &blank,
+                "token001",
+                AddSheetParams {
+                    title: " ".into(),
+                    index: None,
+                },
+            )
+            .await
+            .is_err()
+        );
+        assert_eq!(AddSheetResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(GetSheetResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(UpdateSheetResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(DeleteSheetResponse::data_format(), ResponseFormat::Data);
+    }
+}

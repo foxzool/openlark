@@ -153,3 +153,117 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_nineteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn config_only() -> Arc<Config> {
+        Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        )
+    }
+
+    fn subscriber() -> TasklistMemberDetail {
+        TasklistMemberDetail {
+            id: Some("oc_1".to_string()),
+            r#type: Some("chat".to_string()),
+            ..Default::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_activity_subscription_create_execute_and_validation() {
+        assert!(
+            CreateActivitySubscriptionRequest::new(config_only(), "  ")
+                .name("n")
+                .subscribers(vec![subscriber()])
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            CreateActivitySubscriptionRequest::new(config_only(), "tl_1")
+                .name("  ")
+                .subscribers(vec![subscriber()])
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            CreateActivitySubscriptionRequest::new(config_only(), "tl_1")
+                .name("n")
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/task/v2/tasklists/tl_1/activity_subscriptions",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "activity_subscription": { "guid": "sub_1", "name": "n" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        CreateActivitySubscriptionRequest::new(config.clone(), "tl_1")
+            .name("n")
+            .subscribers(vec![subscriber()])
+            .include_keys(vec![1])
+            .disabled(false)
+            .execute()
+            .await
+            .expect("create");
+        CreateActivitySubscriptionRequest::new(config, "tl_1")
+            .name("n")
+            .subscribers(vec![subscriber()])
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("create options");
+        assert_eq!(
+            CreateActivitySubscriptionResponse::data_format(),
+            ResponseFormat::Data
+        );
+    }
+
+    #[tokio::test]
+    async fn unit63_over_limit_list_is_rejected() {
+        let config = std::sync::Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let subscribers = (0..51)
+            .map(|i| TasklistMemberDetail {
+                id: Some(format!("oc_{i}")),
+                r#type: Some("chat".to_string()),
+                ..Default::default()
+            })
+            .collect();
+        let err = CreateActivitySubscriptionRequest::new(config, "tl_1")
+            .name("n")
+            .subscribers(subscribers)
+            .include_keys(vec![1])
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("subscribers"), "{err}");
+    }
+}

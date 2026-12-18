@@ -11,8 +11,6 @@ use openlark_core::{
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-use crate::common::api_utils::request_serialization_error;
-
 /// 抄送审批实例请求体（v4）
 #[derive(Debug, Clone, Serialize, Default)]
 pub struct CcInstanceBodyV4 {
@@ -122,8 +120,7 @@ impl CcInstanceRequestV4 {
             request = request.query("user_id_type", user_id_type);
         }
 
-        let body_json = serde_json::to_value(&self.body)
-            .map_err(|e| request_serialization_error("抄送审批实例", e))?;
+        let body_json = crate::common::serialize_request_body_as("抄送审批实例", &self.body)?;
 
         request = request.body(body_json);
 
@@ -185,5 +182,113 @@ mod tests {
         assert_eq!(request.body.user_id, "f7cb567e");
         assert_eq!(request.body.cc_user_ids, vec!["f7cb567e"]);
         assert_eq!(request.body.comment.as_deref(), Some("ok"));
+    }
+}
+
+#[cfg(test)]
+mod offline_thirteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn ready(config: Arc<Config>) -> CcInstanceRequestV4 {
+        CcInstanceRequestV4::new(config)
+            .approval_code("appr")
+            .instance_code("ins")
+            .user_id("ou")
+            .add_cc_user_id("ou2")
+            .cc_user_ids(vec!["ou2".into()])
+            .comment("ok")
+            .user_id_type("open_id")
+    }
+
+    #[tokio::test]
+    async fn offline_cc_instance_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/approval/v4/instances/cc"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        ready(config.clone()).execute().await.expect("cc");
+        ready(config)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("cc options");
+        let blank = Arc::new(Config::builder().app_id("a").app_secret("b").build());
+        assert!(
+            CcInstanceRequestV4::new(blank.clone())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ready(blank)
+                .cc_user_ids(Vec::new())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert_eq!(CcInstanceResponseV4::data_format(), ResponseFormat::Data);
+        assert!(CcInstanceResponseV4::empty_success().is_some());
+    }
+
+    #[tokio::test]
+    async fn unit63_over_limit_list_is_rejected() {
+        let config = std::sync::Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let err = CcInstanceRequestV4::new(config)
+            .approval_code("appr")
+            .instance_code("inst")
+            .user_id("ou_1")
+            .cc_user_ids((0..1001).map(|i| format!("ou_{i}")).collect())
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("被抄送人"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn unit87_cc_without_user_id_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/approval/v4/instances/cc"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let response = CcInstanceRequestV4::new(config)
+            .approval_code("appr")
+            .instance_code("ins")
+            .user_id("ou")
+            .cc_user_ids(vec!["ou2".into()])
+            .execute()
+            .await
+            .expect("cc without user id type");
+        let _ = response;
+        assert!(CcInstanceResponseV4::empty_success().is_some());
     }
 }

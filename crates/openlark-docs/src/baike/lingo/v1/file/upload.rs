@@ -115,3 +115,49 @@ mod tests {
         assert!(response.file_token.is_none());
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_eighth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_lingo_file_upload() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            UploadFileRequest::new(config.clone(), "", vec![1])
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            UploadFileRequest::new(config, "a.png", vec![])
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/lingo/v1/files/upload"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "file_token": "ft1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        UploadFileRequest::new(config.clone(), "a.png", vec![1, 2, 3])
+            .execute()
+            .await
+            .expect("upload");
+        UploadFileRequest::new(config, "a.png", vec![1, 2, 3])
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

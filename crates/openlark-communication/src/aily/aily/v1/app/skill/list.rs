@@ -147,3 +147,42 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_ninth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_aily_skill_list() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(ListSkillsRequest::new(config).execute().await.is_err());
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/aily/v1/apps/app1/skills"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "ok": true }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ListSkillsRequest::new(config.clone())
+            .app_id("app1")
+            .query_param("page_size", "10")
+            .execute()
+            .await
+            .expect("list");
+        ListSkillsRequest::new(config)
+            .app_id("app1")
+            .query_param("page_token", "tok")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

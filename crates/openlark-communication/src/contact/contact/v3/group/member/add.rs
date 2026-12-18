@@ -149,3 +149,60 @@ mod tests {
         assert_eq!(request2.group_id, "group_222");
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_second_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_group_member_add_execute_and_validation() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(
+            AddGroupMemberRequest::new(config.clone())
+                .execute(UserIdType::OpenId, "user_1")
+                .await
+                .is_err()
+        );
+        assert!(
+            AddGroupMemberRequest::new(config)
+                .group_id("g1")
+                .execute(UserIdType::UnionId, "")
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/contact/v3/group/g1/member/add"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        AddGroupMemberRequest::new(config.clone())
+            .group_id("g1")
+            .execute(UserIdType::OpenId, "user_1")
+            .await
+            .expect("add");
+        AddGroupMemberRequest::new(config)
+            .group_id("g1")
+            .execute_with_options(
+                UserIdType::UserId,
+                "user_1",
+                openlark_core::req_option::RequestOption::default(),
+            )
+            .await
+            .expect("add options");
+    }
+}

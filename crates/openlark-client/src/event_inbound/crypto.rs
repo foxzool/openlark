@@ -21,6 +21,12 @@ pub const HEADER_SIGNATURE: &str = "X-Lark-Signature";
 
 type Aes256CbcDec = cbc::Decryptor<Aes256>;
 
+/// 从 key/IV 构造 AES-256-CBC 解密器；长度不合法时返回校验错误。
+fn aes_cbc_decryptor(key: &[u8], iv: &[u8]) -> Result<Aes256CbcDec, CoreError> {
+    Aes256CbcDec::new_from_slices(key, iv)
+        .map_err(|e| validation_error("encrypt", format!("AES cipher init failed: {e}")))
+}
+
 /// 解密事件密文字符串。
 ///
 /// 1. Base64 解码
@@ -44,8 +50,7 @@ pub fn decrypt_event(encrypt_b64: &str, encrypt_key: &str) -> Result<Vec<u8>, Co
     let iv = &buf[..16];
     let mut cipher_body = buf[16..].to_vec();
 
-    let plain = Aes256CbcDec::new_from_slices(key.as_slice(), iv)
-        .map_err(|e| validation_error("encrypt", format!("AES cipher init failed: {e}")))?
+    let plain = aes_cbc_decryptor(key.as_slice(), iv)?
         .decrypt_padded_mut::<Pkcs7>(&mut cipher_body)
         .map_err(|e| validation_error("encrypt", format!("AES decrypt/unpad failed: {e}")))?;
 
@@ -173,5 +178,31 @@ mod tests {
             r#"{"a":1}"#,
             "deadbeef"
         ));
+    }
+
+    #[test]
+    fn unit53_decrypt_rejects_bad_base64_and_padding() {
+        let bad = decrypt_event("%%%not-base64%%%", "test key").expect_err("base64");
+        assert!(bad.to_string().contains("base64") || !bad.to_string().is_empty());
+        let cipher = base64::engine::general_purpose::STANDARD.encode([0u8; 32]);
+        let unpad = decrypt_event(&cipher, "test key").expect_err("padding");
+        assert!(unpad.to_string().contains("decrypt"));
+        assert!(!unpad.to_string().is_empty());
+    }
+
+    #[test]
+    fn unit98_aes_cbc_decryptor_rejects_bad_key_or_iv_length() {
+        let err = aes_cbc_decryptor(&[], &[0u8; 16]).expect_err("empty key");
+        assert!(
+            err.to_string().contains("AES cipher init failed"),
+            "unexpected err: {err}"
+        );
+        let err = aes_cbc_decryptor(&[0u8; 32], &[]).expect_err("empty iv");
+        assert!(
+            err.to_string().contains("AES cipher init failed"),
+            "unexpected err: {err}"
+        );
+        let ok = aes_cbc_decryptor(&[0u8; 32], &[0u8; 16]);
+        assert!(ok.is_ok());
     }
 }

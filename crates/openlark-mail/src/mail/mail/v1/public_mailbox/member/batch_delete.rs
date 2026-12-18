@@ -144,4 +144,20 @@ mod tests {
             .await;
         assert!(result.is_err());
     }
+
+    #[tokio::test]
+    async fn unit63_over_limit_list_is_rejected() {
+        let config = std::sync::Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let err = BatchDeletePublicMailboxMemberRequest::new(config, "mb_001")
+            .member_id_list((0..201).map(|i| format!("mem{i}")).collect())
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("member_id_list"), "{err}");
+    }
 }

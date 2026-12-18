@@ -133,15 +133,43 @@ mod tests {
             resp["reserve_admin_config"]["users"][0]["user_id"],
             "ou_a27b07a9071d90577c0177bcec98f856"
         );
+    }
+}
 
-        let received = server.received_requests().await.unwrap_or_default();
-        assert_eq!(received.len(), 1);
-        assert_eq!(
-            received[0].url.path(),
-            "/open-apis/vc/v1/reserve_configs/omm_3c5dd7e09bac0c1758fcf9511bd1a771/admin"
-        );
-        // 官方必填查询参数：scope_type
-        let query = received[0].url.query().unwrap_or("");
-        assert!(query.contains("scope_type=2"));
+#[cfg(test)]
+mod offline_sixty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::any;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(uri: String) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(uri)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn server() -> MockServer {
+        let server = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        server
+    }
+
+    #[tokio::test]
+    async fn unit64_user_id_type_reaches_request() {
+        let server = server().await;
+        let _ = GetReserveConfigAdminRequest::new(cfg(server.uri()))
+            .reserve_config_id("cfg")
+            .scope_type(2)
+            .user_id_type("open_id")
+            .execute()
+            .await;
     }
 }

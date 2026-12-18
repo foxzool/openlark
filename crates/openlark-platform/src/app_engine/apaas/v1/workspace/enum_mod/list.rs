@@ -114,3 +114,41 @@ mod tests {
         let _ = request;
     }
 }
+
+#[cfg(test)]
+mod offline_forty_third_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_enum_list() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/apaas/v1/workspaces/ws_43/enums"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [], "has_more": false, "page": 1, "page_size": 10 }
+            })))
+            .mount(&server)
+            .await;
+
+        EnumListRequestBuilder::new(offline_mock_config(server.uri()), "ws_43")
+            .execute()
+            .await
+            .expect("list");
+        EnumListRequestBuilder::new(offline_mock_config(server.uri()), "ws_43")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+        assert_eq!(EnumListResponse::data_format(), ResponseFormat::Data);
+    }
+}

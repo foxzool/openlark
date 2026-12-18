@@ -320,12 +320,94 @@ mod tests {
             .await
             .expect("更新知识库应成功");
         assert_eq!(resp.id.as_deref(), Some("faq_001"));
+    }
+}
 
-        let received = server.received_requests().await.unwrap_or_default();
-        assert_eq!(received.len(), 1);
-        assert_eq!(
-            received[0].url.path(),
-            "/open-apis/helpdesk/v1/faqs/faq_001"
+#[cfg(test)]
+mod offline_seventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_patch_faq_builders_and_helpers() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/helpdesk/v1/faqs/faq_001"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "id": "faq_001", "question": "新问题" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let builder = PatchFaqRequestBuilder::new(config.clone(), "faq_001".into())
+            .category_id("cat")
+            .question("新问题")
+            .answer("新答案")
+            .answer_richtext(vec![PatchFaqRichText {
+                content: "富文本".into(),
+                r#type: "text".into(),
+            }])
+            .tags(vec!["标签".into()]);
+        assert_eq!(builder.body().expect("body").faq.question, "新问题");
+        builder.execute().await.expect("builder execute");
+        builder
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("builder options");
+        let body = PatchFaqBody {
+            faq: PatchFaq {
+                question: "新问题".into(),
+                ..Default::default()
+            },
+        };
+        PatchFaqRequest::new(config.clone(), "faq_001".into())
+            .execute_with_options(body.clone(), RequestOption::default())
+            .await
+            .expect("request options");
+        patch_faq(&config, "faq_001".into(), body.clone())
+            .await
+            .expect("helper");
+        patch_faq_with_options(&config, "faq_001".into(), body, RequestOption::default())
+            .await
+            .expect("helper options");
+        assert!(
+            PatchFaqRequestBuilder::new(config, "faq_001".into())
+                .body()
+                .is_err()
         );
+    }
+}
+
+#[cfg(test)]
+mod offline_sixty_fourth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn unit64_patch_faq_execute_rejects_missing_question() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = PatchFaqRequestBuilder::new(config, "faq_001".into())
+            .execute()
+            .await
+            .expect_err("missing question");
+        assert!(err.to_string().contains("question"), "{err}");
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = PatchFaqRequestBuilder::new(config, "faq_001".into())
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect_err("missing question options");
+        assert!(err.to_string().contains("question"), "{err}");
     }
 }

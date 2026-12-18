@@ -490,3 +490,71 @@ mod tests {
         assert_eq!(request.client_token, Some("uuid123".to_string()));
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_third_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_contact_user_create_execute_and_validation() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(
+            CreateUserRequest::new(config.clone())
+                .execute(CreateUserBody::new("", "138", vec!["d1".into()], 1))
+                .await
+                .is_err()
+        );
+        assert!(
+            CreateUserRequest::new(config.clone())
+                .execute(CreateUserBody::new("张三", "", vec!["d1".into()], 1))
+                .await
+                .is_err()
+        );
+        assert!(
+            CreateUserRequest::new(config)
+                .execute(CreateUserBody::new("张三", "138", vec![], 1))
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"^/open-apis/contact/v3/users"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "user": { "name": "张三" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        CreateUserRequest::new(config.clone())
+            .user_id_type(UserIdType::OpenId)
+            .department_id_type(DepartmentIdType::DepartmentId)
+            .client_token("tok")
+            .execute(CreateUserBody::new(
+                "张三",
+                "13800138000",
+                vec!["d1".into()],
+                1,
+            ))
+            .await
+            .expect("create");
+        CreateUserRequest::new(config)
+            .execute_with_options(
+                CreateUserBody::new("张三", "13800138000", vec!["d1".into()], 1),
+                openlark_core::req_option::RequestOption::default(),
+            )
+            .await
+            .expect("create options");
+        assert_eq!(UserResponse::data_format(), ResponseFormat::Data);
+    }
+}

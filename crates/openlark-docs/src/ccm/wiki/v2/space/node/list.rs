@@ -219,3 +219,60 @@ mod tests {
         assert!(!response.has_more.unwrap());
     }
 }
+
+#[cfg(test)]
+mod unit84_wiki_node_list_without_page_filters {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit84_wiki_node_list_without_page_filters() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/wiki/v2/spaces/wiki084/nodes"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "items": [{
+                        "space_id": "wiki084",
+                        "node_token": "node084",
+                        "title": "节点"
+                    }],
+                    "has_more": false
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let without_params = ListWikiSpaceNodesRequest::new(config.clone())
+            .space_id("wiki084")
+            .execute(None)
+            .await
+            .expect("wiki node list without params");
+        assert_eq!(without_params.items[0].node_token, "node084");
+        assert_eq!(without_params.items[0].title.as_deref(), Some("节点"));
+        let with_empty_pages = ListWikiSpaceNodesRequest::new(config)
+            .space_id("wiki084")
+            .execute(Some(ListWikiSpaceNodesParams {
+                parent_node_token: None,
+                page_size: None,
+                page_token: None,
+            }))
+            .await
+            .expect("wiki node list with unset page filters");
+        assert_eq!(with_empty_pages.items[0].space_id, "wiki084");
+        let received = server.received_requests().await.unwrap_or_default();
+        for request in &received {
+            let query = request.url.query().unwrap_or("");
+            assert!(!query.contains("page_size="), "{query}");
+            assert!(!query.contains("page_token="), "{query}");
+        }
+    }
+}

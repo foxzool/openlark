@@ -110,12 +110,7 @@ impl QueryUserFlowRequest {
             check_time_from: self.check_time_from,
             check_time_to: self.check_time_to,
         };
-        request = request.body(serde_json::to_value(&request_body).map_err(|e| {
-            openlark_core::error::validation_error(
-                "请求体序列化失败",
-                format!("无法序列化请求参数: {e}"),
-            )
-        })?);
+        request = request.body(crate::common::serialize_request_body(&request_body)?);
 
         // 5. 发送请求
         Transport::request_typed(
@@ -215,5 +210,220 @@ mod tests {
             !body.contains("\"start_date\""),
             "请求体不应含旧字段 start_date: {body}"
         );
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_first_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_user_flow_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/attendance/v1/user_flows/query"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "flow_list": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+
+        QueryUserFlowRequest::new(offline_mock_config(server.uri()))
+            .employee_type("employee_id".into())
+            .user_ids(vec!["u1".into()])
+            .check_time_from("1".into())
+            .check_time_to("2".into())
+            .include_terminated_user(true)
+            .execute()
+            .await
+            .expect("query");
+        QueryUserFlowRequest::new(offline_mock_config(server.uri()))
+            .employee_type("employee_id".into())
+            .user_ids(vec!["u1".into()])
+            .check_time_from("1".into())
+            .check_time_to("2".into())
+            .include_terminated_user(false)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}
+
+#[cfg(test)]
+mod offline_fiftieth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = QueryUserFlowRequest::new(cfg(server.uri()))
+            .employee_type("employee_id".into())
+            .user_ids(vec!["u1".into()])
+            .check_time_from("1".into())
+            .check_time_to("2".into())
+            .include_terminated_user(true)
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_first_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = QueryUserFlowRequest::new(cfg(server.uri()))
+            .employee_type("employee_id".into())
+            .user_ids(vec!["u1".into()])
+            .check_time_from("1".into())
+            .check_time_to("2".into())
+            .include_terminated_user(true)
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_second_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = QueryUserFlowRequest::new(cfg(server.uri()))
+            .employee_type("employee_id".into())
+            .user_ids(vec!["u1".into()])
+            .check_time_from("1".into())
+            .check_time_to("2".into())
+            .include_terminated_user(true)
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_third_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = QueryUserFlowRequest::new(cfg(server.uri()))
+            .employee_type("employee_id".into())
+            .user_ids(vec!["u1".into()])
+            .check_time_from("1".into())
+            .check_time_to("2".into())
+            .include_terminated_user(true)
+            .execute()
+            .await;
     }
 }

@@ -62,3 +62,29 @@ impl Default for PatchFormFieldRequest {
         Self::new()
     }
 }
+
+#[cfg(test)]
+mod offline_forty_sixth_unit {
+    use super::*;
+
+    #[test]
+    fn offline_patch_form_field_remaining() {
+        assert!(PatchFormFieldRequest::default().validate().is_err());
+        assert!(
+            PatchFormFieldRequest {
+                title: Some(" ".into()),
+                ..PatchFormFieldRequest::new()
+            }
+            .validate()
+            .is_err()
+        );
+        PatchFormFieldRequest {
+            description: Some("说明".into()),
+            required: Some(true),
+            visible: Some(false),
+            ..PatchFormFieldRequest::default()
+        }
+        .validate()
+        .expect("partial");
+    }
+}

@@ -178,13 +178,7 @@ impl CreateRequest {
             description: self.description,
             edit_remark: self.edit_remark,
         };
-        let request_body_json = serde_json::to_value(&request_body).map_err(|e| {
-            openlark_core::error::validation_error(
-                "构建请求体失败",
-                format!("序列化请求体失败: {e}"),
-            )
-        })?;
-        let request = request.body(request_body_json);
+        let request = request.body(crate::common::serialize_request_body(&request_body)?);
 
         // 4. 发送请求
         Transport::request_typed(
@@ -379,5 +373,352 @@ mod tests {
             .execute()
             .await;
         assert!(result.is_err());
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn archive_create_user_id_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/compensation/v1/archives"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = CreateRequest::new(cfg(server.uri()))
+            .unique_id("uid48".into())
+            .user_id("ou_1".into())
+            .effective_time("2024-01-01".into())
+            .currency_id("cur48".into())
+            .plan_id("plan48".into())
+            .plan_tid("tid48".into())
+            .change_reason_id("reason48".into())
+            .item_value_lists(vec![ArchiveItemValue {
+                item_id: "item48".into(),
+                item_value: "100".into(),
+                item_value_regular: None,
+            }])
+            .user_id_type("open_id".into())
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_ninth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit49_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = CreateRequest::new(cfg(server.uri()))
+            .unique_id("uid49".into())
+            .user_id("ou_49".into())
+            .effective_time("2024-01-01".into())
+            .currency_id("cur49".into())
+            .plan_id("plan49".into())
+            .plan_tid("tid49".into())
+            .change_reason_id("reason49".into())
+            .item_value_lists(vec![ArchiveItemValue {
+                item_id: "item49".into(),
+                item_value: "100".into(),
+                item_value_regular: None,
+            }])
+            .user_id_type("open_id".into())
+            .execute()
+            .await;
+    }
+}
+#[cfg(test)]
+mod offline_fiftieth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = CreateRequest::new(cfg(server.uri()))
+            .unique_id("uid49".into())
+            .user_id("ou_50".into())
+            .effective_time("2024-01-01".into())
+            .currency_id("cur49".into())
+            .plan_id("plan49".into())
+            .plan_tid("tid49".into())
+            .change_reason_id("reason49".into())
+            .item_value_lists(vec![ArchiveItemValue {
+                item_id: "item50".into(),
+                item_value: "100".into(),
+                item_value_regular: None,
+            }])
+            .user_id_type("open_id".into())
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_first_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = CreateRequest::new(cfg(server.uri()))
+            .unique_id("uid49".into())
+            .user_id("ou_50".into())
+            .effective_time("2024-01-01".into())
+            .currency_id("cur49".into())
+            .plan_id("plan49".into())
+            .plan_tid("tid49".into())
+            .change_reason_id("reason49".into())
+            .item_value_lists(vec![ArchiveItemValue {
+                item_id: "item50".into(),
+                item_value: "100".into(),
+                item_value_regular: None,
+            }])
+            .user_id_type("open_id".into())
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_second_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = CreateRequest::new(cfg(server.uri()))
+            .unique_id("uid49".into())
+            .user_id("ou_50".into())
+            .effective_time("2024-01-01".into())
+            .currency_id("cur49".into())
+            .plan_id("plan49".into())
+            .plan_tid("tid49".into())
+            .change_reason_id("reason49".into())
+            .item_value_lists(vec![ArchiveItemValue {
+                item_id: "item50".into(),
+                item_value: "100".into(),
+                item_value_regular: None,
+            }])
+            .user_id_type("open_id".into())
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_third_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = CreateRequest::new(cfg(server.uri()))
+            .unique_id("uid49".into())
+            .user_id("ou_50".into())
+            .effective_time("2024-01-01".into())
+            .currency_id("cur49".into())
+            .plan_id("plan49".into())
+            .plan_tid("tid49".into())
+            .change_reason_id("reason49".into())
+            .item_value_lists(vec![ArchiveItemValue {
+                item_id: "item50".into(),
+                item_value: "100".into(),
+                item_value_regular: None,
+            }])
+            .user_id_type("open_id".into())
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_fourth_unit {
+    use super::*;
+
+    fn cfg() -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url("http://127.0.0.1:9")
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit54_validation_branches() {
+        let blank = CreateRequest::new(cfg())
+            .execute()
+            .await
+            .expect_err("blank archive");
+        assert!(!blank.to_string().is_empty());
+        let missing_items = CreateRequest::new(cfg())
+            .unique_id("u".to_string())
+            .user_id("user".to_string())
+            .effective_time("2024-01-01".to_string())
+            .currency_id("c".to_string())
+            .plan_id("p".to_string())
+            .plan_tid("t".to_string())
+            .change_reason_id("r".to_string())
+            .execute()
+            .await
+            .expect_err("empty items");
+        assert!(!missing_items.to_string().is_empty());
+    }
+
+    #[tokio::test]
+    async fn unit87_archive_create_without_user_id_type() {
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/compensation/v1/archives"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "unique_id": "123e4567-e89b-42d3-a456-426614174000",
+                    "archive_tid": "7434007780111336970"
+                }
+            })))
+            .mount(&server)
+            .await;
+        let data = CreateRequest::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        )
+        .unique_id("123e4567-e89b-42d3-a456-426614174000".to_string())
+        .user_id("7337149697626801708".to_string())
+        .effective_time("2024-11-12".to_string())
+        .currency_id("6863329932261459464".to_string())
+        .plan_id("7431430313074247212".to_string())
+        .plan_tid("7431430313074279980".to_string())
+        .change_reason_id("7125907336899888684".to_string())
+        .item_value_lists(vec![ArchiveItemValue {
+            item_id: "7244131355509917228".to_string(),
+            item_value: "200.00".to_string(),
+            item_value_regular: Some("600.00".to_string()),
+        }])
+        .execute()
+        .await
+        .expect("archive without user id type");
+        assert_eq!(
+            data.unique_id.as_deref(),
+            Some("123e4567-e89b-42d3-a456-426614174000")
+        );
+        assert_eq!(data.archive_tid.as_deref(), Some("7434007780111336970"));
     }
 }

@@ -172,5 +172,6 @@ mod tests {
         let sent: serde_json::Value = serde_json::from_slice(&received[0].body).unwrap();
         assert_eq!(sent["system_status"]["icon_key"], "GeneralBusinessTrip");
         assert_eq!(sent["update_fields"].as_array().unwrap().len(), 2);
+        assert!(SystemStatusPatchResponse::empty_success().is_some());
     }
 }

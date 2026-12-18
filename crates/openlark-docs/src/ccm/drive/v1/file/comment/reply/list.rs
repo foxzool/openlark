@@ -240,3 +240,58 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_thirteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_list_comment_reply_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path(
+                "/open-apis/drive/v1/files/file_token/comments/c1/replies",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "items": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        list_comment_reply(
+            ListCommentReplyRequest::new("file_token", "c1", "docx")
+                .page_size(20)
+                .page_token("tok")
+                .user_id_type("open_id"),
+            &config,
+            Some(openlark_core::req_option::RequestOption::default()),
+        )
+        .await
+        .expect("list replies");
+        list_comment_reply(
+            ListCommentReplyRequest::new("file_token", "c1", "docx"),
+            &config,
+            None,
+        )
+        .await
+        .expect("list replies plain");
+        let blank = Config::builder().app_id("a").app_secret("b").build();
+        for request in [
+            ListCommentReplyRequest::new(" ", "c1", "docx"),
+            ListCommentReplyRequest::new("file_token", " ", "docx"),
+            ListCommentReplyRequest::new("file_token", "c1", " "),
+            ListCommentReplyRequest::new("file_token", "c1", "docx").page_size(0),
+            ListCommentReplyRequest::new("file_token", "c1", "docx").page_size(101),
+        ] {
+            assert!(list_comment_reply(request, &blank, None).await.is_err());
+        }
+    }
+}

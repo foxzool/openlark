@@ -104,9 +104,7 @@ impl ListRequest {
         if let Some(id_list) = self.id_list {
             request = request.query(
                 "id_list",
-                serde_json::to_string(&id_list).map_err(|e| {
-                    error::validation_error("id_list", format!("无法序列化数组查询参数: {e}"))
-                })?,
+                crate::common::serialize_query_array("id_list", &id_list)?,
             );
         }
         if let Some(tag_type) = self.tag_type {
@@ -211,5 +209,56 @@ mod tests {
 
         let received = server.received_requests().await.unwrap_or_default();
         assert_eq!(received.len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod offline_sixteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_talent_tag_list_filters_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/hire/v1/talent_tags"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ListRequest::new(config)
+            .keyword("java")
+            .id_list(vec!["t1".to_string()])
+            .tag_type(1)
+            .include_inactive(true)
+            .page_size(10)
+            .page_token("tok")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("list options");
+        let blank = Config::builder().app_id("a").app_secret("b").build();
+        assert!(
+            ListRequest::new(blank.clone())
+                .page_size(0)
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ListRequest::new(blank)
+                .page_size(101)
+                .execute()
+                .await
+                .is_err()
+        );
+        assert_eq!(ListResponse::data_format(), ResponseFormat::Data);
     }
 }

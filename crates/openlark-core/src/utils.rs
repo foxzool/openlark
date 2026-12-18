@@ -49,14 +49,10 @@ mod tests {
     fn test_user_agent_contains_no_spaces() {
         let user_agent = user_agent();
 
-        // User-Agent strings typically shouldn't contain spaces in the product identifier
-        let parts: Vec<&str> = user_agent.split(' ').collect();
-
-        // Should be a single part (no spaces) or properly formatted with spaces
-        // For "open-lark/x.y.z" format, it should be a single part
-        if parts.len() == 1 {
-            assert!(!user_agent.contains(' '));
-        }
+        // User-Agent strings typically shouldn't contain spaces in the product identifier.
+        // For "open-lark/x.y.z" format, it should be a single part.
+        assert!(!user_agent.contains(' '));
+        assert_eq!(user_agent.split(' ').count(), 1);
     }
 
     #[test]

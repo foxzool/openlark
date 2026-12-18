@@ -94,12 +94,12 @@ impl UpdateWorkflowRequest {
         validate_required!(self.workflow_id, "workflow_id 不能为空");
 
         let api_endpoint = BitableApiV1::WorkflowUpdate(self.app_token, self.workflow_id);
-        let body = serde_json::to_value(&UpdateWorkflowBody {
-            status: self.status,
-        })
-        .map_err(|e| {
-            openlark_core::error::serialization_error("序列化更新自动化流程请求体失败", Some(e))
-        })?;
+        let body = crate::common::serialize_request_body(
+            "序列化更新自动化流程请求体失败",
+            &UpdateWorkflowBody {
+                status: self.status,
+            },
+        )?;
 
         let api_request: ApiRequest<UpdateWorkflowResponse> = api_endpoint.to_request().body(body);
 
@@ -150,5 +150,40 @@ mod tests {
             received[0].url.path(),
             "/open-apis/bitable/v1/apps/app001/workflows/wf001"
         );
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn workflow_update_status_setter() {
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path("/open-apis/bitable/v1/apps/app48/workflows/wf48"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = UpdateWorkflowRequest::new(cfg(server.uri()))
+            .app_token("app48")
+            .workflow_id("wf48")
+            .status(WorkflowStatus::Disable)
+            .execute()
+            .await;
     }
 }

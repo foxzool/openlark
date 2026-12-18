@@ -163,3 +163,44 @@ mod tests {
         assert!(query.contains("status=approved"));
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_ninth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_device_records_list() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/security_and_compliance/v2/device_records"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ListDeviceRecordsRequest::new(config.clone())
+            .page_token("tok")
+            .device_type("mobile")
+            .personal_device(true)
+            .compliance_status("compliant")
+            .execute()
+            .await
+            .expect("list");
+        ListDeviceRecordsRequest::new(config)
+            .page_token("tok")
+            .device_type("desktop")
+            .personal_device(false)
+            .compliance_status("unknown")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

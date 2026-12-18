@@ -149,3 +149,83 @@ mod tests {
         assert_eq!(request.file_path, "/path/to/file.pdf");
     }
 }
+
+#[cfg(test)]
+mod offline_seventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_upload_attachment_execute_and_validation() {
+        let dir = std::env::temp_dir();
+        let file_path = dir.join("openlark-seventh-upload.txt");
+        std::fs::write(&file_path, b"hello").expect("write temp file");
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/task/v2/attachments/upload"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        UploadAttachmentRequest::new(
+            config.clone(),
+            "task_1".into(),
+            file_path.to_string_lossy().into_owned(),
+        )
+        .file_name("note.txt")
+        .resource_type("task")
+        .user_id_type("open_id")
+        .execute()
+        .await
+        .expect("upload");
+        UploadAttachmentRequest::new(
+            config,
+            "task_1".into(),
+            file_path.to_string_lossy().into_owned(),
+        )
+        .execute_with_options(openlark_core::req_option::RequestOption::default())
+        .await
+        .expect("upload options");
+        let blank = Arc::new(Config::builder().app_id("a").app_secret("b").build());
+        assert!(
+            UploadAttachmentRequest::new(blank.clone(), " ".into(), "x".into())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            UploadAttachmentRequest::new(blank.clone(), "task".into(), " ".into())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            UploadAttachmentRequest::new(blank.clone(), "task".into(), "missing.txt".into())
+                .resource_type(" ")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            UploadAttachmentRequest::new(blank, "task".into(), "/no/such/file".into())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert_eq!(
+            UploadAttachmentResponse::data_format(),
+            ResponseFormat::Data
+        );
+        let _ = std::fs::remove_file(file_path);
+    }
+}

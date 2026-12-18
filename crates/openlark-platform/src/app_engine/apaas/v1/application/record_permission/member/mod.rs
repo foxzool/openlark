@@ -47,3 +47,18 @@ impl RecordPermissionMemberService {
         )
     }
 }
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+
+    #[test]
+    fn record_permission_member_batch_remove_builder() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let service = RecordPermissionMemberService::new(config, "ns47", "perm47");
+        let _builder = service.batch_remove_authorization();
+    }
+}

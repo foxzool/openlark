@@ -123,3 +123,47 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_eighth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_task_remove_tasklist() {
+        let config = Arc::new(Config::builder().app_id("ci").app_secret("ci").build());
+        assert!(
+            RemoveTasklistRequest::new(config.clone(), " ")
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/task/v2/tasks/t1/remove_tasklist"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "task_guid": "t1", "tasklist_guid": "tl1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        RemoveTasklistRequest::new(config.clone(), "t1")
+            .tasklist_guid("tl1")
+            .execute()
+            .await
+            .expect("execute");
+        RemoveTasklistRequest::new(config.clone(), "t1")
+            .tasklist_guid("tl1")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

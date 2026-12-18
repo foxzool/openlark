@@ -119,3 +119,47 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_nineteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_task_collaborator_list_execute_and_filters() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(
+                r"^/open-apis/task/v1/tasks/task_123/collaborators",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "items": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        ListTaskCollaboratorRequestV1::new(config.clone(), "task_123")
+            .page_size(10)
+            .page_token("tok")
+            .execute()
+            .await
+            .expect("list");
+        ListTaskCollaboratorRequestV1::new(config, "task_123")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("list options");
+        assert_eq!(
+            ListTaskCollaboratorResponseV1::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

@@ -62,3 +62,48 @@ mod tests {
         let _request = CommentReactionUpdateReactionRequest::new(config);
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_comment_reaction_update() {
+        let config = Arc::new(Config::builder().app_id("ci").app_secret("ci").build());
+        assert!(
+            CommentReactionUpdateReactionRequest::new(config)
+                .execute(serde_json::json!({}))
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/drive/v2/files/ft1/comments/reaction"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "ok": true }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let body = serde_json::json!({ "action": "add" });
+        CommentReactionUpdateReactionRequest::new(config.clone())
+            .file_token("ft1")
+            .execute(body.clone())
+            .await
+            .expect("reaction");
+        CommentReactionUpdateReactionRequest::new(config)
+            .file_token("ft1")
+            .execute_with_options(body, RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

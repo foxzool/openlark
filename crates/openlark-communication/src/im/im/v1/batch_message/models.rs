@@ -24,3 +24,22 @@ impl ApiResponseTrait for BatchMessageReadUserResponse {
         ResponseFormat::Data
     }
 }
+
+#[cfg(test)]
+mod offline_next_unit {
+    use super::*;
+    use openlark_core::api::{ApiResponseTrait, ResponseFormat};
+
+    #[test]
+    fn offline_model_round_trip() {
+        let resp: BatchMessageReadUserResponse = serde_json::from_value(serde_json::json!({
+            "read_user": {"read_count": "1", "total_count": "2"}
+        }))
+        .unwrap();
+        assert_eq!(resp.read_user.total_count, "2");
+        assert_eq!(
+            BatchMessageReadUserResponse::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

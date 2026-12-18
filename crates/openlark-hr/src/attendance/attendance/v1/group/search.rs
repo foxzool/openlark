@@ -121,6 +121,18 @@ mod tests {
         let result = rt.block_on(request.execute());
         assert!(result.is_err());
     }
+
+    #[test]
+    fn unit118_blank_group_name_rejected() {
+        let request =
+            SearchGroupRequest::new(TestConfigBuilder::new().build()).group_name("  ".to_string());
+        let rt = tokio::runtime::Runtime::new().expect("创建 tokio runtime 失败");
+        let result = rt.block_on(request.execute());
+        assert!(
+            result.is_err(),
+            "whitespace-only group_name must fail validate_required(trim)"
+        );
+    }
     /// 端到端：Builder→execute→Transport→mock→assert 响应解析 + 实际请求形状。
     #[tokio::test]
     async fn test_attendance_v1_group_search_returns_data_on_success() {
@@ -151,6 +163,8 @@ mod tests {
 
         let data = SearchGroupRequest::new(config)
             .group_name("group_name_val".to_string())
+            .page_size(10)
+            .page_token("tok".to_string())
             .execute()
             .await
             .expect("attendance_v1_group_search 应成功");
@@ -163,5 +177,42 @@ mod tests {
             received[0].url.path(),
             "/open-apis/attendance/v1/groups/search"
         );
+    }
+
+    #[tokio::test]
+    async fn unit120_search_without_optional_query() {
+        use serde_json::json;
+        use wiremock::MockServer;
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/attendance/v1/groups/search"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": {"group_list": [], "has_more": false}
+            })))
+            .mount(&server)
+            .await;
+
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+
+        SearchGroupRequest::new(config)
+            .group_name("group_only".to_string())
+            .execute()
+            .await
+            .expect("search without page_size/page_token");
+        let received = server.received_requests().await.unwrap_or_default();
+        assert_eq!(received.len(), 1);
+        let q = received[0].url.query().unwrap_or("");
+        assert!(!q.contains("page_size="), "{q}");
+        assert!(!q.contains("page_token="), "{q}");
     }
 }

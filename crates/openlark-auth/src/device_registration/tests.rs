@@ -340,3 +340,115 @@ async fn malformed_responses_are_invalid_response() {
         Err(RegistrationError::InvalidResponse { .. })
     ));
 }
+
+#[tokio::test]
+async fn offline_twentieth_unit_registration_error_and_body_branches() {
+    use std::error::Error;
+
+    let denied = RegistrationError::AccessDenied {
+        description: "no".to_string(),
+    };
+    let expired = RegistrationError::ExpiredToken {
+        description: "old".to_string(),
+    };
+    let invalid = RegistrationError::InvalidResponse {
+        description: "bad".to_string(),
+    };
+    assert!(denied.to_string().contains("access_denied"));
+    assert!(expired.to_string().contains("expired_token"));
+    assert!(invalid.to_string().contains("响应不可用"));
+    assert!(denied.source().is_none());
+
+    let config_err = DeviceRegistration::new(
+        &Config::builder()
+            .app_id("test_app_id")
+            .app_secret("test_app_secret")
+            .app_type(AppType::SelfBuild)
+            .base_url("http://127.0.0.1:9")
+            .build(),
+    )
+    .expect_err("custom base without oauth origin");
+    assert!(config_err.to_string().contains("端点配置错误"));
+    assert!(config_err.source().is_some());
+
+    let closed = DeviceRegistration::new(&registration_config("http://127.0.0.1:1")).expect("构造");
+    let net = closed.begin().await.expect_err("network");
+    assert!(matches!(net, RegistrationError::Network { .. }));
+    assert!(net.to_string().contains("网络错误"));
+    assert!(net.source().is_some());
+
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/oauth/v1/app/registration"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "device_code": "dc-1",
+            "verification_uri_complete": "",
+            "interval": 1,
+            "expire_in": 1
+        })))
+        .mount(&server)
+        .await;
+    let reg = DeviceRegistration::new(&registration_config(server.uri())).expect("构造");
+    assert!(matches!(
+        reg.begin().await,
+        Err(RegistrationError::InvalidResponse { .. })
+    ));
+
+    let empty = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/oauth/v1/app/registration"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(""))
+        .mount(&empty)
+        .await;
+    let reg = DeviceRegistration::new(&registration_config(empty.uri())).expect("构造");
+    assert!(matches!(
+        reg.begin().await,
+        Err(RegistrationError::InvalidResponse { .. })
+    ));
+
+    let bad_json = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/oauth/v1/app/registration"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("not-json"))
+        .mount(&bad_json)
+        .await;
+    let reg = DeviceRegistration::new(&registration_config(bad_json.uri())).expect("构造");
+    assert!(matches!(
+        reg.begin().await,
+        Err(RegistrationError::InvalidResponse { .. })
+    ));
+
+    let bad_url = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/oauth/v1/app/registration"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "device_code": "dc-2",
+            "verification_uri_complete": "not a url",
+            "interval": 1,
+            "expire_in": 1
+        })))
+        .mount(&bad_url)
+        .await;
+    let reg = DeviceRegistration::new(&registration_config(bad_url.uri())).expect("构造");
+    let auth = reg.begin().await.expect("raw qr");
+    assert_eq!(auth.qr_url, "not a url");
+
+    let oversized = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/oauth/v1/app/registration"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("x".repeat(64)))
+        .mount(&oversized)
+        .await;
+    let config = Config::builder()
+        .app_id("test_app_id")
+        .app_secret("test_app_secret")
+        .app_type(AppType::SelfBuild)
+        .oauth_base_url(oversized.uri())
+        .max_response_size(8)
+        .build();
+    let reg = DeviceRegistration::new(&config).expect("构造");
+    assert!(matches!(
+        reg.begin().await,
+        Err(RegistrationError::Network { .. })
+    ));
+}

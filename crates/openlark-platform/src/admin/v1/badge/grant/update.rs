@@ -277,3 +277,73 @@ mod tests {
         assert_eq!(body["user_ids"][0], "u_001");
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_plain_config() -> Config {
+        Config::builder().app_id("ci").app_secret("ci").build()
+    }
+
+    #[tokio::test]
+    async fn offline_badge_grant_update_remaining() {
+        assert!(
+            UpdateBadgeGrantRequestBuilder::new(offline_plain_config())
+                .badge_id("badge44")
+                .grant_id("grant44")
+                .name("授予")
+                .grant_type(0)
+                .time_zone("Asia/Shanghai")
+                .is_grant_all(false)
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path("/open-apis/admin/v1/badges/badge44/grants/grant44"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "grant_id": "grant44", "badge_id": "badge44", "user_ids": [], "update_time": "1" }
+            })))
+            .mount(&server)
+            .await;
+
+        UpdateBadgeGrantRequestBuilder::new(offline_mock_config(server.uri()))
+            .badge_id("badge44")
+            .grant_id("grant44")
+            .name("授予")
+            .grant_type(0)
+            .time_zone("Asia/Shanghai")
+            .is_grant_all(false)
+            .department_ids(vec!["od44".into()])
+            .group_ids(vec!["g44".into()])
+            .execute()
+            .await
+            .expect("update");
+        UpdateBadgeGrantRequestBuilder::new(offline_mock_config(server.uri()))
+            .badge_id("badge44")
+            .grant_id("grant44")
+            .name("授予")
+            .grant_type(0)
+            .time_zone("Asia/Shanghai")
+            .is_grant_all(false)
+            .department_ids(vec!["od45".into()])
+            .group_ids(vec!["g45".into()])
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

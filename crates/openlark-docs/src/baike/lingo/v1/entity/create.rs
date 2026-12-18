@@ -88,9 +88,8 @@ impl CreateEntityRequest {
         }
 
         // ===== 序列化请求体 =====
-        let body = serde_json::to_value(&self.body).map_err(|e| {
-            openlark_core::error::serialization_error("序列化创建免审词条请求体失败", Some(e))
-        })?;
+        let body =
+            crate::common::serialize_request_body("序列化创建免审词条请求体失败", &self.body)?;
 
         // ===== 构建请求 =====
         let mut api_request: ApiRequest<CreateEntityResp> =
@@ -252,5 +251,95 @@ mod tests {
             serde_json::from_slice(&received[0].body).expect("请求体应为合法 JSON");
         assert_eq!(body["main_keys"][0]["key"], "测试词条");
         assert_eq!(body["description"], "词条描述");
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_sixth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    use crate::baike::lingo::v1::models::{DisplayStatus, Term};
+
+    #[tokio::test]
+    async fn unit53_create_entity_repo_and_user_id_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let _ = CreateEntityRequest::new(config, body())
+            .repo_id("repo53")
+            .user_id_type(UserIdType::OpenId)
+            .execute()
+            .await;
+    }
+
+    fn body() -> EntityInput {
+        EntityInput {
+            main_keys: vec![Term {
+                key: "词条46".into(),
+                display_status: DisplayStatus {
+                    allow_highlight: true,
+                    allow_search: true,
+                },
+            }],
+            description: Some("释义".into()),
+            ..Default::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_lingo_entity_create_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/lingo/v1/entities"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "entity": null }
+            })))
+            .mount(&server)
+            .await;
+
+        CreateEntityRequest::new(offline_mock_config(server.uri()), body())
+            .repo_id("repo46")
+            .execute()
+            .await
+            .expect("create");
+    }
+
+    #[tokio::test]
+    async fn unit87_create_entity_without_repo_id() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/lingo/v1/entities"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": { "entity": null }
+            })))
+            .mount(&server)
+            .await;
+        let response = CreateEntityRequest::new(offline_mock_config(server.uri()), body())
+            .execute()
+            .await
+            .expect("create without repo");
+        assert!(response.entity.is_none());
     }
 }

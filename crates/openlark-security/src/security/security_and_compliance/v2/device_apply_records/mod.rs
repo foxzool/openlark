@@ -28,3 +28,18 @@ impl DeviceApplyRecordsService {
         approve::ApproveDeviceApplyRecordRequest::new(self.config.clone(), device_apply_record_id)
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_second_unit {
+    use super::*;
+
+    #[test]
+    fn unit52_device_apply_approve_builder() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let service = DeviceApplyRecordsService::new(config);
+        let _request = service.approve("rec_52");
+    }
+}

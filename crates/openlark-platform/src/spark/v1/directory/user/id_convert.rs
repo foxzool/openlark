@@ -185,3 +185,47 @@ mod tests {
         assert_eq!(response.items[0].target_id, "ou_1234cdjhjfedgfhgdhy3884");
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_seventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_directory_user_id_convert() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/spark/v1/directory/user/id_convert"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "items": [{ "source_id": "1", "target_id": "ou_1" }] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = DirectoryUserIdConvertRequestBuilder::new(
+            config.clone(),
+            UserIdConvertType::ForceUserIdToFeishuOpenId,
+        )
+        .id_convert_type(UserIdConvertType::ForceUserIdToFeishuOpenId)
+        .ids(["1"])
+        .execute()
+        .await
+        .expect("convert");
+        assert_eq!(resp.items.len(), 1);
+        DirectoryUserIdConvertRequestBuilder::new(
+            config,
+            UserIdConvertType::FeishuOpenIdToForceUserId,
+        )
+        .ids(["ou_1"])
+        .execute_with_options(RequestOption::default())
+        .await
+        .expect("options");
+    }
+}

@@ -80,3 +80,44 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_approval_unsubscribe_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/approval/v4/approvals/approval_123/unsubscribe",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "success": true }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        UnsubscribeApprovalRequestV4::new(config.clone(), "approval_123")
+            .execute()
+            .await
+            .expect("unsubscribe");
+        UnsubscribeApprovalRequestV4::new(config, "approval_123")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("unsubscribe options");
+        assert_eq!(
+            UnsubscribeApprovalResponseV4::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

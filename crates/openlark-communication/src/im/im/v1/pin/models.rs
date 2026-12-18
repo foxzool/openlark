@@ -56,3 +56,32 @@ impl ApiResponseTrait for ListPinsResponse {
         ResponseFormat::Data
     }
 }
+
+#[cfg(test)]
+mod offline_next_unit {
+    use super::*;
+    use openlark_core::api::{ApiResponseTrait, ResponseFormat};
+
+    #[test]
+    fn offline_model_round_trip() {
+        let pin = Pin {
+            message_id: "om".into(),
+            chat_id: "oc".into(),
+            operator_id: "ou".into(),
+            operator_id_type: "open_id".into(),
+            create_time: "1".into(),
+        };
+        let created: CreatePinResponse =
+            serde_json::from_value(serde_json::json!({"pin": pin})).unwrap();
+        assert_eq!(created.pin.chat_id, "oc");
+        assert_eq!(CreatePinResponse::data_format(), ResponseFormat::Data);
+        let body: CreatePinBody = serde_json::from_str(r#"{"message_id":"om"}"#).unwrap();
+        assert_eq!(body.message_id, "om");
+        let listed: ListPinsResponse = serde_json::from_value(serde_json::json!({
+            "items": [created.pin], "has_more": false, "page_token": null
+        }))
+        .unwrap();
+        assert_eq!(listed.items.unwrap().len(), 1);
+        assert_eq!(ListPinsResponse::data_format(), ResponseFormat::Data);
+    }
+}

@@ -132,4 +132,18 @@ mod tests {
         let received = server.received_requests().await.unwrap_or_default();
         assert_eq!(received.len(), 1);
     }
+
+    #[tokio::test]
+    async fn unit60_missing_request_body_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = CancelOnboardRequest::new(config)
+            .application_id("test001".to_string())
+            .execute()
+            .await
+            .expect_err("missing request_body");
+        assert!(err.to_string().contains("request_body"), "{err}");
+    }
 }

@@ -62,3 +62,24 @@ impl ApiResponseTrait for GetChatLinkResponse {
         ResponseFormat::Data
     }
 }
+
+#[cfg(test)]
+mod offline_next_unit {
+    use super::*;
+    use openlark_core::api::{ApiResponseTrait, ResponseFormat};
+
+    #[test]
+    fn offline_model_round_trip() {
+        assert_eq!(ChatSortType::ByCreateTimeAsc.as_str(), "ByCreateTimeAsc");
+        assert_eq!(ChatSortType::ByActiveTimeDesc.as_str(), "ByActiveTimeDesc");
+        assert_eq!(ChatLinkValidityPeriod::Week.as_str(), "week");
+        assert_eq!(ChatLinkValidityPeriod::Year.as_str(), "year");
+        assert_eq!(ChatLinkValidityPeriod::Permanently.as_str(), "permanently");
+        let link: GetChatLinkResponse = serde_json::from_value(serde_json::json!({
+            "share_link": "https://example.com", "expire_time": "1", "is_permanent": false
+        }))
+        .unwrap();
+        assert_eq!(link.share_link, "https://example.com");
+        assert_eq!(GetChatLinkResponse::data_format(), ResponseFormat::Data);
+    }
+}

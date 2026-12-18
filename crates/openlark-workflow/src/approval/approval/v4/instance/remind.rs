@@ -11,8 +11,6 @@ use openlark_core::{
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-use crate::common::api_utils::request_serialization_error;
-
 /// 单据催办请求体（用户级，v4）
 #[derive(Debug, Clone, Serialize, Default)]
 pub struct RemindInstanceBodyV4 {
@@ -98,8 +96,7 @@ impl RemindInstanceRequestV4 {
             request = request.query("user_id_type", user_id_type);
         }
 
-        let body_json = serde_json::to_value(&self.body)
-            .map_err(|e| request_serialization_error("单据催办（用户级）", e))?;
+        let body_json = crate::common::serialize_request_body_as("单据催办（用户级）", &self.body)?;
 
         request = request.body(body_json);
 
@@ -149,5 +146,66 @@ mod tests {
         assert_eq!(request.body.task_ids, vec!["task_1", "task_2"]);
         assert_eq!(request.body.comment.as_deref(), Some("请尽快处理"));
         assert_eq!(request.user_id_type.as_deref(), Some("open_id"));
+    }
+}
+
+#[cfg(test)]
+mod offline_nineteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_instance_remind_execute_and_validation() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        assert!(
+            RemindInstanceRequestV4::new(config.clone())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            RemindInstanceRequestV4::new(config)
+                .instance_code("inst")
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"^/open-apis/approval/v4/instances/remind"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        RemindInstanceRequestV4::new(config.clone())
+            .instance_code("inst")
+            .task_ids(vec!["task_1".to_string()])
+            .comment("go")
+            .user_id_type("open_id")
+            .execute()
+            .await
+            .expect("remind");
+        RemindInstanceRequestV4::new(config)
+            .instance_code("inst")
+            .task_ids(vec!["task_1".to_string()])
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("remind options");
     }
 }

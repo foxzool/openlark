@@ -304,3 +304,40 @@ mod tests {
         assert!(received_requests.is_empty());
     }
 }
+
+#[cfg(test)]
+mod unit84_user_info_without_user_id_type {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit84_user_info_without_user_id_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/authen/v1/user_info"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "open_id": "ou_084", "name": "张三" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let response = UserInfoRequestBuilder::new(config)
+            .user_access_token("user_token")
+            .execute()
+            .await
+            .expect("user info without user_id_type");
+        assert_eq!(response.data.data.open_id, "ou_084");
+        assert_eq!(response.data.data.name.as_deref(), Some("张三"));
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("user_id_type="), "{query}");
+    }
+}

@@ -274,3 +274,45 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_fortieth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_employee_search() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/directory/v1/employees/search"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "items": [], "has_more": false, "page": 1, "page_size": 20 }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        EmployeeSearchRequestBuilder::new(config.clone(), "alice")
+            .page_token("tok")
+            .required_fields(["base_info.name.name"])
+            .employee_id_type("employee_id")
+            .department_id_type("department_id")
+            .execute()
+            .await
+            .expect("search");
+        EmployeeSearchRequestBuilder::new(config, "alice")
+            .page_token("tok")
+            .required_fields(["base_info.name.name"])
+            .employee_id_type("open_id")
+            .department_id_type("open_department_id")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

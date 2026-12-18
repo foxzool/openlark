@@ -288,3 +288,57 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_cost_allocation_plan_list_remaining() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(ListRequest::new(config.clone()).execute().await.is_err());
+        assert!(
+            ListRequest::new(config.clone())
+                .pay_period("2023-11".into())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ListRequest::new(config)
+                .pay_period("2023-11".into())
+                .page_size(0)
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/payroll/v1/cost_allocation_plans"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+
+        ListRequest::new(offline_mock_config(server.uri()))
+            .pay_period("2023-11".into())
+            .page_size(20)
+            .page_token("page45".into())
+            .execute()
+            .await
+            .expect("list");
+    }
+}

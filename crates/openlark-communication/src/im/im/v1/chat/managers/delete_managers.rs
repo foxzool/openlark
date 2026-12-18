@@ -124,3 +124,54 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    use crate::im::v1::chat::members::models::MemberIdType;
+
+    #[tokio::test]
+    async fn delete_managers_rejects_empty_and_sends_member_id_type() {
+        let body_empty: ChatManagersBody =
+            serde_json::from_value(json!({ "manager_ids": [] })).expect("body");
+        assert!(
+            DeleteChatManagersRequest::new(Config::default())
+                .chat_id("chat47")
+                .execute(body_empty)
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/im/v1/chats/chat47/managers/delete_managers",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let body: ChatManagersBody =
+            serde_json::from_value(json!({ "manager_ids": ["ou_1"] })).expect("body");
+        DeleteChatManagersRequest::new(cfg(server.uri()))
+            .chat_id("chat47")
+            .member_id_type(MemberIdType::UserId)
+            .execute(body)
+            .await
+            .expect("delete managers");
+    }
+}

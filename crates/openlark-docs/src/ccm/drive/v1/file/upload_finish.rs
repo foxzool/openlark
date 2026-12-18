@@ -166,3 +166,43 @@ mod tests {
         assert_eq!(request.block_num, 1);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn upload_finish_execute_and_invalid_block_num() {
+        assert_eq!(UploadFinishResponse::data_format(), ResponseFormat::Data);
+        assert!(
+            UploadFinishRequest::new(Config::default(), "up47", 0)
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/drive/v1/files/upload_finish"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": { "file_token": "ft47" }
+            })))
+            .mount(&server)
+            .await;
+        UploadFinishRequest::new(cfg(server.uri()), "up47", 2)
+            .execute()
+            .await
+            .expect("upload finish");
+    }
+}

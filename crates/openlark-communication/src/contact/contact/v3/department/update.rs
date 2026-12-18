@@ -154,3 +154,48 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_third_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_department_update() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            UpdateDepartmentRequest::new(config)
+                .execute(serde_json::json!({ "name": "d" }))
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path_regex(r"^/open-apis/contact/v3/departments/d1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "department": {} }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let body = serde_json::json!({ "name": "d" });
+        UpdateDepartmentRequest::new(config.clone())
+            .department_id("d1")
+            .user_id_type(UserIdType::OpenId)
+            .department_id_type(DepartmentIdType::OpenDepartmentId)
+            .execute(body.clone())
+            .await
+            .expect("update");
+        UpdateDepartmentRequest::new(config)
+            .department_id("d1")
+            .execute_with_options(body, openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

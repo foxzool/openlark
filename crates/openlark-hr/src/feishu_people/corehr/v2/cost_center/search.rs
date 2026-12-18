@@ -250,3 +250,55 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_eighth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_cost_center_search() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(SearchRequest::new(config.clone()).execute().await.is_err());
+        assert!(
+            SearchRequest::new(config)
+                .page_size(0)
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"^/open-apis/corehr/v2/cost_centers/search"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        SearchRequest::new(config.clone())
+            .body(SearchBody::default())
+            .cost_center_id_list(vec!["cc1".into()])
+            .name_list(vec!["成本".into()])
+            .code("C1")
+            .parent_cost_center_id("p1")
+            .get_all_version(false)
+            .page_size(10)
+            .page_token("tok")
+            .user_id_type("open_id")
+            .execute()
+            .await
+            .expect("search");
+        SearchRequest::new(config)
+            .page_size(10)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

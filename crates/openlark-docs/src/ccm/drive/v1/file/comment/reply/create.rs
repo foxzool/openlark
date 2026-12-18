@@ -72,3 +72,52 @@ mod tests {
         let _request = FileCommentReplyCreateRequest::new(config);
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_ninth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_drive_comment_reply_create() {
+        let config = Arc::new(Config::builder().app_id("ci").app_secret("ci").build());
+        assert!(
+            FileCommentReplyCreateRequest::new(config)
+                .execute(serde_json::json!({"content":"hi"}))
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/drive/v1/files/tok/comments/c1/replies"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "reply_id": "r1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        FileCommentReplyCreateRequest::new(config.clone())
+            .file_token("tok")
+            .comment_id("c1")
+            .execute(serde_json::json!({"content":"hi"}))
+            .await
+            .expect("create");
+        FileCommentReplyCreateRequest::new(config)
+            .file_token("tok")
+            .comment_id("c1")
+            .execute_with_options(
+                serde_json::json!({"content":"hi"}),
+                RequestOption::default(),
+            )
+            .await
+            .expect("options");
+    }
+}

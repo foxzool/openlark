@@ -240,3 +240,74 @@ pub struct UserViewDetail {
     /// 用户的最近查看时间 timestamp（ms 级别）
     pub view_time: String,
 }
+
+#[cfg(test)]
+mod offline_nineteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    const TOKEN: &str = "123456789012345678901234";
+
+    #[tokio::test]
+    async fn offline_minute_statistics_execute_and_validation() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(
+            GetMinuteStatisticsRequest::new(config.clone())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            GetMinuteStatisticsRequest::new(config.clone())
+                .minute_token("short")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            GetMinuteStatisticsRequest::new(config)
+                .minute_token(TOKEN)
+                .user_id_type("bad")
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(r"^/open-apis/minutes/v1/minutes/.*/statistics"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": {
+                    "statistics": {
+                        "user_view_count": "1",
+                        "page_view_count": "2",
+                        "user_view_list": []
+                    }
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        GetMinuteStatisticsRequest::new(config.clone())
+            .minute_token(TOKEN)
+            .user_id_type("open_id")
+            .execute()
+            .await
+            .expect("stats");
+        GetMinuteStatisticsRequest::new(config)
+            .minute_token(TOKEN)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("stats options");
+    }
+}

@@ -191,3 +191,48 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_fortieth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_knowledge_ask() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            AskKnowledgeRequest::new(config)
+                .execute(AskKnowledgeBody::new(AilyKnowledgeMessage::new("问")))
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/aily/v1/apps/app1/knowledges/ask"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "ok": true }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        AskKnowledgeRequest::new(config.clone())
+            .app_id("app1")
+            .execute(AskKnowledgeBody::new(AilyKnowledgeMessage::new("问")))
+            .await
+            .expect("ask");
+        AskKnowledgeRequest::new(config)
+            .app_id("app1")
+            .execute_with_options(
+                AskKnowledgeBody::new(AilyKnowledgeMessage::new("问")),
+                openlark_core::req_option::RequestOption::default(),
+            )
+            .await
+            .expect("options");
+    }
+}

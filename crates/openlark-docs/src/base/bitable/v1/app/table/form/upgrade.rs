@@ -163,3 +163,52 @@ mod tests {
         assert_eq!(UpgradeFormResponse::data_format(), ResponseFormat::Data);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_form_upgrade_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/bitable/v1/apps/app45/tables/tbl45/forms/frm45/upgrade",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "form": { "id": "frm45" } }
+            })))
+            .mount(&server)
+            .await;
+
+        UpgradeFormRequest::new(offline_mock_config(server.uri()))
+            .app_token("app45")
+            .table_id("tbl45")
+            .form_id("frm45")
+            .form_name("表单")
+            .display_mode(FormDisplayMode::Traditional)
+            .execute()
+            .await
+            .expect("upgrade");
+        UpgradeFormRequest::new(offline_mock_config(server.uri()))
+            .app_token("app45")
+            .table_id("tbl45")
+            .form_id("frm45")
+            .form_name("表单")
+            .display_mode(FormDisplayMode::OneQuestionPerPage)
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

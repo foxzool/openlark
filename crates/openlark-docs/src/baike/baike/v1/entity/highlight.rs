@@ -181,3 +181,49 @@ mod tests {
         assert!(response.phrases.is_empty());
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_third_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_baike_entity_highlight() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            HighlightEntityRequest::new(config.clone(), "")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            HighlightEntityRequest::new(config, "a".repeat(1001))
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/baike/v1/entities/highlight"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "phrases": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        HighlightEntityRequest::new(config.clone(), "高亮文本")
+            .execute()
+            .await
+            .expect("highlight");
+        HighlightEntityRequest::new(config, "高亮文本")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

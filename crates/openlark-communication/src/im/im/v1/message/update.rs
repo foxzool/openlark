@@ -153,3 +153,62 @@ mod tests {
         assert_eq!(body.msg_type, "post");
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_eighth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn body() -> UpdateMessageBody {
+        UpdateMessageBody {
+            msg_type: "text".to_string(),
+            content: "{\"text\":\"hi\"}".to_string(),
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_message_update() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            UpdateMessageRequest::new(config.clone())
+                .execute(body())
+                .await
+                .is_err()
+        );
+        assert!(
+            UpdateMessageRequest::new(config)
+                .message_id("om_1")
+                .execute(UpdateMessageBody {
+                    msg_type: String::new(),
+                    content: String::new(),
+                })
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path("/open-apis/im/v1/messages/om_1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "ok": true }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        UpdateMessageRequest::new(config.clone())
+            .message_id("om_1")
+            .execute(body())
+            .await
+            .expect("update");
+        UpdateMessageRequest::new(config)
+            .message_id("om_1")
+            .execute_with_options(body(), openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

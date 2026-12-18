@@ -72,3 +72,30 @@ pub struct UserViewDetail {
     /// 用户的最近查看时间 timestamp（ms 级别，字符串）
     pub view_time: String,
 }
+
+#[cfg(test)]
+mod offline_next_unit {
+    use super::*;
+
+    #[test]
+    fn offline_model_round_trip() {
+        assert_eq!(UserIdType::OpenId.as_str(), "open_id");
+        assert_eq!(UserIdType::UnionId.as_str(), "union_id");
+        assert_eq!(UserIdType::UserId.as_str(), "user_id");
+        let minute: MinuteInfo = serde_json::from_value(serde_json::json!({
+            "token": "t", "owner_id": "ou", "create_time": "1", "title": "妙记",
+            "cover": "https://example.com", "duration": "1000", "url": "https://example.com/m"
+        }))
+        .unwrap();
+        assert_eq!(minute.title, "妙记");
+        let media: MinuteMediaInfo =
+            serde_json::from_str(r#"{"download_url":"https://example.com/d"}"#).unwrap();
+        assert!(media.download_url.contains("example"));
+        let stats: MinuteStatistics = serde_json::from_value(serde_json::json!({
+            "user_view_count": "1", "page_view_count": "2",
+            "user_view_list": [{"user_id":"ou","view_time":"3"}]
+        }))
+        .unwrap();
+        assert_eq!(stats.user_view_list[0].user_id, "ou");
+    }
+}

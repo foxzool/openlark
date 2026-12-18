@@ -238,3 +238,43 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod unit84_table_list_without_page_filters {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit84_table_list_without_page_filters() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/apaas/v1/workspaces/ws084/tables"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "items": [{ "name": "student", "columns": [] }],
+                    "has_more": false
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = TableListRequestBuilder::new(config, "ws084")
+            .execute()
+            .await
+            .expect("table list without page filters");
+        assert_eq!(resp.items[0].name, "student");
+        assert!(!resp.has_more);
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("page_size="), "{query}");
+        assert!(!query.contains("page_token="), "{query}");
+    }
+}

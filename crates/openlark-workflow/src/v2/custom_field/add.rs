@@ -144,3 +144,70 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_nineteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_custom_field_add_execute_and_validation() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        assert!(
+            AddCustomFieldRequest::new(config.clone(), "  ")
+                .resource_type("tasklist")
+                .resource_id("tl")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            AddCustomFieldRequest::new(config.clone(), "cf")
+                .resource_id("tl")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            AddCustomFieldRequest::new(config, "cf")
+                .resource_type("tasklist")
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/task/v2/custom_fields/cf/add"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "success": true }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        AddCustomFieldRequest::new(config.clone(), "cf")
+            .resource_type("tasklist")
+            .resource_id("tl")
+            .execute()
+            .await
+            .expect("add");
+        AddCustomFieldRequest::new(config, "cf")
+            .tasklist_guid("tl")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("add options");
+    }
+}

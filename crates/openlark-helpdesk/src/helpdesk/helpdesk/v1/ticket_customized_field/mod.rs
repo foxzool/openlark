@@ -66,3 +66,24 @@ pub use models::{
     TicketCustomizedFieldDropdownOption, TicketCustomizedFieldDropdownOptions, TicketUser,
 };
 pub use patch::{PatchTicketCustomizedFieldRequest, PatchTicketCustomizedFieldRequestBuilder};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn offline_accessor_coverage() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let r = TicketCustomizedField::new(config);
+        let _ = r.list();
+        let _ = r.create();
+        let _ = r.get("id_1");
+        let _ = r.patch("id_1");
+        let _ = r.delete("id_1");
+    }
+}

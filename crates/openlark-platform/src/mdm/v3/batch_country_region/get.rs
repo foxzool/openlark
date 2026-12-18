@@ -206,3 +206,46 @@ mod tests {
         assert!(query.contains("languages=zh-CN"));
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_country_region_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/mdm/v3/batch_country_region"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [] }
+            })))
+            .mount(&server)
+            .await;
+
+        CountryRegionBatchGetRequestBuilder::new(offline_mock_config(server.uri()))
+            .field("name")
+            .id("CN")
+            .language("zh-CN")
+            .execute()
+            .await
+            .expect("get");
+        CountryRegionBatchGetRequestBuilder::new(offline_mock_config(server.uri()))
+            .field("mdm_code")
+            .id("US")
+            .language("en-US")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

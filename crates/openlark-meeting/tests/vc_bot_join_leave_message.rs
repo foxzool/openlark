@@ -82,6 +82,25 @@ async fn join_rejects_missing_join_identify_before_sending_request() {
 }
 
 #[tokio::test]
+async fn unit72_join_type_above_range_is_rejected() {
+    let server = MockServer::start().await;
+
+    let result = JoinBotRequest::new(test_config(server.uri()))
+        .execute(JoinBotBody {
+            join_type: 101,
+            join_identify: JoinIdentify {
+                meeting_no: "123456789".to_string(),
+            },
+            ..Default::default()
+        })
+        .await;
+
+    let error = result.expect_err("join_type 101 应在发起网络请求前被拒绝");
+    assert!(error.to_string().contains("1～100"), "{error}");
+    assert_no_http(&server).await;
+}
+
+#[tokio::test]
 async fn leave_rejects_empty_meeting_id_before_sending_request() {
     let server = MockServer::start().await;
 

@@ -175,3 +175,86 @@ mod tests {
         assert_eq!(ListTablesResponse::data_format(), ResponseFormat::Data);
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_sixth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_bitable_table_list() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/bitable/v1/apps/app001/tables"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ListTablesRequest::new(config.clone())
+            .app_token("app001".to_string())
+            .page_size(10)
+            .page_token("tok".to_string())
+            .execute()
+            .await
+            .expect("list");
+        ListTablesRequest::new(config)
+            .app_token("app001".to_string())
+            .page_size(10)
+            .page_token("tok".to_string())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}
+
+#[cfg(test)]
+mod unit82_table_list_without_optional_query {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit82_table_list_without_optional_query() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/bitable/v1/apps/app082/tables"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "items": [{ "table_id": "tbl082", "name": "无分页表" }],
+                    "has_more": false,
+                    "total": 1
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = ListTablesRequest::new(config)
+            .app_token("app082".to_string())
+            .execute()
+            .await
+            .expect("table list without optional query");
+        assert!(!resp.has_more);
+        assert_eq!(resp.total, Some(1));
+        assert_eq!(resp.items[0].table_id.as_deref(), Some("tbl082"));
+        assert_eq!(resp.items[0].name.as_deref(), Some("无分页表"));
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("page_size="), "{query}");
+        assert!(!query.contains("page_token="), "{query}");
+    }
+}

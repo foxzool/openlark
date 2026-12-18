@@ -86,9 +86,7 @@ impl CreateTaskFollowerRequestV1 {
             crate::common::api_endpoints::TaskApiV1::TaskFollowerCreate(self.task_id.clone());
         let mut request = ApiRequest::<CreateTaskFollowerResponseV1>::post(api_endpoint.to_url());
 
-        let body_json = serde_json::to_value(&self.body).map_err(|e| {
-            openlark_core::error::validation_error("序列化请求体失败", e.to_string().as_str())
-        })?;
+        let body_json = crate::common::serialize_request_body(&self.body)?;
 
         request = request.body(body_json);
 
@@ -156,6 +154,57 @@ mod tests {
         assert_eq!(
             endpoint.to_url(),
             "/open-apis/task/v1/tasks/task_123/followers"
+        );
+    }
+}
+
+#[cfg(test)]
+mod offline_eighteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_follower_create_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/task/v1/tasks/task_123/followers"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "follower": { "id": "ou_1" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        CreateTaskFollowerRequestV1::new(config.clone(), "task_123")
+            .id("ou_1")
+            .execute()
+            .await
+            .expect("follower");
+        CreateTaskFollowerRequestV1::new(config, "task_123")
+            .id_list(vec!["ou_2"])
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("follower options");
+        assert!(
+            CreateTaskFollowerRequestV1::new(
+                Arc::new(Config::builder().app_id("a").app_secret("b").build()),
+                "task_123",
+            )
+            .execute()
+            .await
+            .is_err()
+        );
+        assert_eq!(
+            CreateTaskFollowerResponseV1::data_format(),
+            ResponseFormat::Data
         );
     }
 }

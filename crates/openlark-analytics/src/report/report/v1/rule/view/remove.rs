@@ -186,3 +186,44 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod unit84_rule_view_remove_without_user_id_type {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit84_rule_view_remove_without_user_id_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/report/v1/rules/rule084/views/remove"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "data": { "removed": true } }
+            })))
+            .mount(&server)
+            .await;
+        let config = std::sync::Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let resp = RemoveReportRuleViewRequest::new(config, "rule084")
+            .user_ids(vec!["ou_084".into()])
+            .execute()
+            .await
+            .expect("remove rule view without user_id_type");
+        assert_eq!(
+            resp.data.as_ref().and_then(|v| v.get("removed")),
+            Some(&serde_json::json!(true))
+        );
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("user_id_type="), "{query}");
+    }
+}

@@ -56,6 +56,24 @@ impl ApiResponseTrait for CreateCalendarResponse {
 }
 
 #[cfg(test)]
+mod offline_fifty_second_unit {
+    use super::*;
+    use openlark_core::api::ApiResponseTrait;
+
+    #[test]
+    fn unit52_calendar_response_data_format() {
+        assert_eq!(
+            <GetCalendarResponse as ApiResponseTrait>::data_format(),
+            ResponseFormat::Data
+        );
+        assert_eq!(
+            <CreateCalendarResponse as ApiResponseTrait>::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

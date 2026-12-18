@@ -266,3 +266,132 @@ mod tests {
         assert!(req.rich_text.is_none());
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_eighth_unit {
+    use super::*;
+    use crate::baike::baike::v1::models::DisplayStatus;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn req() -> UpdateEntityReq {
+        UpdateEntityReq {
+            main_keys: vec![Term {
+                key: "词条".into(),
+                display_status: DisplayStatus {
+                    allow_highlight: true,
+                    allow_search: true,
+                },
+            }],
+            aliases: Some(vec![Term {
+                key: "词条".into(),
+                display_status: DisplayStatus {
+                    allow_highlight: true,
+                    allow_search: true,
+                },
+            }]),
+            description: Some("释义".into()),
+            related_meta: None,
+            outer_info: None,
+            rich_text: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_baike_entity_update() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            UpdateEntityRequest::new(config.clone(), " ", req())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            UpdateEntityRequest::new(config, "e1", UpdateEntityReq::default())
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path_regex(r"^/open-apis/baike/v1/entities/e1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        UpdateEntityRequest::new(config.clone(), "e1", req())
+            .user_id_type(UserIdType::OpenId)
+            .execute()
+            .await
+            .expect("update");
+        UpdateEntityRequest::new(config, "e1", req())
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+
+    fn offline_plain_config() -> Config {
+        Config::builder().app_id("ci").app_secret("ci").build()
+    }
+
+    fn term(key: &str) -> Term {
+        Term {
+            key: key.into(),
+            display_status: crate::baike::baike::v1::models::DisplayStatus {
+                allow_highlight: true,
+                allow_search: true,
+            },
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_entity_update_remaining_validation() {
+        let config = offline_plain_config();
+        let two = UpdateEntityReq {
+            main_keys: vec![term("a"), term("b")],
+            description: Some("释义".into()),
+            ..UpdateEntityReq::default()
+        };
+        assert!(
+            UpdateEntityRequest::new(config.clone(), "e44", two)
+                .execute()
+                .await
+                .is_err()
+        );
+        let blank = UpdateEntityReq {
+            main_keys: vec![term("  ")],
+            description: Some("释义".into()),
+            ..UpdateEntityReq::default()
+        };
+        assert!(
+            UpdateEntityRequest::new(config.clone(), "e44", blank)
+                .execute()
+                .await
+                .is_err()
+        );
+        let alias = UpdateEntityReq {
+            main_keys: vec![term("词条")],
+            aliases: Some(vec![term(" ")]),
+            description: Some("释义".into()),
+            ..UpdateEntityReq::default()
+        };
+        assert!(
+            UpdateEntityRequest::new(config, "e44", alias)
+                .execute()
+                .await
+                .is_err()
+        );
+    }
+}

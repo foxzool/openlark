@@ -96,3 +96,42 @@ mod tests {
         assert_eq!(value["field"], "data");
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_sixth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_contacts_range_configuration() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path(
+                "/open-apis/application/v6/applications/cli_1/contacts_range_configuration",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "data": { "app_id": "cli_1", "contacts_range": {} } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let resp = GetApplicationContactsRangeConfigurationRequest::new(config.clone(), "cli_1")
+            .execute()
+            .await
+            .expect("get");
+        assert!(resp.data.is_some());
+        GetApplicationContactsRangeConfigurationRequest::new(config, "cli_1")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

@@ -212,3 +212,72 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_first_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn ready(name: &str) -> PatchTableRequest {
+        PatchTableRequest::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        )
+        .app_token("app001".to_string())
+        .table_id("tbl001".to_string())
+        .name(name.to_string())
+    }
+
+    #[tokio::test]
+    async fn offline_bitable_table_patch_validation_and_options() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(PatchTableRequest::new(config).execute().await.is_err());
+        assert!(
+            PatchTableRequest::new(
+                Config::builder()
+                    .app_id("ci_app_id")
+                    .app_secret("ci_app_secret")
+                    .build()
+            )
+            .app_token("app001".to_string())
+            .table_id("tbl001".to_string())
+            .execute()
+            .await
+            .is_err()
+        );
+        assert!(ready("   ").execute().await.is_err());
+        assert!(ready(&"n".repeat(101)).execute().await.is_err());
+        for bad in ["a/b", "a\\b", "a?b", "a*b", "a:b", "a[b", "a]b"] {
+            assert!(ready(bad).execute().await.is_err(), "{bad}");
+        }
+
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/bitable/v1/apps/app001/tables/tbl001"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "name": "新表名" }
+            })))
+            .mount(&server)
+            .await;
+        PatchTableRequest::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        )
+        .app_token("app001".to_string())
+        .table_id("tbl001".to_string())
+        .name("新表名".to_string())
+        .execute_with_options(openlark_core::req_option::RequestOption::default())
+        .await
+        .expect("patch options");
+    }
+}

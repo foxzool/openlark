@@ -187,3 +187,43 @@ mod tests {
         assert!(json.get("document_id").is_none());
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn block_patch_execute_hits_mock() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/docx/v1/documents/doc48/blocks/blk48"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "block": { "block_id": "blk48", "block_type": 1 } }
+            })))
+            .mount(&server)
+            .await;
+        let _ = UpdateDocumentBlockRequest::new(cfg(server.uri()))
+            .execute(UpdateDocumentBlockParams {
+                document_id: "doc48".into(),
+                block_id: "blk48".into(),
+                update: BlockUpdateOperation::Raw(json!({
+                    "update_text_elements": { "elements": [] }
+                })),
+            })
+            .await;
+    }
+}

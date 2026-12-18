@@ -299,3 +299,71 @@ mod tests {
         assert_eq!(card_number, Some("6222021234567890123"));
     }
 }
+
+#[cfg(test)]
+mod offline_tenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn body() -> BankCardRecognizeBody {
+        BankCardRecognizeBody {
+            file: b"file content".to_vec(),
+            file_name: Some("file.jpg".into()),
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_bank_card_recognize_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(DOCUMENT_AI_BANK_CARD_RECOGNIZE))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        BankCardRecognizeRequest::new(config.clone())
+            .execute(body())
+            .await
+            .expect("execute");
+        BankCardRecognizeRequest::new(config.clone())
+            .execute_with_options(body(), RequestOption::default())
+            .await
+            .expect("options");
+        BankCardRecognizeRequestBuilder::new(config.clone())
+            .file(b"file content".to_vec())
+            .file_name("file.jpg")
+            .execute()
+            .await
+            .expect("builder");
+        BankCardRecognizeRequestBuilder::new(config.clone())
+            .file(b"file content".to_vec())
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("builder options");
+        bank_card_recognize(&config, body()).await.expect("helper");
+        bank_card_recognize_with_options(&config, body(), RequestOption::default())
+            .await
+            .expect("helper options");
+        assert!(
+            BankCardRecognizeRequest::new(config)
+                .execute(BankCardRecognizeBody {
+                    file: Vec::new(),
+                    file_name: None,
+                })
+                .await
+                .is_err()
+        );
+        assert_eq!(
+            DOCUMENT_AI_BANK_CARD_RECOGNIZE,
+            "/open-apis/document_ai/v1/bank_card/recognize"
+        );
+    }
+}

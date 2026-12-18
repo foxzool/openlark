@@ -93,4 +93,12 @@ mod tests {
         assert_eq!(config.app_id(), "test_app_id");
         assert_eq!(config.app_secret(), "test_app_secret");
     }
+
+    #[test]
+    fn unit50_default_builder_and_base_url() {
+        let config = TestConfigBuilder::default()
+            .base_url("http://127.0.0.1:9")
+            .build();
+        assert_eq!(config.base_url(), "http://127.0.0.1:9");
+    }
 }

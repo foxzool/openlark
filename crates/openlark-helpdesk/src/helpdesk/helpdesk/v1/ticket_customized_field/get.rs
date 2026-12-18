@@ -168,3 +168,45 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_first_unit {
+    use super::*;
+    use std::sync::Arc;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_arc_mock(base: String) -> Arc<Config> {
+        Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(base)
+                .enable_token_cache(false)
+                .build(),
+        )
+    }
+
+    #[tokio::test]
+    async fn offline_helpdesk_leaf() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/helpdesk/v1/ticket_customized_fields/tcf_001"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "ticket_customized_field_id": "tcf_001", "key_name": "ticket_no" }
+            })))
+            .mount(&server)
+            .await;
+
+        GetTicketCustomizedFieldRequestBuilder::new(
+            offline_arc_mock(server.uri()),
+            "tcf_001".into(),
+        )
+        .execute()
+        .await
+        .expect("builder");
+        get_ticket_customized_field(offline_arc_mock(server.uri()).as_ref(), "tcf_001".into())
+            .await
+            .expect("helper");
+    }
+}

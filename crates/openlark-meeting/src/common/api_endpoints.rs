@@ -998,3 +998,20 @@ mod tests {
         assert!(urls.iter().all(|url| url.starts_with("/open-apis/")));
     }
 }
+
+#[cfg(test)]
+mod offline_sixty_fourth_unit {
+    use super::*;
+
+    #[test]
+    fn unit64_note_subscription_urls() {
+        assert_eq!(
+            VcApiV1::NoteSubscription.to_url(),
+            "/open-apis/vc/v1/notes/subscription"
+        );
+        assert_eq!(
+            VcApiV1::NoteUnsubscription.to_url(),
+            "/open-apis/vc/v1/notes/unsubscription"
+        );
+    }
+}

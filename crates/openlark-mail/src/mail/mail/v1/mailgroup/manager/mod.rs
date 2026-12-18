@@ -298,6 +298,126 @@ mod tests {
         assert_eq!(request.group_id, "group_123");
         assert_eq!(request.body.managers.len(), 2);
     }
+
+    #[tokio::test]
+    async fn manager_accessors_and_mock_execute() {
+        use serde_json::json;
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/mail/v1/mailgroups/group_123/managers/batch_create",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": { "success": true }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/mail/v1/mailgroups/group_123/managers/batch_delete",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": { "success": true }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/mail/v1/mailgroups/group_123/managers"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "items": [{ "email": "a@example.com", "create_time": "1" }] }
+            })))
+            .mount(&server)
+            .await;
+
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let manager = Manager::new(config, "group_123".to_string());
+        let created = manager
+            .batch_create()
+            .managers(vec!["a@example.com".into()])
+            .execute()
+            .await
+            .expect("batch create");
+        assert!(created.success);
+        let deleted = manager
+            .batch_delete()
+            .managers(vec!["a@example.com".into()])
+            .execute()
+            .await
+            .expect("batch delete");
+        assert!(deleted.success);
+        let listed = manager
+            .list()
+            .page_size(20)
+            .page_token("tok")
+            .execute()
+            .await
+            .expect("list");
+        assert_eq!(listed.items.len(), 1);
+        assert_eq!(
+            BatchCreateMailGroupManagerResponse::data_format(),
+            ResponseFormat::Data
+        );
+        assert_eq!(
+            BatchDeleteMailGroupManagerResponse::data_format(),
+            ResponseFormat::Data
+        );
+        assert_eq!(
+            MailGroupManagerListResponse::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}
+
+#[cfg(test)]
+mod unit83_manager_list_without_optional_query {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit83_manager_list_without_optional_query() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/mail/v1/mailgroups/group083/managers"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "items": [{ "email": "a083@example.com", "create_time": "1" }] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let listed = Manager::new(config, "group083".to_string())
+            .list()
+            .execute()
+            .await
+            .expect("manager list without optional query");
+        assert_eq!(listed.items[0].email, "a083@example.com");
+        assert_eq!(listed.items[0].create_time, "1");
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("page_size="), "{query}");
+        assert!(!query.contains("page_token="), "{query}");
+    }
 }
 
 pub mod batch_create;

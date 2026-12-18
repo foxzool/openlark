@@ -1056,3 +1056,89 @@ mod tests {
         assert!(form_clash.to_string().contains("name"));
     }
 }
+
+#[cfg(test)]
+mod offline_forty_first_unit {
+    use super::*;
+
+    #[test]
+    fn offline_message_card_remaining_branches() {
+        let _ = MessageCard::default();
+        let value = MessageCard::new()
+            .title("标题")
+            .elements([
+                button("默认").kind(ButtonKind::Default).element(),
+                button("危险").kind(ButtonKind::Danger).element(),
+                form(
+                    "approve",
+                    [
+                        input("reason")
+                            .placeholder("提示")
+                            .default_value("预填")
+                            .required(true)
+                            .element(),
+                        button("提交")
+                            .name("submit")
+                            .action_type(FormAction::Submit)
+                            .element(),
+                    ],
+                ),
+            ])
+            .to_value()
+            .expect("card");
+        assert_eq!(value["body"]["elements"][0]["type"], "default");
+        assert_eq!(value["body"]["elements"][1]["type"], "danger");
+        assert!(
+            MessageCard::new()
+                .title("标题")
+                .elements([chart(serde_json::json!("bad"))])
+                .to_value()
+                .is_err()
+        );
+        assert!(
+            MessageCard::new()
+                .title("标题")
+                .elements([button("回").value(serde_json::json!("x")).element()])
+                .to_value()
+                .is_err()
+        );
+        assert!(
+            MessageCard::new()
+                .title("标题")
+                .elements([table([], vec![])])
+                .to_value()
+                .is_err()
+        );
+        assert!(
+            MessageCard::new()
+                .title("标题")
+                .elements([table(
+                    [TableColumn::text("n", "名")],
+                    vec![serde_json::json!("row")],
+                )])
+                .to_value()
+                .is_err()
+        );
+
+        let plain = MessageCard::new()
+            .title("标题")
+            .elements([form(
+                "approve",
+                [
+                    input("reason").element(),
+                    button("提交")
+                        .name("submit")
+                        .action_type(FormAction::Submit)
+                        .element(),
+                ],
+            )])
+            .to_value()
+            .expect("未设置占位和默认值的输入框应该能序列化");
+        let input = &plain["body"]["elements"][0]["elements"][0];
+        assert_eq!(input["tag"], "input");
+        assert_eq!(input["name"], "reason");
+        assert!(input.get("placeholder").is_none());
+        assert!(input.get("default_value").is_none());
+        assert!(input.get("required").is_none());
+    }
+}

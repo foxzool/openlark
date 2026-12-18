@@ -208,3 +208,74 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{header, method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_media_download_remaining() {
+        let plain = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            DownloadMediaRequest::new(plain.clone(), "media45")
+                .range("start-end")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            DownloadMediaRequest::new(plain, "media45")
+                .range("bytes=0")
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/drive/v1/medias/media45/download"))
+            .and(header("Range", "bytes=0-3"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(b"abcd".to_vec()))
+            .mount(&server)
+            .await;
+        let ranged = DownloadMediaRequest::new(offline_mock_config(server.uri()), "media45")
+            .range("bytes=0-3")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("range");
+        assert_eq!(ranged.data.expect("bytes"), b"abcd");
+
+        assert!(
+            DownloadMediaRequest::new(offline_mock_config(server.uri()), "media45")
+                .range("bytes=0-3")
+                .max_size(1)
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let unreachable = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url("http://127.0.0.1:1")
+            .enable_token_cache(false)
+            .build();
+        assert!(
+            DownloadMediaRequest::new(unreachable, "missing45")
+                .execute()
+                .await
+                .is_err()
+        );
+    }
+}

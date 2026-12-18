@@ -302,3 +302,68 @@ mod tests {
         assert_eq!(received[0].url.path(), "/open-apis/helpdesk/v1/message");
     }
 }
+
+#[cfg(test)]
+mod offline_ninth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn body() -> CreateBotMessageBody {
+        CreateBotMessageBody {
+            msg_type: "text".into(),
+            content: r#"{"text":"hello"}"#.into(),
+            receiver_id: "ou_test_user".into(),
+            receive_type: Some("chat".into()),
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_create_bot_message_builders_and_helpers() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/helpdesk/v1/message"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "message_id": "msg_001" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let builder = CreateBotMessageRequestBuilder::new(config.clone())
+            .msg_type("text")
+            .content(r#"{"text":"hello"}"#)
+            .receiver_id("ou_test_user")
+            .receive_type("chat");
+        assert_eq!(builder.body().expect("body").receiver_id, "ou_test_user");
+        builder.execute().await.expect("builder execute");
+        CreateBotMessageRequest::new(config.clone())
+            .execute_with_options(body(), RequestOption::default())
+            .await
+            .expect("request options");
+        create_bot_message(&config, body()).await.expect("helper");
+        create_bot_message_with_options(&config, body(), RequestOption::default())
+            .await
+            .expect("helper options");
+        assert!(
+            CreateBotMessageRequestBuilder::new(config.clone())
+                .body()
+                .is_err()
+        );
+        assert!(
+            CreateBotMessageRequestBuilder::new(config)
+                .msg_type("text")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert_eq!(
+            CreateBotMessageResponse::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

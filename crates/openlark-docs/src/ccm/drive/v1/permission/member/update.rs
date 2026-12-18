@@ -465,3 +465,150 @@ mod tests {
         assert_eq!(request.member_kind, Some("invalid_kind".to_string()));
     }
 }
+
+#[cfg(test)]
+mod offline_sixth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(uri: &str) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(uri)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_update_permission_member_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path(
+                "/open-apis/drive/v1/permissions/file_token/members/ou_xxx",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "member": { "member_type": "openid", "member_id": "ou_xxx", "perm": "edit" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = cfg(&server.uri());
+        UpdatePermissionMemberRequest::new(
+            config.clone(),
+            "file_token",
+            "ou_xxx",
+            "docx",
+            "openid",
+            "edit",
+        )
+        .need_notification(false)
+        .perm_type("container")
+        .member_kind("user")
+        .execute()
+        .await
+        .expect("update member");
+        UpdatePermissionMemberRequest::new(
+            config,
+            "file_token",
+            "ou_xxx",
+            "docx",
+            "openid",
+            "view",
+        )
+        .execute_with_options(openlark_core::req_option::RequestOption::default())
+        .await
+        .expect("update options");
+
+        let blank = cfg("http://127.0.0.1:9");
+        for request in [
+            UpdatePermissionMemberRequest::new(blank.clone(), "", "ou", "docx", "openid", "edit"),
+            UpdatePermissionMemberRequest::new(blank.clone(), "tok", "", "docx", "openid", "edit"),
+            UpdatePermissionMemberRequest::new(blank.clone(), "tok", "ou", "", "openid", "edit"),
+            UpdatePermissionMemberRequest::new(blank.clone(), "tok", "ou", "docx", "", "edit"),
+            UpdatePermissionMemberRequest::new(blank.clone(), "tok", "ou", "docx", "openid", ""),
+            UpdatePermissionMemberRequest::new(blank.clone(), "tok", "ou", "bad", "openid", "edit"),
+            UpdatePermissionMemberRequest::new(blank.clone(), "tok", "ou", "docx", "bad", "edit"),
+            UpdatePermissionMemberRequest::new(
+                blank.clone(),
+                "tok",
+                "ou",
+                "docx",
+                "openid",
+                "owner",
+            ),
+            UpdatePermissionMemberRequest::new(
+                blank.clone(),
+                "tok",
+                "ou",
+                "docx",
+                "openid",
+                "edit",
+            )
+            .perm_type("bad"),
+            UpdatePermissionMemberRequest::new(
+                blank.clone(),
+                "tok",
+                "ou",
+                "docx",
+                "openid",
+                "edit",
+            )
+            .member_kind("bad"),
+            UpdatePermissionMemberRequest::new(
+                blank.clone(),
+                "tok",
+                "ou",
+                "minutes",
+                "openid",
+                "full_access",
+            ),
+            UpdatePermissionMemberRequest::new(blank, "tok", "ou", "wiki", "wikispaceid", "edit"),
+        ] {
+            assert!(request.execute().await.is_err());
+        }
+        assert_eq!(
+            UpdatePermissionMemberResponse::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}
+
+#[cfg(test)]
+mod offline_sixty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::any;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit64_wikispace_member_kind_is_accepted() {
+        let server = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "member": { "member_type": "wikispaceid", "member_id": "wiki", "perm": "edit" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = UpdatePermissionMemberRequest::new(
+            config,
+            "file_token",
+            "wiki",
+            "wiki",
+            "wikispaceid",
+            "edit",
+        )
+        .member_kind("wiki_space_editor")
+        .execute()
+        .await
+        .expect("wiki update");
+        assert_eq!(resp.member.member_id, "wiki");
+    }
+}

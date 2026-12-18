@@ -147,3 +147,55 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_second_reachable {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit52_application_version_user_id_type() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = GetApplicationVersionRequest::new(
+            std::sync::Arc::new(cfg(server.uri())),
+            "cli_52",
+            "ver_52",
+        )
+        .lang("zh_cn")
+        .user_id_type("open_id")
+        .execute()
+        .await;
+        let err = GetApplicationVersionRequest::new(
+            std::sync::Arc::new(cfg(server.uri())),
+            "cli_52",
+            "ver_52",
+        )
+        .execute()
+        .await
+        .expect_err("lang");
+        assert!(err.to_string().contains("lang"));
+    }
+}

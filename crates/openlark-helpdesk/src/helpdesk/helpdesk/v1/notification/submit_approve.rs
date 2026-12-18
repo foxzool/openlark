@@ -258,3 +258,67 @@ mod tests {
         assert_eq!(request_body["reason"], "测试发送消息");
     }
 }
+
+#[cfg(test)]
+mod offline_fourteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn body() -> SubmitApproveNotificationBody {
+        SubmitApproveNotificationBody {
+            reason: "测试发送消息".into(),
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_submit_approve_builders_and_helpers() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/helpdesk/v1/notifications/ntf_001/submit_approve",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "has_access": true }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let builder = SubmitApproveNotificationRequestBuilder::new(
+            Arc::new(config.clone()),
+            "ntf_001".into(),
+        )
+        .reason("测试发送消息");
+        builder.execute().await.expect("builder");
+        builder
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("builder options");
+        SubmitApproveNotificationRequest::new(Arc::new(config.clone()), "ntf_001".into())
+            .execute_with_options(body(), RequestOption::default())
+            .await
+            .expect("request options");
+        submit_approve_notification(&config, "ntf_001".into(), body())
+            .await
+            .expect("helper");
+        submit_approve_notification_with_options(
+            &config,
+            "ntf_001".into(),
+            body(),
+            RequestOption::default(),
+        )
+        .await
+        .expect("helper options");
+        assert!(
+            SubmitApproveNotificationRequest::new(Arc::new(config), "ntf_001".into(),)
+                .execute(SubmitApproveNotificationBody { reason: " ".into() })
+                .await
+                .is_err()
+        );
+    }
+}

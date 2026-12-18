@@ -41,9 +41,8 @@ impl GetByParamRequest {
         if !self.body.is_object() {
             self.body = Value::Object(serde_json::Map::new());
         }
-        if let Some(body) = self.body.as_object_mut() {
-            body.insert(key.into(), value);
-        }
+        // IndexMut 写入，避免 as_object_mut 的 None 死分支。
+        self.body[key.into()] = value;
         self
     }
 
@@ -168,5 +167,64 @@ mod tests {
 
         let received = server.received_requests().await.unwrap_or_default();
         assert_eq!(received.len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_third_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_body_and_field() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/corehr/v1/custom_fields/get_by_param"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { }
+            })))
+            .mount(&server)
+            .await;
+
+        GetByParamRequest::new(offline_mock_config(server.uri()))
+            .body(serde_json::json!({ "page_size": 10 }))
+            .execute()
+            .await
+            .expect("body");
+        GetByParamRequest::new(offline_mock_config(server.uri()))
+            .body(serde_json::Value::Null)
+            .field("page_token", serde_json::json!("tok"))
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("field");
+    }
+
+    #[tokio::test]
+    async fn unit88_field_on_existing_object_body() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/corehr/v1/custom_fields/get_by_param"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "data": null }
+            })))
+            .mount(&server)
+            .await;
+        let data = GetByParamRequest::new(offline_mock_config(server.uri()))
+            .field("object_api_name", serde_json::json!("employee"))
+            .field("custom_api_name", serde_json::json!("custom_field"))
+            .execute()
+            .await
+            .expect("field on object body");
+        assert!(data.custom_field.is_none());
     }
 }

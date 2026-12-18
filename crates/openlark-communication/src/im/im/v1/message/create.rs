@@ -185,3 +185,57 @@ mod tests {
         assert_eq!(body.content, "");
     }
 }
+
+#[cfg(test)]
+mod offline_fiftieth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    fn body() -> CreateMessageBody {
+        CreateMessageBody {
+            receive_id: "ou_50".into(),
+            msg_type: "text".into(),
+            content: "{\"text\":\"hi\"}".into(),
+            uuid: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_missing_receive_id_type_and_execute() {
+        let err =
+            CreateMessageRequest::new(Config::builder().app_id("ci").app_secret("ci").build())
+                .execute(body())
+                .await
+                .expect_err("missing receive_id_type");
+        assert!(err.to_string().contains("receive_id_type"));
+
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = CreateMessageRequest::new(cfg(server.uri()))
+            .receive_id_type(ReceiveIdType::OpenId)
+            .execute(body())
+            .await;
+    }
+}

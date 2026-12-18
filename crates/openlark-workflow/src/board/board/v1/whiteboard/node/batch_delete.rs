@@ -121,3 +121,67 @@ mod tests {
         assert_eq!(request.body.ids, vec!["o1:1", "o1:2"]);
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_first_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_whiteboard_node_batch_delete_execute_and_validation() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        assert!(
+            BatchDeleteWhiteboardNodeRequestV1::new(config.clone(), "  ")
+                .ids(vec!["n1".to_string()])
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            BatchDeleteWhiteboardNodeRequestV1::new(config, "board")
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("DELETE"))
+            .and(path_regex(
+                r"^/open-apis/board/v1/whiteboards/board/nodes/batch_delete",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "client_token": "tok" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        BatchDeleteWhiteboardNodeRequestV1::new(config.clone(), "board")
+            .client_token("tok")
+            .ids(vec!["n1".to_string()])
+            .execute()
+            .await
+            .expect("delete");
+        BatchDeleteWhiteboardNodeRequestV1::new(config, "board")
+            .add_id("n1")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("delete options");
+        assert_eq!(
+            BatchDeleteWhiteboardNodeResponseV1::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

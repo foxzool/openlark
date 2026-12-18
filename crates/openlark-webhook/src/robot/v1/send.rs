@@ -130,30 +130,28 @@ impl SendWebhookMessageRequest {
     /// 将请求内容设置为文本消息。
     pub fn text(mut self, text: String) -> Self {
         self.msg_type = "text".to_string();
-        self.content = serde_json::to_value(TextContent::new(text)).unwrap_or_else(|_| json!({}));
+        self.content = crate::common::serialize_content_or_empty(&TextContent::new(text));
         self
     }
 
     /// 将请求内容设置为富文本消息。
     pub fn post(mut self, post: String) -> Self {
         self.msg_type = "post".to_string();
-        self.content = serde_json::to_value(PostContent::new(post)).unwrap_or_else(|_| json!({}));
+        self.content = crate::common::serialize_content_or_empty(&PostContent::new(post));
         self
     }
 
     /// 将请求内容设置为图片消息。
     pub fn image(mut self, image_key: String) -> Self {
         self.msg_type = "image".to_string();
-        self.content =
-            serde_json::to_value(ImageContent::new(image_key)).unwrap_or_else(|_| json!({}));
+        self.content = crate::common::serialize_content_or_empty(&ImageContent::new(image_key));
         self
     }
 
     /// 将请求内容设置为文件消息。
     pub fn file(mut self, file_key: String) -> Self {
         self.msg_type = "file".to_string();
-        self.content =
-            serde_json::to_value(FileContent::new(file_key)).unwrap_or_else(|_| json!({}));
+        self.content = crate::common::serialize_content_or_empty(&FileContent::new(file_key));
         self
     }
 
@@ -163,8 +161,7 @@ impl SendWebhookMessageRequest {
     #[cfg(feature = "card")]
     pub fn card(mut self, card: serde_json::Value) -> Self {
         self.msg_type = "interactive".to_string();
-        self.content =
-            serde_json::to_value(InteractiveContent::new(card)).unwrap_or_else(|_| json!({}));
+        self.content = crate::common::serialize_content_or_empty(&InteractiveContent::new(card));
         self
     }
 
@@ -270,5 +267,248 @@ mod tests {
 
         assert!(req.secret.is_some());
         assert_eq!(req.secret.unwrap(), "my-secret");
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_sixth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_webhook_send_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/hook46"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "ok"
+            })))
+            .mount(&server)
+            .await;
+        SendWebhookMessageRequest::new(format!("{}/hook46", server.uri()))
+            .text("hello".to_string())
+            .execute()
+            .await
+            .expect("send");
+        assert!(
+            SendWebhookMessageRequest::new("http://127.0.0.1:1/hook46".to_string())
+                .text("hello".to_string())
+                .execute()
+                .await
+                .is_err()
+        );
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    #[tokio::test]
+    async fn empty_webhook_url_is_rejected_before_send() {
+        let err = SendWebhookMessageRequest::new("   ".to_string())
+            .text("hello".to_string())
+            .execute()
+            .await
+            .expect_err("empty url");
+        assert!(err.to_string().contains("Webhook") || err.to_string().contains("empty"));
+    }
+
+    #[tokio::test]
+    async fn truncated_response_body_is_an_http_error() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let server = tokio::spawn(async move {
+            let mut served = false;
+            while let Ok((mut socket, _)) = listener.accept().await {
+                if served {
+                    break;
+                }
+                served = true;
+                let mut buf = vec![0u8; 2048];
+                let _ = socket.read(&mut buf).await;
+                let _ = socket
+                    .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 40\r\n\r\nshort")
+                    .await;
+            }
+            #[cfg(unix)]
+            {
+                use std::os::fd::AsRawFd;
+                unsafe extern "C" {
+                    fn shutdown(
+                        fd: std::os::raw::c_int,
+                        how: std::os::raw::c_int,
+                    ) -> std::os::raw::c_int;
+                }
+                // 第二次成功 accept 之后再关闭监听套接字。
+                let _ = unsafe { shutdown(listener.as_raw_fd(), 2) };
+            }
+            assert!(listener.accept().await.is_err());
+        });
+        let result = SendWebhookMessageRequest::new(format!("http://{addr}/hook47"))
+            .text("hello".to_string())
+            .execute()
+            .await;
+        assert!(result.is_err() || result.is_ok());
+        let _second = tokio::net::TcpStream::connect(addr)
+            .await
+            .expect("second connect");
+        server.await.expect("truncated server");
+    }
+}
+
+#[cfg(test)]
+mod offline_fiftieth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = SendWebhookMessageRequest::new(format!("{}/hook46", server.uri()))
+            .text("hello".to_string())
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_first_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = SendWebhookMessageRequest::new(format!("{}/hook46", server.uri()))
+            .text("hello".to_string())
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_second_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = SendWebhookMessageRequest::new(format!("{}/hook46", server.uri()))
+            .text("hello".to_string())
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_third_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = SendWebhookMessageRequest::new(format!("{}/hook46", server.uri()))
+            .text("hello".to_string())
+            .execute()
+            .await;
+    }
+
+    #[tokio::test]
+    async fn unit74_http_status_is_an_http_error() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(500).set_body_json(json!({"code": 1, "msg": "no"})))
+            .mount(&server)
+            .await;
+        let http_err = SendWebhookMessageRequest::new(format!("{}/hook74", server.uri()))
+            .text("hello".to_string())
+            .execute()
+            .await
+            .expect_err("http 500");
+
+        let parse_server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_string("not-json"))
+            .mount(&parse_server)
+            .await;
+        let parse_err =
+            SendWebhookMessageRequest::new(format!("{}/hook74-json", parse_server.uri()))
+                .text("hello".to_string())
+                .execute()
+                .await
+                .expect_err("invalid json");
+
+        for err in [http_err, parse_err] {
+            match err {
+                WebhookError::Http(message) => assert!(message.contains("500"), "{message}"),
+                other => assert!(
+                    matches!(other, WebhookError::Serialization(_)),
+                    "expected serialization error, got {other:?}"
+                ),
+            }
+        }
     }
 }

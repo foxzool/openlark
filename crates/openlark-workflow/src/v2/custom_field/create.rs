@@ -173,3 +173,76 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_thirteenth_unit {
+    use super::*;
+    use crate::v2::custom_field::models::{
+        DatetimeSetting, MemberSetting, NumberSetting, SelectSetting, TextSetting,
+    };
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_create_custom_field_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/task/v2/custom_fields"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": {
+                    "field_guid": "f1",
+                    "name": "优先级",
+                    "config": { "type": "text" },
+                    "created_at": "1",
+                    "updated_at": "2"
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        CreateCustomFieldRequest::new(config.clone(), "tl_1".into())
+            .name("优先级")
+            .field_type(CustomFieldType::Text)
+            .number_setting(NumberSetting::default())
+            .member_setting(MemberSetting::default())
+            .datetime_setting(DatetimeSetting::default())
+            .single_select_setting(SelectSetting::default())
+            .multi_select_setting(SelectSetting::default())
+            .text_setting(TextSetting::default())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("create options");
+        CreateCustomFieldRequest::new(config, "tl_1".into())
+            .name("优先级")
+            .execute()
+            .await
+            .expect("create execute");
+        let blank = Arc::new(Config::builder().app_id("a").app_secret("b").build());
+        assert!(
+            CreateCustomFieldRequest::new(blank.clone(), " ".into())
+                .name("优先级")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            CreateCustomFieldRequest::new(blank, "tl_1".into())
+                .name(" ")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert_eq!(
+            CreateCustomFieldResponse::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

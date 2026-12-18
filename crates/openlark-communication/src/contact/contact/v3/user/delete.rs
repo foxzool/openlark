@@ -122,3 +122,77 @@ mod tests {
         assert_eq!(request.user_id_type, Some(UserIdType::UnionId));
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_ninth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_user_delete() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(DeleteUserRequest::new(config).execute().await.is_err());
+        let server = MockServer::start().await;
+        Mock::given(method("DELETE"))
+            .and(path("/open-apis/contact/v3/users/ou_1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        DeleteUserRequest::new(config.clone())
+            .user_id("ou_1")
+            .user_id_type(UserIdType::OpenId)
+            .execute()
+            .await
+            .expect("delete");
+        DeleteUserRequest::new(config)
+            .user_id("ou_1")
+            .user_id_type(UserIdType::UserId)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}
+
+#[cfg(test)]
+mod unit85_user_delete_without_user_id_type {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit85_user_delete_without_user_id_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("DELETE"))
+            .and(path("/open-apis/contact/v3/users/ou085"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let _decoded = DeleteUserRequest::new(config)
+            .user_id("ou085")
+            .execute()
+            .await
+            .expect("user delete without user_id_type");
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("user_id_type="), "{query}");
+    }
+}

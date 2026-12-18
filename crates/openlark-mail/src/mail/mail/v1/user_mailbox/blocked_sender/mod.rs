@@ -44,3 +44,21 @@ impl BlockedSender {
         list::ListBlockedSenderRequest::new((*self.config).clone(), self.mailbox_id.clone())
     }
 }
+
+#[cfg(test)]
+mod offline_forty_first_unit {
+    use super::*;
+    use std::sync::Arc;
+
+    fn offline_arc_config() -> Arc<Config> {
+        Arc::new(Config::builder().app_id("ci").app_secret("ci").build())
+    }
+
+    #[test]
+    fn offline_blocked_sender_accessors() {
+        let sender = BlockedSender::new(offline_arc_config(), "mb");
+        let _ = sender.batch_create();
+        let _ = sender.batch_remove();
+        let _ = sender.list();
+    }
+}

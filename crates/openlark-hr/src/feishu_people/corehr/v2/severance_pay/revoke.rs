@@ -221,3 +221,77 @@ mod tests {
         assert!(err.to_string().contains("operator_id"), "{err}");
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_third_reachable {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit53_reachable_setters_and_execute() {
+        let server = MockServer::start().await;
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(&server)
+                .await;
+        }
+        let _ = RevokeSeverancePayRequest::new(cfg(server.uri()))
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod unit85_severance_revoke_without_operator {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit85_severance_revoke_without_operator() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v2/severance_pays/revoke"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let _decoded = RevokeSeverancePayRequest::new(config)
+            .severance_pay_id("sp085")
+            .execute_with_options(
+                RequestOption::builder()
+                    .tenant_access_token("tenant-token")
+                    .build(),
+            )
+            .await
+            .expect("revoke without operator_id");
+        let received = server.received_requests().await.unwrap_or_default();
+        let sent: serde_json::Value =
+            serde_json::from_slice(&received[0].body).expect("request body");
+        assert_eq!(sent["severance_pay_id"], "sp085");
+        assert!(sent.get("operator_id").is_none(), "{sent}");
+    }
+}

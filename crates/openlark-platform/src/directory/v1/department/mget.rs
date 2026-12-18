@@ -210,3 +210,57 @@ mod tests {
         assert_eq!(received[0].method, "POST");
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_ninth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_department_mget() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/directory/v1/departments/mget"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        DepartmentMgetRequestBuilder::new(config.clone())
+            .department_ids(["dept_001"])
+            .required_fields(["name"])
+            .department_id_type("department_id")
+            .execute()
+            .await
+            .expect("mget");
+        DepartmentMgetRequestBuilder::new(config)
+            .department_ids(["dept_001"])
+            .required_fields(["name"])
+            .department_id_type("open_department_id")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+
+    #[tokio::test]
+    async fn unit63_over_limit_list_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = DepartmentMgetRequestBuilder::new(config)
+            .department_ids((0..101).map(|i| format!("d{i}")))
+            .required_fields(["name"])
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("department_ids"), "{err}");
+    }
+}

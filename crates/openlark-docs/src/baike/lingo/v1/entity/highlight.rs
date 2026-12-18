@@ -84,9 +84,7 @@ impl HighlightEntityRequest {
         validate_required!(self.body.text, "text 不能为空");
 
         // ===== 构建请求 =====
-        let body = serde_json::to_value(&self.body).map_err(|e| {
-            openlark_core::error::serialization_error("序列化词条高亮请求体失败", Some(e))
-        })?;
+        let body = crate::common::serialize_request_body("序列化词条高亮请求体失败", &self.body)?;
 
         let api_request: ApiRequest<HighlightEntityResp> =
             LingoApiV1::EntityHighlight.to_request().body(body);
@@ -167,5 +165,45 @@ mod tests {
         let request = HighlightEntityRequest::new(config, &long_text);
 
         assert!(request.body.text.len() > 100);
+    }
+}
+
+#[cfg(test)]
+mod offline_thirty_eighth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_lingo_highlight() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            HighlightEntityRequest::new(config, "")
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/lingo/v1/entities/highlight"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "phrases": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        HighlightEntityRequest::new(config.clone(), "文本")
+            .execute()
+            .await
+            .expect("highlight");
+        HighlightEntityRequest::new(config, "文本")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
     }
 }

@@ -55,3 +55,18 @@ pub use reply::{
     DeleteCommentReplyRequest, DeleteCommentReplyResponse, ListCommentReplyRequest,
     ListCommentReplyResponse,
 };
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn offline_accessor_coverage() {
+        assert!(validate_comment_file_type_for_list_like("docx").is_ok());
+        assert!(validate_comment_file_type_for_create("docx").is_ok());
+        assert!(validate_comment_file_type_for_get("docx").is_ok());
+        assert!(validate_comment_file_type_for_list_like("  ").is_err());
+        assert!(validate_comment_file_type_for_create("").is_err());
+        assert!(validate_comment_file_type_for_get(" ").is_err());
+    }
+}

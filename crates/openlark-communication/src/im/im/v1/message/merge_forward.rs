@@ -182,3 +182,77 @@ mod tests {
         assert_eq!(request.receive_id_type, Some(ReceiveIdType::ChatId));
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_first_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn body() -> MergeForwardMessageBody {
+        MergeForwardMessageBody {
+            receive_id: "ou_1".to_string(),
+            message_id_list: vec!["om_1".to_string()],
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_merge_forward_execute_and_validation() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(
+            MergeForwardMessageRequest::new(config.clone())
+                .execute(body())
+                .await
+                .is_err()
+        );
+        assert!(
+            MergeForwardMessageRequest::new(config.clone())
+                .receive_id_type(ReceiveIdType::OpenId)
+                .execute(MergeForwardMessageBody {
+                    receive_id: String::new(),
+                    message_id_list: vec!["om_1".to_string()],
+                })
+                .await
+                .is_err()
+        );
+        assert!(
+            MergeForwardMessageRequest::new(config)
+                .receive_id_type(ReceiveIdType::OpenId)
+                .execute(MergeForwardMessageBody {
+                    receive_id: "ou_1".to_string(),
+                    message_id_list: vec![],
+                })
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"^/open-apis/im/v1/messages/merge_forward"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        MergeForwardMessageRequest::new(config.clone())
+            .receive_id_type(ReceiveIdType::OpenId)
+            .uuid("u1")
+            .execute(body())
+            .await
+            .expect("forward");
+        MergeForwardMessageRequest::new(config)
+            .receive_id_type(ReceiveIdType::ChatId)
+            .execute_with_options(body(), openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("forward options");
+    }
+}

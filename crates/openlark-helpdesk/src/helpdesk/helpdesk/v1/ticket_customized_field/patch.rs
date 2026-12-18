@@ -350,3 +350,87 @@ mod tests {
         assert!(request_body.get("name").is_none());
     }
 }
+
+#[cfg(test)]
+mod offline_sixth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_patch_customized_field_builders() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path(
+                "/open-apis/helpdesk/v1/ticket_customized_fields/tcf_001",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success"
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let builder =
+            PatchTicketCustomizedFieldRequestBuilder::new(config.clone(), "tcf_001".into())
+                .display_name("新名称")
+                .position("2")
+                .description("说明")
+                .visible(true)
+                .required(false)
+                .dropdown_options(TicketCustomizedFieldDropdownOptions {
+                    children: Some(vec![]),
+                });
+        assert_eq!(builder.body().display_name.as_deref(), Some("新名称"));
+        builder.execute().await.expect("builder execute");
+        builder
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("builder options");
+        let body = PatchTicketCustomizedFieldBody {
+            display_name: Some("新名称".into()),
+            position: Some("2".into()),
+            description: Some("说明".into()),
+            visible: Some(true),
+            required: Some(false),
+            dropdown_options: None,
+        };
+        PatchTicketCustomizedFieldRequest::new(config.clone(), "tcf_001".into())
+            .execute_with_options(body.clone(), RequestOption::default())
+            .await
+            .expect("request options");
+        patch_ticket_customized_field(config.as_ref(), "tcf_001".into(), body.clone())
+            .await
+            .expect("helper");
+        patch_ticket_customized_field_with_options(
+            config.as_ref(),
+            "tcf_001".into(),
+            body,
+            RequestOption::default(),
+        )
+        .await
+        .expect("helper options");
+        assert!(
+            PatchTicketCustomizedFieldBody {
+                position: Some(" ".into()),
+                ..Default::default()
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            PatchTicketCustomizedFieldBody {
+                description: Some(" ".into()),
+                ..Default::default()
+            }
+            .validate()
+            .is_err()
+        );
+    }
+}

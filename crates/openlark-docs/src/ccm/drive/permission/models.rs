@@ -154,3 +154,112 @@ pub struct UserPermission {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_owner: Option<bool>,
 }
+
+#[cfg(test)]
+mod offline_next_unit {
+    use super::*;
+    use openlark_core::api::{ApiResponseTrait, ResponseFormat};
+
+    #[test]
+    fn offline_model_round_trip() {
+        let check = CheckMemberPermissionRequest {
+            file_token: "tok".into(),
+            permission: "view".into(),
+            user_id_type: Some("open_id".into()),
+            user_id: Some("ou".into()),
+        };
+        assert!(check.validate().is_ok());
+        assert!(
+            CheckMemberPermissionRequest {
+                file_token: "".into(),
+                permission: "view".into(),
+                user_id_type: None,
+                user_id: None
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            CheckMemberPermissionRequest {
+                file_token: "tok".into(),
+                permission: "".into(),
+                user_id_type: None,
+                user_id: None
+            }
+            .validate()
+            .is_err()
+        );
+        let resp: CheckMemberPermissionResponse =
+            serde_json::from_str(r#"{"permitted":true}"#).unwrap();
+        assert_eq!(resp.permitted, Some(true));
+        assert_eq!(
+            CheckMemberPermissionResponse::data_format(),
+            ResponseFormat::Data
+        );
+        let transfer = TransferOwnerRequest {
+            file_token: "tok".into(),
+            user_id: "ou".into(),
+            user_id_type: None,
+        };
+        assert!(transfer.validate().is_ok());
+        assert!(
+            TransferOwnerRequest {
+                file_token: "".into(),
+                user_id: "ou".into(),
+                user_id_type: None
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            TransferOwnerRequest {
+                file_token: "tok".into(),
+                user_id: "".into(),
+                user_id_type: None
+            }
+            .validate()
+            .is_err()
+        );
+        let transferred: TransferOwnerResponse =
+            serde_json::from_str(r#"{"success":true}"#).unwrap();
+        assert_eq!(transferred.success, Some(true));
+        assert_eq!(TransferOwnerResponse::data_format(), ResponseFormat::Data);
+        let get = GetPublicPermissionRequest {
+            file_token: "tok".into(),
+        };
+        assert!(get.validate().is_ok());
+        assert!(
+            GetPublicPermissionRequest {
+                file_token: " ".into()
+            }
+            .validate()
+            .is_err()
+        );
+        let public: GetPublicPermissionResponse = serde_json::from_value(serde_json::json!({
+            "public_permission": {
+                "external_access_enabled": true,
+                "share_url": "https://example.com",
+                "permission": "view",
+                "password_protected": false,
+                "expire_time": "1",
+                "allow_comment": true,
+                "allow_copy": true,
+                "allow_print": false
+            }
+        }))
+        .unwrap();
+        assert_eq!(
+            public.public_permission.unwrap().permission.as_deref(),
+            Some("view")
+        );
+        assert_eq!(
+            GetPublicPermissionResponse::data_format(),
+            ResponseFormat::Data
+        );
+        let user: UserPermission = serde_json::from_value(serde_json::json!({
+            "user_id":"ou","name":"张三","permission":"edit","is_owner":false
+        }))
+        .unwrap();
+        assert_eq!(user.name.as_deref(), Some("张三"));
+    }
+}

@@ -165,3 +165,47 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_arc_mock(base: String) -> std::sync::Arc<Config> {
+        std::sync::Arc::new(offline_mock_config(base))
+    }
+
+    #[tokio::test]
+    async fn offline_agent_skill_rule_list_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/helpdesk/v1/agent_skill_rules"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [] }
+            })))
+            .mount(&server)
+            .await;
+
+        ListAgentSkillRuleRequestBuilder::new(offline_arc_mock(server.uri()))
+            .execute()
+            .await
+            .expect("builder");
+        list_agent_skill_rules(&offline_mock_config(server.uri()))
+            .await
+            .expect("free");
+        ListAgentSkillRuleRequest::new(offline_arc_mock(server.uri()))
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

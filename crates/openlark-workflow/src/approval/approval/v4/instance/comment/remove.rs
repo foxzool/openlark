@@ -90,3 +90,45 @@ mod tests {
         let _ = request.clone();
     }
 }
+
+#[cfg(test)]
+mod offline_thirtieth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_instance_comment_remove() {
+        let local = Arc::new(Config::builder().app_id("ci").app_secret("ci").build());
+        assert!(
+            RemoveInstanceCommentRequestV4::new(local, " ")
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/approval/v4/instances/i1/comments/remove"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "success": true }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        RemoveInstanceCommentRequestV4::new(config.clone(), "i1")
+            .execute()
+            .await
+            .expect("remove");
+        RemoveInstanceCommentRequestV4::new(config, "i1")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

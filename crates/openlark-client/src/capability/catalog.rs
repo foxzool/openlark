@@ -194,3 +194,16 @@ macro_rules! assert_catalog_fields_unique {
 
 // 生成期校验全部 catalog 条目的字段标识符唯一（#423 / #455 / #471）。
 for_each_compiled_capability!(assert_catalog_fields_unique);
+
+#[cfg(test)]
+mod unit79_catalog_str_eq {
+    use super::__catalog_str_eq;
+
+    #[test]
+    fn unit79_catalog_str_eq_compares_runtime_strings() {
+        assert!(__catalog_str_eq("auth", "auth"));
+        assert!(__catalog_str_eq("", ""));
+        assert!(!__catalog_str_eq("auth", "docs"));
+        assert!(!__catalog_str_eq("auth", "authorization"));
+    }
+}

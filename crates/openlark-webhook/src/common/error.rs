@@ -82,3 +82,34 @@ mod tests {
         assert!(err_result.is_err());
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+
+    #[test]
+    fn webhook_error_partial_eq_covers_variants() {
+        assert_eq!(
+            WebhookError::Http("a".into()),
+            WebhookError::Http("a".into())
+        );
+        let left = serde_json::from_str::<serde_json::Value>("nope").unwrap_err();
+        let right = serde_json::from_str::<serde_json::Value>("also").unwrap_err();
+        assert_eq!(
+            WebhookError::Serialization(left),
+            WebhookError::Serialization(right)
+        );
+        assert_eq!(
+            WebhookError::InvalidSignature,
+            WebhookError::InvalidSignature
+        );
+        assert_eq!(
+            WebhookError::MissingField("url".into()),
+            WebhookError::MissingField("url".into())
+        );
+        assert_ne!(
+            WebhookError::InvalidSignature,
+            WebhookError::Http("a".into())
+        );
+    }
+}

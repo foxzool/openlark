@@ -137,3 +137,47 @@ mod tests {
         let _ = request;
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_admin_user_stat_list_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(r"^/open-apis/admin/v1/admin_user_stats"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "items": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ListAdminUserStatRequestBuilder::new(config.clone())
+            .start_date("2024-01-01")
+            .end_date("2024-01-02")
+            .page_size(10)
+            .page_token("tok")
+            .execute()
+            .await
+            .expect("list");
+        ListAdminUserStatRequestBuilder::new(config)
+            .start_date("2024-01-01")
+            .end_date("2024-01-02")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("list options");
+        assert_eq!(
+            ListAdminUserStatResponse::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

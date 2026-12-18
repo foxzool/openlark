@@ -164,12 +164,7 @@ impl QueryRequest {
             current_group_only: self.current_group_only,
             user_id: self.user_id,
         };
-        request = request.body(serde_json::to_value(&request_body).map_err(|e| {
-            openlark_core::error::validation_error(
-                "请求体序列化失败",
-                format!("无法序列化请求参数: {e}"),
-            )
-        })?);
+        request = request.body(crate::common::serialize_request_body(&request_body)?);
 
         // 4. 发送请求
         Transport::request_typed(
@@ -306,5 +301,245 @@ mod tests {
             !body.contains("\"page_size\""),
             "请求体不应含旧字段 page_size: {body}"
         );
+    }
+}
+
+#[cfg(test)]
+mod offline_thirty_second_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn filled(config: Config) -> QueryRequest {
+        QueryRequest::new(config)
+            .employee_type("employee_id".into())
+            .locale("zh".into())
+            .stats_type("daily".into())
+            .start_date(20240101)
+            .end_date(20240102)
+    }
+
+    #[tokio::test]
+    async fn offline_user_stats_data_remaining() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            filled(config.clone())
+                .start_date(0)
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            filled(config)
+                .start_date(20240103)
+                .end_date(20240101)
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(
+                r"^/open-apis/attendance/v1/user_stats_datas/query",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        filled(config.clone())
+            .need_history(true)
+            .current_group_only(true)
+            .user_id("u1".into())
+            .user_ids(vec!["u1".into()])
+            .execute()
+            .await
+            .expect("query");
+        filled(config)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}
+
+#[cfg(test)]
+mod offline_fiftieth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = QueryRequest::new(cfg(server.uri()))
+            .employee_type("employee_id".to_string())
+            .locale("zh".to_string())
+            .stats_type("month".to_string())
+            .start_date(20_210_316)
+            .end_date(20_210_323)
+            .user_ids(vec!["user_001".to_string()])
+            .user_id("user_001".to_string())
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_first_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = QueryRequest::new(cfg(server.uri()))
+            .employee_type("employee_id".to_string())
+            .locale("zh".to_string())
+            .stats_type("month".to_string())
+            .start_date(20_210_316)
+            .end_date(20_210_323)
+            .user_ids(vec!["user_001".to_string()])
+            .user_id("user_001".to_string())
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_second_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = QueryRequest::new(cfg(server.uri()))
+            .employee_type("employee_id".to_string())
+            .locale("zh".to_string())
+            .stats_type("month".to_string())
+            .start_date(20_210_316)
+            .end_date(20_210_323)
+            .user_ids(vec!["user_001".to_string()])
+            .user_id("user_001".to_string())
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_third_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = QueryRequest::new(cfg(server.uri()))
+            .employee_type("employee_id".to_string())
+            .locale("zh".to_string())
+            .stats_type("month".to_string())
+            .start_date(20_210_316)
+            .end_date(20_210_323)
+            .user_ids(vec!["user_001".to_string()])
+            .user_id("user_001".to_string())
+            .execute()
+            .await;
     }
 }

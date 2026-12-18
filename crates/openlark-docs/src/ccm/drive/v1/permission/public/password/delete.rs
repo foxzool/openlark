@@ -164,4 +164,32 @@ mod tests {
         let err = result.unwrap_err();
         assert!(err.to_string().contains("minutes"));
     }
+
+    #[tokio::test]
+    async fn delete_public_password_returns_data_on_success() {
+        use serde_json::json;
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        Mock::given(method("DELETE"))
+            .and(path(
+                "/open-apis/drive/v1/permissions/tok001/public/password",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        DeletePermissionPublicPasswordRequest::new(config, "tok001", "docx")
+            .execute()
+            .await
+            .expect("停用云文档密码应成功");
+    }
 }

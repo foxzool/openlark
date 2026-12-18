@@ -49,3 +49,22 @@ pub(crate) fn with_env_vars<R>(vars: &[(&str, Option<&str>)], f: impl FnOnce() -
     let _restore = EnvRestore { saved };
     f()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unit69_env_lock_recovers_after_poison() {
+        // 先经 with_env_vars 初始化 ENV_LOCK，避免本测试自带 get_or_init
+        // 闭包在并行收集里因顺序依赖而永远计为未覆盖。
+        with_env_vars(&[], || 0);
+        let lock = ENV_LOCK.get().expect("ENV_LOCK initialized");
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _guard = lock.lock().expect("lock");
+            panic!("poison env lock");
+        }));
+        let ran = with_env_vars(&[], || 69);
+        assert_eq!(ran, 69);
+    }
+}

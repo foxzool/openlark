@@ -198,3 +198,52 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_ninth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_exam_marking_task_list() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(ListRequest::new(config.clone()).execute().await.is_err());
+        assert!(
+            ListRequest::new(config)
+                .user_id("u1")
+                .page_size(0)
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(r"^/open-apis/hire/v1/exam_marking_tasks"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ListRequest::new(config.clone())
+            .user_id("u1")
+            .page_size(10)
+            .page_token("tok")
+            .activity_status(1)
+            .user_id_type("open_id")
+            .execute()
+            .await
+            .expect("list");
+        ListRequest::new(config)
+            .user_id("u1")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

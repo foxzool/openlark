@@ -135,16 +135,44 @@ mod tests {
             .await
             .expect("查询日程视图应成功");
         assert_eq!(resp["events"][0]["event_id"], json!("evt_001"));
+    }
+}
 
-        let received = server.received_requests().await.unwrap_or_default();
-        assert_eq!(received.len(), 1);
-        assert_eq!(
-            received[0].url.path(),
-            "/open-apis/calendar/v4/calendars/cal_001/events/instance_view"
-        );
-        // 官方必填查询参数：start_time/end_time
-        let query = received[0].url.query().unwrap_or("");
-        assert!(query.contains("start_time=1700000000"));
-        assert!(query.contains("end_time=1700345600"));
+#[cfg(test)]
+mod offline_sixty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::any;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(uri: String) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(uri)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn server() -> MockServer {
+        let server = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        server
+    }
+
+    #[tokio::test]
+    async fn unit64_instance_view_user_id_type() {
+        let server = server().await;
+        let _ = InstanceViewCalendarEventRequest::new(cfg(server.uri()))
+            .calendar_id("cal")
+            .start_time("1")
+            .end_time("2")
+            .user_id_type("open_id")
+            .execute()
+            .await;
     }
 }

@@ -459,3 +459,53 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_position_change_query_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/corehr/v2/approval_groups/open_query_position_change_list_by_ids",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "position_changes": [] }
+            })))
+            .mount(&server)
+            .await;
+
+        OpenQueryPositionChangeListByIdsRequest::new(offline_mock_config(server.uri()))
+            .body(OpenQueryPositionChangeListByIdsBody {
+                position_change_ids: Some(vec!["pc44".into()]),
+                need_department_path: Some(false),
+            })
+            .process_id("p44")
+            .user_id_type("open_id")
+            .department_id_type("open_department_id")
+            .execute()
+            .await
+            .expect("query");
+        OpenQueryPositionChangeListByIdsRequest::new(offline_mock_config(server.uri()))
+            .body(OpenQueryPositionChangeListByIdsBody::default())
+            .process_id("p45")
+            .user_id_type("user_id")
+            .department_id_type("department_id")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

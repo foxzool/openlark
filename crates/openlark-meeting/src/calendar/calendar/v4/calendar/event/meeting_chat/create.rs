@@ -76,3 +76,64 @@ mod tests {
         let _ = request;
     }
 }
+
+#[cfg(test)]
+mod offline_forty_second_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_plain_config() -> Config {
+        Config::builder().app_id("ci").app_secret("ci").build()
+    }
+
+    #[tokio::test]
+    async fn offline_meeting_chat_create() {
+        assert!(
+            CreateMeetingChatRequest::new(offline_plain_config())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            CreateMeetingChatRequest::new(offline_plain_config())
+                .calendar_id("cal_42")
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/calendar/v4/calendars/cal_42/events/evt_42/meeting_chat",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "chat_id": "oc_42" }
+            })))
+            .mount(&server)
+            .await;
+
+        CreateMeetingChatRequest::new(offline_mock_config(server.uri()))
+            .calendar_id("cal_42")
+            .event_id("evt_42")
+            .execute()
+            .await
+            .expect("chat");
+        CreateMeetingChatRequest::new(offline_mock_config(server.uri()))
+            .calendar_id("cal_42")
+            .event_id("evt_42")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

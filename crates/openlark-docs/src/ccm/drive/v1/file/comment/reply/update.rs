@@ -230,3 +230,58 @@ mod tests {
         assert_eq!(UpdateReplyResponse::data_format(), ResponseFormat::Data);
     }
 }
+
+#[cfg(test)]
+mod offline_twelfth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn content() -> ReplyContent {
+        ReplyContent { elements: vec![] }
+    }
+
+    #[tokio::test]
+    async fn offline_update_reply_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path(
+                "/open-apis/drive/v1/files/file_token/comments/c1/replies/r1",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        update_reply(
+            UpdateReplyRequest::new("file_token", "c1", "r1", "docx", content())
+                .user_id_type("open_id"),
+            &config,
+            None,
+        )
+        .await
+        .expect("update reply");
+        update_reply(
+            UpdateReplyRequest::new("file_token", "c1", "r1", "docx", content()),
+            &config,
+            Some(openlark_core::req_option::RequestOption::default()),
+        )
+        .await
+        .expect("update reply options");
+        let blank = Config::builder().app_id("a").app_secret("b").build();
+        for request in [
+            UpdateReplyRequest::new(" ", "c1", "r1", "docx", content()),
+            UpdateReplyRequest::new("file_token", " ", "r1", "docx", content()),
+            UpdateReplyRequest::new("file_token", "c1", " ", "docx", content()),
+            UpdateReplyRequest::new("file_token", "c1", "r1", " ", content()),
+        ] {
+            assert!(update_reply(request, &blank, None).await.is_err());
+        }
+    }
+}

@@ -585,10 +585,13 @@ mod tests {
         let strategy = RecoveryStrategy::RetryWithBackoff;
         let cloned = strategy.clone();
 
-        match (strategy, cloned) {
-            (RecoveryStrategy::RetryWithBackoff, RecoveryStrategy::RetryWithBackoff) => {}
-            _ => panic!("RecoveryStrategy clone 失败"),
-        }
+        assert!(matches!(
+            (strategy, cloned),
+            (
+                RecoveryStrategy::RetryWithBackoff,
+                RecoveryStrategy::RetryWithBackoff
+            )
+        ));
     }
 
     /// 测试 RecoveryStrategy Debug

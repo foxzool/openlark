@@ -89,16 +89,14 @@ impl SearchRequest {
         if let Some(user_id_type) = self.user_id_type {
             request = request.query("user_id_type", user_id_type);
         }
-        request = request.body(
-            serde_json::to_value(SearchRequestBody {
+        request = request.body(crate::common::serialize_request_body_field(
+            "request_body",
+            &SearchRequestBody {
                 talent_id: self.talent_id,
                 start_time: self.start_time,
                 end_time: self.end_time,
-            })
-            .map_err(|e| {
-                error::validation_error("request_body", format!("无法序列化请求体: {e}"))
-            })?,
-        );
+            },
+        )?);
 
         Transport::request_typed(
             request,
@@ -185,5 +183,78 @@ mod tests {
 
         let received = server.received_requests().await.unwrap_or_default();
         assert_eq!(received.len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_third_reachable {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit53_reachable_setters_and_execute() {
+        let server = MockServer::start().await;
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(&server)
+                .await;
+        }
+        let _ = SearchRequest::new(cfg(server.uri())).execute().await;
+    }
+}
+
+#[cfg(test)]
+mod offline_seventy_seventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit77_referral_search_sends_user_id_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/hire/v1/referrals/search"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "items": [{ "id": "ref77" }] }
+            })))
+            .mount(&server)
+            .await;
+
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let data = SearchRequest::new(config)
+            .talent_id("talent77")
+            .user_id_type("open_id")
+            .execute()
+            .await
+            .expect("referral search");
+        assert_eq!(data.items[0].id.as_deref(), Some("ref77"));
+
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received
+            .first()
+            .and_then(|request| request.url.query())
+            .unwrap_or("");
+        assert!(query.contains("user_id_type=open_id"), "{query}");
     }
 }

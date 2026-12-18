@@ -743,4 +743,16 @@ mod tests {
             catalog_semantics_snapshot::<DriveApi>()
         );
     }
+
+    #[test]
+    fn unit53_drive_inherent_to_request() {
+        let explorer: ApiRequest<()> = CcmDriveExplorerApi::Folder.to_request();
+        assert!(!explorer.api_path().is_empty());
+        let permission: ApiRequest<()> = PermissionApi::Public.to_request();
+        assert!(!permission.api_path().is_empty());
+        let explorer_old: ApiRequest<()> = CcmDriveExplorerApiOld::RootFolderMeta.to_request();
+        assert!(!explorer_old.api_path().is_empty());
+        let permission_old: ApiRequest<()> = PermissionApiOld::Public.to_request();
+        assert!(!permission_old.api_path().is_empty());
+    }
 }

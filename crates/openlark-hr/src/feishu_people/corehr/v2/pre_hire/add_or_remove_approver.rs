@@ -364,4 +364,29 @@ mod tests {
             .expect_err("必填字段 approver_employment_ids 完全未提供应在本地拒绝");
         assert!(err.to_string().contains("approver_employment_ids"), "{err}");
     }
+
+    #[tokio::test]
+    async fn unit60_default_execute_posts_body() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/corehr/v2/pre_hires/ph1/add_or_remove_approver",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": {"success": true}
+            })))
+            .mount(&server)
+            .await;
+        let response = AddOrRemoveApproverRequest::new(config(&server))
+            .pre_hire_id("ph1")
+            .approve_type("remove_approver")
+            .task_id("1")
+            .approver_employment_ids(vec!["7249657093666866732".to_string()])
+            .execute()
+            .await
+            .expect("default execute");
+        assert_eq!(response.success, Some(true));
+    }
 }

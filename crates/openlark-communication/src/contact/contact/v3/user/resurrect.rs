@@ -208,3 +208,55 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_third_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_user_resurrect() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            ResurrectUserRequest::new(config)
+                .execute(ResurrectUserBody::default())
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"^/open-apis/contact/v3/users/u1/resurrect"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let body = ResurrectUserBody {
+            departments: Some(vec![UserDepartmentInfo {
+                department_id: "d1".to_string(),
+                department_order: 1,
+                user_order: 1,
+            }]),
+            subscription_ids: Some(vec!["s1".to_string()]),
+        };
+        ResurrectUserRequest::new(config.clone())
+            .user_id("u1")
+            .user_id_type(UserIdType::OpenId)
+            .department_id_type(DepartmentIdType::OpenDepartmentId)
+            .execute(body.clone())
+            .await
+            .expect("resurrect");
+        ResurrectUserRequest::new(config)
+            .user_id("u1")
+            .execute_with_options(body, openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

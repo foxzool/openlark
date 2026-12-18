@@ -177,3 +177,90 @@ mod tests {
         assert_eq!(ListRoleMembersResponse::data_format(), ResponseFormat::Data);
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_sixth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_role_member_list() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path(
+                "/open-apis/bitable/v1/apps/app001/roles/role001/members",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "items": [], "has_more": false, "total": 0 }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ListRoleMembersRequest::new(config.clone())
+            .app_token("app001".to_string())
+            .role_id("role001".to_string())
+            .page_size(10)
+            .page_token("tok".to_string())
+            .execute()
+            .await
+            .expect("list");
+        ListRoleMembersRequest::new(config)
+            .app_token("app001".to_string())
+            .role_id("role001".to_string())
+            .page_size(10)
+            .page_token("tok".to_string())
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}
+
+#[cfg(test)]
+mod unit82_role_members_without_optional_query {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit82_role_members_without_optional_query() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path(
+                "/open-apis/bitable/v1/apps/app082/roles/role082/members",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "items": [], "has_more": false, "total": 0 }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = ListRoleMembersRequest::new(config)
+            .app_token("app082".to_string())
+            .role_id("role082".to_string())
+            .execute()
+            .await
+            .expect("role members without optional query");
+        assert!(resp.items.is_empty());
+        assert!(!resp.has_more);
+        assert_eq!(resp.total, 0);
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("page_size="), "{query}");
+        assert!(!query.contains("page_token="), "{query}");
+    }
+}

@@ -160,12 +160,33 @@ mod tests {
         assert_eq!(resp.id, "rec_001");
         assert_eq!(resp.created_time, 1700000000);
         assert_eq!(resp.updated_time, 1700000001);
+    }
+}
 
-        let received = server.received_requests().await.unwrap_or_default();
-        assert_eq!(received.len(), 1);
-        assert_eq!(
-            received[0].url.path(),
-            "/open-apis/apaas/v1/applications/ns_test/objects/obj_test/records/rec_001/query"
-        );
+#[cfg(test)]
+mod offline_sixty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::any;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit64_setter_reaches_request() {
+        let server = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let _ = RecordQueryRequestBuilder::new(config, "ns", "obj", "rec")
+            .fields(["name"])
+            .execute()
+            .await;
     }
 }

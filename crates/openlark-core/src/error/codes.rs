@@ -1317,6 +1317,156 @@ mod tests {
         assert_eq!(ErrorCode::Unauthorized.log_level(), "error");
         assert_eq!(ErrorCode::InternalServerError.log_level(), "error");
     }
+
+    fn all_error_codes() -> &'static [ErrorCode] {
+        &[
+            ErrorCode::Success,
+            ErrorCode::BadRequest,
+            ErrorCode::Unauthorized,
+            ErrorCode::Forbidden,
+            ErrorCode::NotFound,
+            ErrorCode::MethodNotAllowed,
+            ErrorCode::Conflict,
+            ErrorCode::TooManyRequests,
+            ErrorCode::InternalServerError,
+            ErrorCode::BadGateway,
+            ErrorCode::ServiceUnavailable,
+            ErrorCode::GatewayTimeout,
+            ErrorCode::AppTicketInvalid,
+            ErrorCode::AppStatusException,
+            ErrorCode::AppPermissionDenied,
+            ErrorCode::AccessTokenInvalid,
+            ErrorCode::AccessTokenFormatInvalid,
+            ErrorCode::AppAccessTokenInvalid,
+            ErrorCode::TenantAccessTokenInvalid,
+            ErrorCode::SsoTokenInvalid,
+            ErrorCode::PermissionMissing,
+            ErrorCode::AccessTokenNoPermission,
+            ErrorCode::AccessTokenExpiredV2,
+            ErrorCode::UserSessionInvalid,
+            ErrorCode::UserSessionNotFound,
+            ErrorCode::UserSessionTimeout,
+            ErrorCode::UserIdentityInvalid,
+            ErrorCode::UserTypeNotSupportedV2,
+            ErrorCode::UserIdentityMismatch,
+            ErrorCode::UserIdInvalid,
+            ErrorCode::OpenIdInvalid,
+            ErrorCode::UnionIdInvalid,
+            ErrorCode::AppNotInstalled,
+            ErrorCode::UserNotFound,
+            ErrorCode::UserStatusException,
+            ErrorCode::DepartmentNotFound,
+            ErrorCode::ChatNotFound,
+            ErrorCode::ChatTypeNotSupported,
+            ErrorCode::MessageNotFound,
+            ErrorCode::MessageTypeNotSupported,
+            ErrorCode::FileNotFound,
+            ErrorCode::FileSizeExceeded,
+            ErrorCode::FileTypeNotSupported,
+            ErrorCode::CalendarNotFound,
+            ErrorCode::EventNotFound,
+            ErrorCode::EventConflict,
+            ErrorCode::DocumentNotFound,
+            ErrorCode::DocumentPermissionDenied,
+            ErrorCode::DocumentLocked,
+            ErrorCode::SheetNotFound,
+            ErrorCode::TableNotFound,
+            ErrorCode::NetworkTimeout,
+            ErrorCode::NetworkConnectionFailed,
+            ErrorCode::DnsResolutionFailed,
+            ErrorCode::SslCertificateError,
+            ErrorCode::ConnectionRefused,
+            ErrorCode::SerializationError,
+            ErrorCode::DataFormatError,
+            ErrorCode::EncodingError,
+            ErrorCode::AuthenticationFailed,
+            ErrorCode::PermissionDenied,
+            ErrorCode::TokenExpired,
+            ErrorCode::InvalidSignature,
+            ErrorCode::ValidationError,
+            ErrorCode::MissingRequiredParameter,
+            ErrorCode::InvalidParameterFormat,
+            ErrorCode::ParameterOutOfRange,
+            ErrorCode::BusinessError,
+            ErrorCode::OperationNotSupported,
+            ErrorCode::ResourceConflict,
+            ErrorCode::InternalError,
+            ErrorCode::ConfigurationError,
+            ErrorCode::ResourceExhausted,
+            ErrorCode::RateLimitExceeded,
+            ErrorCode::ResponseTooLarge,
+            ErrorCode::CacheMiss,
+            ErrorCode::CacheServiceUnavailable,
+            ErrorCode::SecurityPolicyViolation,
+            ErrorCode::AccessDenied,
+            ErrorCode::Unknown,
+        ]
+    }
+
+    #[test]
+    fn every_error_code_round_trips_and_exposes_metadata() {
+        for code in all_error_codes() {
+            assert_eq!(ErrorCode::from_code(code.as_code()), *code, "{code:?}");
+            assert!(!code.description().is_empty(), "{code:?} description");
+            assert!(
+                !code.detailed_description().is_empty(),
+                "{code:?} detailed_description"
+            );
+            let _ = code.category();
+            let _ = code.is_client_error();
+            let _ = code.is_server_error();
+            let _ = code.is_network_error();
+            let _ = code.is_retryable();
+            let _ = code.suggested_retry_delay();
+            let _ = code.severity();
+            let _ = code.recovery_suggestion();
+            let _ = code.is_user_error();
+            let _ = code.is_system_error();
+            let _ = code.log_level();
+            let display = format!("{code}");
+            assert!(!display.is_empty());
+        }
+        assert_eq!(ErrorCode::from_code(250), ErrorCode::Success);
+        assert_eq!(ErrorCode::from_http_status(400), ErrorCode::BadRequest);
+        assert_eq!(ErrorCode::from_http_status(401), ErrorCode::Unauthorized);
+        assert_eq!(ErrorCode::from_http_status(403), ErrorCode::Forbidden);
+        assert_eq!(
+            ErrorCode::from_http_status(405),
+            ErrorCode::MethodNotAllowed
+        );
+        assert_eq!(ErrorCode::from_http_status(409), ErrorCode::Conflict);
+        assert_eq!(ErrorCode::from_http_status(429), ErrorCode::TooManyRequests);
+        assert_eq!(ErrorCode::from_http_status(502), ErrorCode::BadGateway);
+        assert_eq!(
+            ErrorCode::from_http_status(503),
+            ErrorCode::ServiceUnavailable
+        );
+        assert_eq!(ErrorCode::from_http_status(504), ErrorCode::GatewayTimeout);
+        assert_eq!(
+            ErrorCode::from_message("timeout"),
+            ErrorCode::NetworkConnectionFailed
+        );
+        assert_eq!(
+            ErrorCode::from_message("dns lookup failed"),
+            ErrorCode::NetworkConnectionFailed
+        );
+        assert_eq!(
+            ErrorCode::for_error_type("permission"),
+            ErrorCode::PermissionDenied
+        );
+        assert_eq!(
+            ErrorCode::for_error_type("configuration"),
+            ErrorCode::ConfigurationError
+        );
+        assert_eq!(
+            ErrorCode::for_error_type("internal"),
+            ErrorCode::InternalError
+        );
+        assert_eq!(
+            ErrorCode::for_error_type("TokenExpired"),
+            ErrorCode::TokenExpired
+        );
+    }
 }
 
 #[cfg(test)]
@@ -1371,5 +1521,78 @@ mod severity_tests {
         assert_eq!(format!("{}", ErrorSeverity::Warning), "警告");
         assert_eq!(format!("{}", ErrorSeverity::Error), "错误");
         assert_eq!(format!("{}", ErrorSeverity::Critical), "严重错误");
+    }
+}
+
+#[cfg(test)]
+mod offline_seventeenth_unit {
+    use super::*;
+
+    #[test]
+    fn offline_error_code_helpers_cover_remaining_branches() {
+        assert!(ErrorCode::Success.is_success());
+        assert!(!ErrorCode::NotFound.is_success());
+        assert!(ErrorCode::Unauthorized.is_auth_error());
+        assert!(!ErrorCode::NotFound.is_auth_error());
+        assert!(ErrorCode::Forbidden.is_permission_error());
+        assert!(!ErrorCode::NotFound.is_permission_error());
+        assert_eq!(ErrorCode::NotFound.http_status(), Some(404));
+        assert_eq!(ErrorCode::ResponseTooLarge.http_status(), Some(413));
+        assert_eq!(ErrorCode::Unknown.http_status(), None);
+        for (name, expected) in [
+            ("forbidden", ErrorCode::Forbidden),
+            ("api_error", ErrorCode::BusinessError),
+            ("serialization", ErrorCode::SerializationError),
+            ("unknown", ErrorCode::Unknown),
+            ("bad_request", ErrorCode::BadRequest),
+            ("unauthorized", ErrorCode::Unauthorized),
+            ("not_found", ErrorCode::NotFound),
+            ("conflict", ErrorCode::Conflict),
+            ("too_many_requests", ErrorCode::TooManyRequests),
+            ("internal_server_error", ErrorCode::InternalServerError),
+            ("service_unavailable", ErrorCode::ServiceUnavailable),
+        ] {
+            assert_eq!(ErrorCode::for_error_type(name), expected);
+        }
+        assert_eq!(
+            ErrorCode::from_message("config missing"),
+            ErrorCode::ConfigurationError
+        );
+        assert_eq!(
+            ErrorCode::from_message("resource not found"),
+            ErrorCode::NotFound
+        );
+        assert_eq!(
+            ErrorCode::from_message("service unavailable"),
+            ErrorCode::ServiceUnavailable
+        );
+        assert!(ErrorCode::TooManyRequests.should_retry(1));
+        assert!(!ErrorCode::TooManyRequests.should_retry(5));
+        assert!(ErrorCode::NetworkTimeout.should_retry(1));
+        assert!(!ErrorCode::NetworkTimeout.should_retry(3));
+        assert!(ErrorCode::InternalServerError.should_retry(1));
+        assert!(!ErrorCode::InternalServerError.should_retry(2));
+        assert!(ErrorCode::NetworkConnectionFailed.should_retry(1));
+        assert!(ErrorCode::ServiceUnavailable.should_retry(1));
+        assert!(!ErrorCode::ServiceUnavailable.should_retry(3));
+        assert!(ErrorCode::ConnectionRefused.should_retry(0));
+        assert!(ErrorCode::CacheServiceUnavailable.should_retry(2));
+        assert!(!ErrorCode::Success.should_retry(0));
+        assert!(ErrorCode::Success.exponential_backoff_delay(0).is_none());
+        assert!(
+            ErrorCode::TooManyRequests
+                .exponential_backoff_delay(1)
+                .is_some()
+        );
+        assert!(
+            ErrorCode::RateLimitExceeded
+                .exponential_backoff_delay(1)
+                .is_some()
+        );
+        assert!(
+            ErrorCode::NetworkTimeout
+                .exponential_backoff_delay(1)
+                .is_some()
+        );
     }
 }

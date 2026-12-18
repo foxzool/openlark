@@ -204,3 +204,69 @@ mod tests {
         assert_eq!(statuses_values, vec!["1".to_string(), "9".to_string()]);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_process_list_remaining() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            ListRequest::new(config.clone())
+                .modify_time_from("1")
+                .modify_time_to("2")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ListRequest::new(config)
+                .page_size(101)
+                .modify_time_from("1")
+                .modify_time_to("2")
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/corehr/v2/processes"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "process_ids": ["p45"], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+
+        ListRequest::new(offline_mock_config(server.uri()))
+            .page_size(10)
+            .page_token("page45")
+            .flow_definition_id("flow45")
+            .modify_time_from("1547654251506")
+            .modify_time_to("1550246251506")
+            .execute()
+            .await
+            .expect("list");
+        ListRequest::new(offline_mock_config(server.uri()))
+            .page_size(10)
+            .page_token("page45")
+            .flow_definition_id("flow45")
+            .modify_time_from("1547654251506")
+            .modify_time_to("1550246251506")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

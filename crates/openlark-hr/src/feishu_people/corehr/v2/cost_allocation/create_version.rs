@@ -208,3 +208,63 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_sixth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_cost_allocation_create_version_remaining() {
+        let plain = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            CreateVersionRequest::new(plain)
+                .employment_id("emp46")
+                .cost_allocation(CostAllocationForCreate {
+                    effective_time: String::new(),
+                    ..CostAllocationForCreate::default()
+                })
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v2/cost_allocations/create_version"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "cost_allocation_id": "ca46" }
+            })))
+            .mount(&server)
+            .await;
+
+        CreateVersionRequest::new(offline_mock_config(server.uri()))
+            .body(CreateVersionBody {
+                employment_id: "emp46".into(),
+                cost_allocation: Some(CostAllocationForCreate {
+                    effective_time: "2024-12-01".into(),
+                    ..CostAllocationForCreate::default()
+                }),
+            })
+            .client_token("token46")
+            .execute()
+            .await
+            .expect("create");
+        CreateVersionRequest::new(offline_mock_config(server.uri()))
+            .employment_id("emp46")
+            .client_token("token46")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

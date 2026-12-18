@@ -381,3 +381,83 @@ mod tests {
         assert!(request_body.get("title").is_none());
     }
 }
+
+#[cfg(test)]
+mod offline_sixth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_patch_notification_builders_and_helpers() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/helpdesk/v1/notifications/ntf_001"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let builder = PatchNotificationRequestBuilder::new(config.clone(), "ntf_001".into())
+            .job_name("任务")
+            .push_content("内容")
+            .push_type(1)
+            .push_scope_type(2)
+            .new_staff_scope_type(1)
+            .new_staff_scope_department_list(vec![NotificationDepartment {
+                department_id: Some("d1".into()),
+                name: Some("部门".into()),
+            }])
+            .user_list(vec![NotificationUser {
+                user_id: Some("ou".into()),
+                avatar_url: None,
+                name: Some("张".into()),
+            }])
+            .department_list(vec![NotificationDepartment {
+                department_id: Some("d2".into()),
+                name: None,
+            }])
+            .chat_list(vec![NotificationChat {
+                chat_id: Some("oc".into()),
+                name: Some("群".into()),
+            }])
+            .ext("{}");
+        assert_eq!(builder.body().job_name.as_deref(), Some("任务"));
+        builder.execute().await.expect("builder execute");
+        builder
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("builder options");
+        let body = PatchNotificationBody {
+            job_name: Some("任务".into()),
+            ..Default::default()
+        };
+        PatchNotificationRequest::new(config.clone(), "ntf_001".into())
+            .execute_with_options(body.clone(), RequestOption::default())
+            .await
+            .expect("request options");
+        patch_notification(config.as_ref(), "ntf_001".into(), body.clone())
+            .await
+            .expect("helper");
+        patch_notification_with_options(
+            config.as_ref(),
+            "ntf_001".into(),
+            body,
+            RequestOption::default(),
+        )
+        .await
+        .expect("helper options");
+        assert_eq!(
+            PatchNotificationResponse::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

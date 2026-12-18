@@ -47,3 +47,46 @@ mod tests {
         let _request = MeetingSearchRequest::new(config);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_first_unit {
+    use super::*;
+    use std::sync::Arc;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_arc_mock(base: String) -> Arc<Config> {
+        Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(base)
+                .enable_token_cache(false)
+                .build(),
+        )
+    }
+
+    #[tokio::test]
+    async fn offline_meeting_search() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/vc/v1/meetings/search"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "ok": true }
+            })))
+            .mount(&server)
+            .await;
+
+        MeetingSearchRequest::new(offline_arc_mock(server.uri()))
+            .execute(serde_json::json!({ "query": "周会" }))
+            .await
+            .expect("search");
+        MeetingSearchRequest::new(offline_arc_mock(server.uri()))
+            .execute_with_options(
+                serde_json::json!({ "query": "周会" }),
+                RequestOption::default(),
+            )
+            .await
+            .expect("options");
+    }
+}

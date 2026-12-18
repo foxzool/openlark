@@ -216,3 +216,22 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn version_list_rejects_page_size_and_type() {
+        let size_err = ListFileVersionsRequest::new(Config::default(), "ftk48", 0, "docx")
+            .execute()
+            .await
+            .expect_err("page size");
+        assert!(size_err.to_string().contains("page_size"));
+        let type_err = ListFileVersionsRequest::new(Config::default(), "ftk48", 10, "bitable")
+            .execute()
+            .await
+            .expect_err("bad type");
+        assert!(type_err.to_string().contains("obj_type"));
+    }
+}

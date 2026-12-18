@@ -24,3 +24,19 @@ pub mod app_badge;
 pub mod app_recommend_rule;
 pub mod application;
 pub mod scope;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn offline_accessor_coverage() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let _ = ApplicationV6::new(config);
+    }
+}

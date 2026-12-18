@@ -88,9 +88,7 @@ impl CreateDraftRequest {
         }
 
         // ===== 序列化请求体 =====
-        let body = serde_json::to_value(&self.body).map_err(|e| {
-            openlark_core::error::serialization_error("序列化创建草稿请求体失败", Some(e))
-        })?;
+        let body = crate::common::serialize_request_body("序列化创建草稿请求体失败", &self.body)?;
 
         // ===== 构建请求 =====
         let mut api_request: ApiRequest<CreateDraftResp> =
@@ -196,5 +194,80 @@ mod tests {
     #[test]
     fn test_response_trait() {
         assert_eq!(CreateDraftResp::data_format(), ResponseFormat::Data);
+    }
+}
+
+#[cfg(test)]
+mod offline_thirty_eighth_unit {
+    use super::*;
+    use crate::baike::lingo::v1::models::{DisplayStatus, Term, UserIdType};
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn body() -> DraftEntityBody {
+        DraftEntityBody {
+            main_keys: vec![Term {
+                key: "词".to_string(),
+                display_status: DisplayStatus {
+                    allow_highlight: true,
+                    allow_search: true,
+                },
+            }],
+            description: Some("释义".to_string()),
+            ..Default::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_lingo_draft_create() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/lingo/v1/drafts"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        CreateDraftRequest::new(config.clone(), body())
+            .repo_id("repo1")
+            .user_id_type(UserIdType::OpenId)
+            .execute()
+            .await
+            .expect("create");
+        CreateDraftRequest::new(config, body())
+            .repo_id("repo1")
+            .user_id_type(UserIdType::OpenId)
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+
+    #[tokio::test]
+    async fn unit87_create_draft_without_optional_query() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/lingo/v1/drafts"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "draft": null }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let response = CreateDraftRequest::new(config, body())
+            .execute()
+            .await
+            .expect("create draft without query");
+        assert!(response.draft.is_none());
     }
 }

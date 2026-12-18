@@ -159,3 +159,67 @@ mod tests {
         assert_eq!(MessageResourceType::File.as_str(), "file");
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_eighth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_message_resource_get() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            GetMessageResourceRequest::new(config.clone())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            GetMessageResourceRequest::new(config.clone())
+                .message_id("m1")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            GetMessageResourceRequest::new(config)
+                .message_id("m1")
+                .file_key("f1")
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(r"^/open-apis/im/v1/messages/m1/resources/f1"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .insert_header("content-type", "application/octet-stream")
+                    .set_body_bytes(b"file-bytes".to_vec()),
+            )
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let bytes = GetMessageResourceRequest::new(config.clone())
+            .message_id("m1")
+            .file_key("f1")
+            .resource_type(MessageResourceType::File)
+            .execute()
+            .await
+            .expect("resource");
+        assert_eq!(bytes, b"file-bytes");
+        GetMessageResourceRequest::new(config)
+            .message_id("m1")
+            .file_key("f1")
+            .resource_type(MessageResourceType::Image)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

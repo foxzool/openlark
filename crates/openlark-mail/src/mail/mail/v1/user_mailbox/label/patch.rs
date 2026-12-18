@@ -71,3 +71,56 @@ mod tests {
         let _request = UserMailboxLabelPatchRequest::new(config);
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_third_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_user_mailbox_label_patch() {
+        let config = Arc::new(Config::builder().app_id("ci").app_secret("ci").build());
+        assert!(
+            UserMailboxLabelPatchRequest::new(config.clone())
+                .execute(serde_json::json!({}))
+                .await
+                .is_err()
+        );
+        assert!(
+            UserMailboxLabelPatchRequest::new(config)
+                .user_mailbox_id("mb_1")
+                .execute(serde_json::json!({}))
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/mail/v1/user_mailboxes/mb_1/labels/lb_1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        UserMailboxLabelPatchRequest::new(config.clone())
+            .user_mailbox_id("mb_1")
+            .label_id("lb_1")
+            .execute(serde_json::json!({ "name": "n" }))
+            .await
+            .expect("patch");
+        UserMailboxLabelPatchRequest::new(config)
+            .user_mailbox_id("mb_1")
+            .label_id("lb_1")
+            .execute_with_options(serde_json::json!({}), RequestOption::default())
+            .await
+            .expect("patch options");
+    }
+}

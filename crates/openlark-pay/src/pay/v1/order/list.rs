@@ -170,3 +170,94 @@ mod tests {
         assert_eq!(orders[0].status, Some(OrderStatus::Refund));
     }
 }
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn order_list_page_token_tenant_and_status() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/pay/v1/order/list"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "total": 0, "has_more": false, "order_list": [] }
+            })))
+            .mount(&server)
+            .await;
+        ListOrdersRequest::new(cfg(server.uri()))
+            .page_size(10)
+            .status(OrderListStatus::Normal)
+            .page_token("next")
+            .tenant_key("tenant47")
+            .execute_with_options(
+                RequestOption::builder()
+                    .tenant_access_token("tenant-token")
+                    .build(),
+            )
+            .await
+            .expect("order list");
+    }
+}
+
+#[cfg(test)]
+mod unit84_order_list_without_status {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit84_order_list_without_status() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/pay/v1/order/list"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "total": 1, "has_more": false, "order_list": [{ "order_id": "order084" }] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = ListOrdersRequest::new(config)
+            .page_size(10)
+            .execute_with_options(
+                RequestOption::builder()
+                    .tenant_access_token("tenant-token")
+                    .build(),
+            )
+            .await
+            .expect("order list without status");
+        assert_eq!(resp.total, Some(1));
+        assert_eq!(
+            resp.order_list
+                .as_ref()
+                .and_then(|orders| orders.first())
+                .and_then(|order| order.order_id.as_deref()),
+            Some("order084")
+        );
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(query.contains("page_size=10"), "{query}");
+        assert!(!query.contains("status="), "{query}");
+    }
+}

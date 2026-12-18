@@ -184,3 +184,52 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_seventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_base_role_list() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            List::new(config.clone())
+                .app_token("app001")
+                .page_size(0)
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(List::new(config).execute().await.is_err());
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/base/v2/apps/app001/roles"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        List::new(config.clone())
+            .app_token("app001")
+            .page_size(10)
+            .page_token("tok")
+            .execute()
+            .await
+            .expect("list");
+        List::new(config)
+            .app_token("app001")
+            .page_size(10)
+            .page_token("tok")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

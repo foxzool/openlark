@@ -227,3 +227,235 @@ impl CardElementResource {
         .await
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn mock_config(server: &MockServer) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn cardkit_chain_helpers_hit_mock_endpoints() {
+        let server = MockServer::start().await;
+        let ok = || {
+            ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": {}
+            }))
+        };
+        Mock::given(method("POST"))
+            .and(path("/open-apis/cardkit/v1/cards"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": { "card_id": "card_001" }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("PUT"))
+            .and(path("/open-apis/cardkit/v1/cards/card_001"))
+            .respond_with(ok())
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/cardkit/v1/cards/card_001/batch_update"))
+            .respond_with(ok())
+            .mount(&server)
+            .await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/cardkit/v1/cards/card_001/settings"))
+            .respond_with(ok())
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/cardkit/v1/cards/id_convert"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": { "card_id": "card_001" }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/cardkit/v1/cards/card_001/elements"))
+            .respond_with(ok())
+            .mount(&server)
+            .await;
+        Mock::given(method("PUT"))
+            .and(path(
+                "/open-apis/cardkit/v1/cards/card_001/elements/elem_001",
+            ))
+            .respond_with(ok())
+            .mount(&server)
+            .await;
+        Mock::given(method("PATCH"))
+            .and(path(
+                "/open-apis/cardkit/v1/cards/card_001/elements/elem_001",
+            ))
+            .respond_with(ok())
+            .mount(&server)
+            .await;
+        Mock::given(method("PUT"))
+            .and(path(
+                "/open-apis/cardkit/v1/cards/card_001/elements/elem_001/content",
+            ))
+            .respond_with(ok())
+            .mount(&server)
+            .await;
+        Mock::given(method("DELETE"))
+            .and(path(
+                "/open-apis/cardkit/v1/cards/card_001/elements/elem_001",
+            ))
+            .respond_with(ok())
+            .mount(&server)
+            .await;
+
+        let client = CardkitClient::new(mock_config(&server));
+        assert_eq!(client.config().app_id(), "ci_app_id");
+        assert_eq!(client.v1.config().app_id(), "ci_app_id");
+        assert_eq!(client.v1.card.config().app_id(), "ci_app_id");
+        assert_eq!(client.v1.card.element.config().app_id(), "ci_app_id");
+
+        client
+            .v1
+            .card
+            .create(crate::cardkit::cardkit::v1::card::create::CreateCardBody {
+                type_: "card_json".into(),
+                data: r#"{"schema":"2.0"}"#.into(),
+            })
+            .await
+            .expect("create");
+        client
+            .v1
+            .card
+            .update(crate::cardkit::cardkit::v1::card::update::UpdateCardBody {
+                card_id: "card_001".into(),
+                card: crate::cardkit::cardkit::v1::card::update::UpdateCardPayload {
+                    type_: "card_json".into(),
+                    data: r#"{"schema":"2.0"}"#.into(),
+                },
+                uuid: None,
+                sequence: 1,
+            })
+            .await
+            .expect("update");
+        client
+            .v1
+            .card
+            .batch_update(
+                crate::cardkit::cardkit::v1::card::batch_update::BatchUpdateCardBody {
+                    card_id: "card_001".into(),
+                    actions: "[]".into(),
+                    uuid: None,
+                    sequence: 2,
+                },
+            )
+            .await
+            .expect("batch update");
+        client
+            .v1
+            .card
+            .settings(
+                crate::cardkit::cardkit::v1::card::settings::UpdateCardSettingsBody {
+                    card_id: "card_001".into(),
+                    settings: r#"{"config":{}}"#.into(),
+                    uuid: None,
+                    sequence: 3,
+                },
+            )
+            .await
+            .expect("settings");
+        client
+            .v1
+            .card
+            .id_convert(
+                crate::cardkit::cardkit::v1::card::id_convert::ConvertCardIdBody {
+                    message_id: "om_1".into(),
+                },
+            )
+            .await
+            .expect("id convert");
+        client
+            .v1
+            .card
+            .element
+            .create(
+                crate::cardkit::cardkit::v1::card::element::create::CreateCardElementBody {
+                    card_id: "card_001".into(),
+                    type_: "append".into(),
+                    target_element_id: None,
+                    uuid: None,
+                    sequence: 4,
+                    elements: r#"[{"tag":"markdown","content":"hi"}]"#.into(),
+                },
+            )
+            .await
+            .expect("element create");
+        client
+            .v1
+            .card
+            .element
+            .update(
+                crate::cardkit::cardkit::v1::card::element::update::UpdateCardElementBody {
+                    card_id: "card_001".into(),
+                    element_id: "elem_001".into(),
+                    element: r#"{"tag":"markdown"}"#.into(),
+                    sequence: 5,
+                    uuid: None,
+                },
+            )
+            .await
+            .expect("element update");
+        client
+            .v1
+            .card
+            .element
+            .patch(
+                crate::cardkit::cardkit::v1::card::element::patch::PatchCardElementBody {
+                    card_id: "card_001".into(),
+                    element_id: "elem_001".into(),
+                    partial_element: r#"{"content":"x"}"#.into(),
+                    sequence: 6,
+                    uuid: None,
+                },
+            )
+            .await
+            .expect("element patch");
+        client
+            .v1
+            .card
+            .element
+            .content(
+                crate::cardkit::cardkit::v1::card::element::content::UpdateCardElementContentBody {
+                    card_id: "card_001".into(),
+                    element_id: "elem_001".into(),
+                    content: "next".into(),
+                    sequence: 7,
+                    uuid: None,
+                },
+            )
+            .await
+            .expect("element content");
+        client
+            .v1
+            .card
+            .element
+            .delete(
+                crate::cardkit::cardkit::v1::card::element::delete::DeleteCardElementBody {
+                    card_id: "card_001".into(),
+                    element_id: "elem_001".into(),
+                    sequence: 8,
+                    uuid: None,
+                },
+            )
+            .await
+            .expect("element delete");
+    }
+}

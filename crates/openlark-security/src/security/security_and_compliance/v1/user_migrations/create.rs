@@ -7,9 +7,8 @@
 //! 必填（默认 `open_id`）。
 
 use openlark_core::{
-    SDKResult, api::ApiRequest, config::Config, constants::AccessTokenType,
-    error::validation_error, http::Transport, req_option::RequestOption, validate_required,
-    validate_required_list,
+    SDKResult, api::ApiRequest, config::Config, constants::AccessTokenType, http::Transport,
+    req_option::RequestOption, validate_required, validate_required_list,
 };
 use serde::{Deserialize, Serialize};
 
@@ -81,11 +80,10 @@ impl CreateUserMigrationRequest {
         let req: ApiRequest<serde_json::Value> =
             ApiRequest::post("/open-apis/security_and_compliance/v1/user_migrations")
                 .query("user_id_type", &self.user_id_type)
-                .body(
-                    serde_json::to_value(&self.body).map_err(|e| {
-                        validation_error("创建用户迁移", format!("序列化失败: {e}"))
-                    })?,
-                )
+                .body(crate::common::serialize_request_body(
+                    "创建用户迁移",
+                    &self.body,
+                )?)
                 .with_supported_access_token_types(vec![
                     AccessTokenType::Tenant,
                     AccessTokenType::User,
@@ -172,5 +170,57 @@ mod tests {
         let sent: serde_json::Value = serde_json::from_slice(&received[0].body).unwrap();
         assert_eq!(sent["dest_geo"], "sg");
         assert_eq!(sent["user_ids"].as_array().unwrap().len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn user_migration_user_id_type_and_oversize_list() {
+        let too_many: Vec<String> = (0..101).map(|i| format!("u{i}")).collect();
+        assert!(
+            CreateUserMigrationRequest::new(Config::default())
+                .user_ids(too_many)
+                .dest_geo("sg")
+                .user_id_type("user_id")
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/security_and_compliance/v1/user_migrations",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        CreateUserMigrationRequest::new(cfg(server.uri()))
+            .user_ids(vec!["ou_1".into()])
+            .dest_geo("sg")
+            .user_id_type("open_id")
+            .execute_with_options(
+                RequestOption::builder()
+                    .tenant_access_token("tenant-token")
+                    .build(),
+            )
+            .await
+            .ok();
     }
 }

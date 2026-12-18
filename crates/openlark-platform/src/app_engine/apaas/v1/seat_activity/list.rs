@@ -198,3 +198,53 @@ mod tests {
         assert!(query.contains("page_token=token_001"));
     }
 }
+
+#[cfg(test)]
+mod unit84_seat_activity_without_page_token {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit84_seat_activity_without_page_token() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/apaas/v1/seat_activities"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "items": [{
+                        "seat_id": "seat084",
+                        "user_id": "1001",
+                        "active_time": 1727199298656i64,
+                        "activity_type": "app_visit"
+                    }],
+                    "has_more": false,
+                    "page": 1,
+                    "page_size": 10
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = SeatActivityListRequestBuilder::new(config)
+            .seat_type("per_user")
+            .page_size(10)
+            .execute()
+            .await
+            .expect("seat activity without page_token");
+        assert_eq!(resp.items.len(), 1);
+        assert!(!resp.has_more);
+        assert_eq!(resp.page_size, 10);
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(query.contains("seat_type=per_user"), "{query}");
+        assert!(!query.contains("page_token="), "{query}");
+    }
+}

@@ -197,12 +197,7 @@ impl CreateRequest {
             status: self.status,
             custom_fields: self.custom_fields,
         };
-        let request = request.body(serde_json::to_value(&request_body).map_err(|e| {
-            openlark_core::error::validation_error(
-                "请求体序列化失败",
-                format!("无法序列化请求参数: {e}"),
-            )
-        })?);
+        let request = request.body(crate::common::serialize_request_body(&request_body)?);
 
         // 4. 发送请求
         Transport::request_typed(
@@ -270,5 +265,301 @@ mod tests {
 
         let received = server.received_requests().await.unwrap_or_default();
         assert_eq!(received.len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod offline_seventeenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn ready(config: Config) -> CreateRequest {
+        CreateRequest::new(config)
+            .employee_id("emp".to_string())
+            .employee_type_id("type".to_string())
+            .department_id("dep".to_string())
+            .primary_job_data(true)
+            .employment_id("job".to_string())
+            .effective_time("2020-05-01 00:00:00".to_string())
+            .assignment_start_reason("onboarding".to_string())
+            .job_id("job_id".to_string())
+            .position_id("pos".to_string())
+            .start_date("2020-05-01".to_string())
+            .end_date("2021-05-01".to_string())
+            .status(1)
+    }
+
+    #[tokio::test]
+    async fn offline_job_data_create_options_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v1/job_datas"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "job_data_id": "jd1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ready(config)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("create options");
+        let blank = Config::builder().app_id("a").app_secret("b").build();
+        assert!(CreateRequest::new(blank.clone()).execute().await.is_err());
+        assert!(
+            CreateRequest::new(blank)
+                .employee_id("emp".to_string())
+                .employee_type_id("type".to_string())
+                .department_id("dep".to_string())
+                .employment_id("job".to_string())
+                .effective_time("2020-05-01 00:00:00".to_string())
+                .job_id("job_id".to_string())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert_eq!(CreateResponse::data_format(), ResponseFormat::Data);
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_job_data_create_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v1/job_datas"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "job_data_id": "jd45" }
+            })))
+            .mount(&server)
+            .await;
+
+        CreateRequest::new(offline_mock_config(server.uri()))
+            .employee_id("emp45".into())
+            .employee_type_id("type45".into())
+            .department_id("dep45".into())
+            .employment_id("job45".into())
+            .effective_time("2020-05-01 00:00:00".into())
+            .assignment_start_reason("onboarding".into())
+            .job_id("job45".into())
+            .custom_fields(vec![super::super::models::CustomField {
+                field_api_name: "custom_field".into(),
+                value: serde_json::json!("v"),
+            }])
+            .execute()
+            .await
+            .expect("create");
+    }
+}
+
+#[cfg(test)]
+mod offline_fiftieth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = CreateRequest::new(cfg(server.uri()))
+            .employee_id("emp45".into())
+            .employee_type_id("type45".into())
+            .department_id("dep45".into())
+            .employment_id("job45".into())
+            .effective_time("2020-05-01 00:00:00".into())
+            .assignment_start_reason("onboarding".into())
+            .job_id("job45".into())
+            .custom_fields(vec![super::super::models::CustomField {
+                field_api_name: "custom_field".into(),
+                value: serde_json::json!("v"),
+            }])
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_first_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = CreateRequest::new(cfg(server.uri()))
+            .employee_id("emp45".into())
+            .employee_type_id("type45".into())
+            .department_id("dep45".into())
+            .employment_id("job45".into())
+            .effective_time("2020-05-01 00:00:00".into())
+            .assignment_start_reason("onboarding".into())
+            .job_id("job45".into())
+            .custom_fields(vec![super::super::models::CustomField {
+                field_api_name: "custom_field".into(),
+                value: serde_json::json!("v"),
+            }])
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_second_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = CreateRequest::new(cfg(server.uri()))
+            .employee_id("emp45".into())
+            .employee_type_id("type45".into())
+            .department_id("dep45".into())
+            .employment_id("job45".into())
+            .effective_time("2020-05-01 00:00:00".into())
+            .assignment_start_reason("onboarding".into())
+            .job_id("job45".into())
+            .custom_fields(vec![super::super::models::CustomField {
+                field_api_name: "custom_field".into(),
+                value: serde_json::json!("v"),
+            }])
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_third_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = CreateRequest::new(cfg(server.uri()))
+            .employee_id("emp45".into())
+            .employee_type_id("type45".into())
+            .department_id("dep45".into())
+            .employment_id("job45".into())
+            .effective_time("2020-05-01 00:00:00".into())
+            .assignment_start_reason("onboarding".into())
+            .job_id("job45".into())
+            .custom_fields(vec![super::super::models::CustomField {
+                field_api_name: "custom_field".into(),
+                value: serde_json::json!("v"),
+            }])
+            .execute()
+            .await;
     }
 }

@@ -67,3 +67,35 @@ impl ApiResponseTrait for BatchAddGroupMembersResponse {
         ResponseFormat::Data
     }
 }
+
+#[cfg(test)]
+mod offline_next_unit {
+    use super::*;
+    use openlark_core::api::{ApiResponseTrait, ResponseFormat};
+
+    #[test]
+    fn offline_model_round_trip() {
+        let member: GroupMember = serde_json::from_value(serde_json::json!({
+            "member_id": "ou", "member_type": "user", "member_id_type": "open_id"
+        }))
+        .unwrap();
+        let listed: SimpleListGroupMembersResponse = serde_json::from_value(serde_json::json!({
+            "memberlist": [member], "has_more": false
+        }))
+        .unwrap();
+        assert_eq!(listed.memberlist.len(), 1);
+        assert_eq!(
+            SimpleListGroupMembersResponse::data_format(),
+            ResponseFormat::Data
+        );
+        let added: BatchAddGroupMembersResponse = serde_json::from_value(serde_json::json!({
+            "results": [{"member_id": "ou", "code": 0}]
+        }))
+        .unwrap();
+        assert_eq!(added.results[0].code, 0);
+        assert_eq!(
+            BatchAddGroupMembersResponse::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

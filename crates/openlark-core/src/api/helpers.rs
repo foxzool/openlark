@@ -32,4 +32,19 @@ mod tests {
         let v = serialize_params(&params, "测试").expect("序列化应成功");
         assert_eq!(v, serde_json::json!(["a", "b"]));
     }
+
+    #[test]
+    fn unit53_serialize_params_rejects_failing_value() {
+        struct Boom;
+        impl serde::Serialize for Boom {
+            fn serialize<S>(&self, _serializer: S) -> Result<S::Ok, S::Error>
+            where
+                S: serde::Serializer,
+            {
+                Err(serde::ser::Error::custom("unit53"))
+            }
+        }
+        let err = serialize_params(&Boom, "序列化失败").expect_err("serialize");
+        assert!(err.to_string().contains("无法序列化") || err.to_string().contains("unit53"));
+    }
 }

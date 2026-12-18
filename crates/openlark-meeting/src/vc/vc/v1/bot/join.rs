@@ -127,3 +127,28 @@ mod tests {
         assert_eq!(VcApiV1::BotJoin.to_url(), "/open-apis/vc/v1/bots/join");
     }
 }
+
+#[cfg(test)]
+mod offline_sixty_fourth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn unit64_join_type_above_range_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = JoinBotRequest::new(config)
+            .execute(JoinBotBody {
+                join_type: 101,
+                join_identify: JoinIdentify {
+                    meeting_no: "123456789".into(),
+                },
+                password: None,
+                call_id: None,
+            })
+            .await
+            .expect_err("join_type 101");
+        assert!(err.to_string().contains("1～100"), "{err}");
+    }
+}

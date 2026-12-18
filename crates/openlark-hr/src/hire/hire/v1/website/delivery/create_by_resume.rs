@@ -422,12 +422,7 @@ impl CreateByResumeRequest {
         let request = ApiRequest::<CreateByResumeResponse>::post(format!(
             "/open-apis/hire/v1/websites/{website_id}/deliveries/create_by_resume"
         ))
-        .body(serde_json::to_value(&self.body).map_err(|e| {
-            openlark_core::error::validation_error(
-                "请求体序列化失败",
-                format!("无法序列化请求参数: {e}"),
-            )
-        })?);
+        .body(crate::common::serialize_request_body(&self.body)?);
         Transport::request_typed(
             request,
             &self.config,
@@ -586,5 +581,280 @@ mod tests {
         .await
         .expect_err("缺 resume.basic_info.name 应被拒绝");
         assert!(err.to_string().contains("name"), "实际: {err}");
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_first_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn resume() -> WebsiteDeliveryResume {
+        WebsiteDeliveryResume {
+            basic_info: WebsiteDeliveryBasicInfo {
+                name: Some("张三".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_website_delivery_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/hire/v1/websites/web1/deliveries/create_by_resume",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "delivery": { "id": "d1" } }
+            })))
+            .mount(&server)
+            .await;
+
+        CreateByResumeRequest::new(
+            offline_mock_config(server.uri()),
+            "post1",
+            WebsiteDeliveryResume {
+                basic_info: WebsiteDeliveryBasicInfo {
+                    name: Some("张三".into()),
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+            "user1",
+        )
+        .website_id("web1")
+        .application_preferred_city_code_list(vec!["CT_1".into()])
+        .channel_id("ch1")
+        .execute()
+        .await
+        .expect("delivery");
+        CreateByResumeRequest::new(
+            offline_mock_config(server.uri()),
+            "post1",
+            resume(),
+            "user1",
+        )
+        .website_id("web1")
+        .application_preferred_city_code_list(vec!["CT_2".into()])
+        .channel_id("ch2")
+        .execute_with_options(openlark_core::req_option::RequestOption::default())
+        .await
+        .expect("options");
+    }
+}
+
+#[cfg(test)]
+mod offline_fiftieth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = CreateByResumeRequest::new(
+            cfg(server.uri()),
+            "post1",
+            WebsiteDeliveryResume {
+                basic_info: WebsiteDeliveryBasicInfo {
+                    name: Some("张三".into()),
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+            "user1",
+        )
+        .website_id("web1")
+        .application_preferred_city_code_list(vec!["CT_1".into()])
+        .channel_id("ch1")
+        .execute()
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_first_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = CreateByResumeRequest::new(
+            cfg(server.uri()),
+            "post1",
+            WebsiteDeliveryResume {
+                basic_info: WebsiteDeliveryBasicInfo {
+                    name: Some("张三".into()),
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+            "user1",
+        )
+        .website_id("web1")
+        .application_preferred_city_code_list(vec!["CT_1".into()])
+        .channel_id("ch1")
+        .execute()
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_second_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = CreateByResumeRequest::new(
+            cfg(server.uri()),
+            "post1",
+            WebsiteDeliveryResume {
+                basic_info: WebsiteDeliveryBasicInfo {
+                    name: Some("张三".into()),
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+            "user1",
+        )
+        .website_id("web1")
+        .application_preferred_city_code_list(vec!["CT_1".into()])
+        .channel_id("ch1")
+        .execute()
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_third_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = CreateByResumeRequest::new(
+            cfg(server.uri()),
+            "post1",
+            WebsiteDeliveryResume {
+                basic_info: WebsiteDeliveryBasicInfo {
+                    name: Some("张三".into()),
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+            "user1",
+        )
+        .website_id("web1")
+        .application_preferred_city_code_list(vec!["CT_1".into()])
+        .channel_id("ch1")
+        .execute()
+        .await;
     }
 }

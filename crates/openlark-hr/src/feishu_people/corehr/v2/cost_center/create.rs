@@ -239,3 +239,47 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn cost_center_create_body_and_user_id_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v2/cost_centers"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = CreateRequest::new(cfg(server.uri()))
+            .body(CreateBody {
+                name: vec![I18nText {
+                    lang: Some("zh-CN".into()),
+                    value: Some("cc48".into()),
+                }],
+                code: None,
+                parent_cost_center_id: None,
+                managers: None,
+                description: None,
+                effective_time: "2024-01-01".into(),
+            })
+            .user_id_type("open_id")
+            .execute()
+            .await;
+    }
+}

@@ -126,3 +126,62 @@ mod tests {
         assert_eq!(endpoint.to_url(), "/open-apis/approval/v4/instances");
     }
 }
+
+#[cfg(test)]
+mod offline_eighth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_list_instance_filters_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/approval/v4/instances"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "instance_code_list": ["ins_1"], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let listed = ListInstanceRequestV4::new(config.clone(), "appr", "1", "2")
+            .page_size(10)
+            .page_token("tok")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("list options");
+        assert_eq!(listed.instance_code_list, vec!["ins_1".to_string()]);
+        ListInstanceRequestV4::new(config, "appr", "1", "2")
+            .execute()
+            .await
+            .expect("list execute");
+        let blank = Arc::new(Config::builder().app_id("a").app_secret("b").build());
+        assert!(
+            ListInstanceRequestV4::new(blank.clone(), " ", "1", "2")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ListInstanceRequestV4::new(blank.clone(), "appr", " ", "2")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ListInstanceRequestV4::new(blank, "appr", "1", " ")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert_eq!(ListInstanceResponseV4::data_format(), ResponseFormat::Data);
+    }
+}

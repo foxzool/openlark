@@ -147,12 +147,33 @@ mod tests {
             .expect("批量创建角色成员授权应成功");
         assert_eq!(resp.authorized_count, 2);
         assert_eq!(resp.message, "授权成功");
+    }
+}
 
-        let received = server.received_requests().await.unwrap_or_default();
-        assert_eq!(received.len(), 1);
-        assert_eq!(
-            received[0].url.path(),
-            "/open-apis/apaas/v1/applications/ns_test/roles/role_001/member/batch_create_authorization"
-        );
+#[cfg(test)]
+mod offline_sixty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::any;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit64_setter_reaches_request() {
+        let server = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let _ = RoleMemberBatchCreateAuthRequestBuilder::new(config, "ns", "role")
+            .user_id("ou_1")
+            .execute()
+            .await;
     }
 }

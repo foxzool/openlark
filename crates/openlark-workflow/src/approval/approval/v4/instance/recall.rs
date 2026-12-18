@@ -11,8 +11,6 @@ use openlark_core::{
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-use crate::common::api_utils::request_serialization_error;
-
 /// 撤回审批实例请求体（用户级，v4）
 #[derive(Debug, Clone, Serialize, Default)]
 pub struct RecallInstanceBodyV4 {
@@ -74,8 +72,8 @@ impl RecallInstanceRequestV4 {
             request = request.query("user_id_type", user_id_type);
         }
 
-        let body_json = serde_json::to_value(&self.body)
-            .map_err(|e| request_serialization_error("撤回审批实例（用户级）", e))?;
+        let body_json =
+            crate::common::serialize_request_body_as("撤回审批实例（用户级）", &self.body)?;
 
         request = request.body(body_json);
 
@@ -120,5 +118,60 @@ mod tests {
 
         assert_eq!(request.body.instance_code, "instance_code");
         assert_eq!(request.user_id_type.as_deref(), Some("open_id"));
+    }
+}
+
+#[cfg(test)]
+mod offline_twenty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_instance_recall_execute_and_validation() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        assert!(
+            RecallInstanceRequestV4::new(config)
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"^/open-apis/approval/v4/instances/recall"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        RecallInstanceRequestV4::new(config.clone())
+            .instance_code("ins")
+            .user_id_type("open_id")
+            .execute()
+            .await
+            .expect("recall");
+        RecallInstanceRequestV4::new(config)
+            .instance_code("ins")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("recall options");
+        assert_eq!(
+            RecallInstanceResponseV4::data_format(),
+            ResponseFormat::Data
+        );
     }
 }

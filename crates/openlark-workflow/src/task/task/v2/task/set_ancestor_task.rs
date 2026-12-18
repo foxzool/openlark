@@ -94,3 +94,46 @@ mod tests {
         assert_eq!(request.body.ancestor_guid.as_deref(), Some("parent_123"));
     }
 }
+
+#[cfg(test)]
+mod offline_thirtieth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_set_ancestor_task() {
+        let local = Arc::new(Config::builder().app_id("ci").app_secret("ci").build());
+        assert!(
+            SetAncestorTaskRequest::new(local, " ")
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/task/v2/tasks/t1/set_ancestor_task"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        SetAncestorTaskRequest::new(config.clone(), "t1")
+            .ancestor_guid("p1")
+            .execute()
+            .await
+            .expect("set");
+        SetAncestorTaskRequest::new(config, "t1")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

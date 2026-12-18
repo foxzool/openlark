@@ -532,3 +532,69 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_twelfth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn body() -> ResumeParseBody {
+        ResumeParseBody {
+            file: b"resume file".to_vec(),
+            file_name: Some("resume.pdf".into()),
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_resume_parse_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/document_ai/v1/resume/parse"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "resumes": [{ "name": "张三" }] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ResumeParseRequest::new(config.clone())
+            .execute(body())
+            .await
+            .expect("execute");
+        ResumeParseRequest::new(config.clone())
+            .execute_with_options(body(), RequestOption::default())
+            .await
+            .expect("options");
+        ResumeParseRequestBuilder::new(config.clone())
+            .file(b"resume file".to_vec())
+            .file_name("resume.pdf")
+            .execute()
+            .await
+            .expect("builder");
+        ResumeParseRequestBuilder::new(config.clone())
+            .file(b"resume file".to_vec())
+            .file_name("resume.pdf")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("builder options");
+        resume_parse(&config, body()).await.expect("helper");
+        resume_parse_with_options(&config, body(), RequestOption::default())
+            .await
+            .expect("helper options");
+        assert!(
+            ResumeParseRequest::new(config)
+                .execute(ResumeParseBody {
+                    file: Vec::new(),
+                    file_name: None,
+                })
+                .await
+                .is_err()
+        );
+    }
+}

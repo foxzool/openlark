@@ -169,3 +169,57 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_second_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_ticket_update_setters_and_validation() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        assert!(
+            UpdateTicketRequest::new(config, "  ".into())
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path("/open-apis/helpdesk/v1/tickets/tk_001"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "ticket_id": "tk_001", "updated_at": "2024-01-02T00:00:00Z" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        UpdateTicketRequest::new(config.clone(), "tk_001".into())
+            .description("desc")
+            .status(1)
+            .tag_names(vec!["tag".into()])
+            .comment("note")
+            .customized_fields(serde_json::json!({ "k": "v" }))
+            .ticket_type(1)
+            .solved(1)
+            .channel(9)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("update options");
+        assert_eq!(UpdateTicketResponse::data_format(), ResponseFormat::Data);
+    }
+}

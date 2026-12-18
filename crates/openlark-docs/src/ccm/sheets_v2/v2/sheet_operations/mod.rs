@@ -409,4 +409,180 @@ mod tests {
             "/open-apis/sheets/v3/spreadsheets/token001/dimensionRange/delete"
         );
     }
+
+    fn mock_config(server: &MockServer) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mount_ok(server: &MockServer, method_name: &str, path_name: &str) {
+        Mock::given(method(method_name))
+            .and(path(path_name))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(server)
+            .await;
+    }
+
+    #[tokio::test]
+    async fn sheet_operations_cover_remaining_execute_and_data_format() {
+        let server = MockServer::start().await;
+        mount_ok(
+            &server,
+            "POST",
+            "/open-apis/sheets/v3/spreadsheets/token001/dimensionRange/insert",
+        )
+        .await;
+        mount_ok(
+            &server,
+            "POST",
+            "/open-apis/sheets/v3/spreadsheets/token001/dimensionRange/move",
+        )
+        .await;
+        mount_ok(
+            &server,
+            "POST",
+            "/open-apis/sheets/v3/spreadsheets/token001/values/batchReplace",
+        )
+        .await;
+        mount_ok(
+            &server,
+            "POST",
+            "/open-apis/sheets/v3/spreadsheets/token001/values/batchFindReplace",
+        )
+        .await;
+        mount_ok(
+            &server,
+            "POST",
+            "/open-apis/sheets/v2/spreadsheets/token001/merge_cells",
+        )
+        .await;
+        mount_ok(
+            &server,
+            "POST",
+            "/open-apis/sheets/v2/spreadsheets/token001/unmerge_cells",
+        )
+        .await;
+
+        let config = mock_config(&server);
+        let api = SheetOperationsApi::new(config.clone());
+        assert_eq!(api.config().app_id(), "ci_app_id");
+
+        insert_dimension(
+            &config,
+            "token001",
+            InsertDimensionParams {
+                range: "Sheet1!A1:A1".into(),
+                dimension: "ROWS".into(),
+                inherit_style: None,
+            },
+        )
+        .await
+        .expect("insert");
+        move_dimension(
+            &config,
+            "token001",
+            MoveDimensionParams {
+                source_range: "Sheet1!A1:A2".into(),
+                destination_index: "4".into(),
+                dimension: "ROWS".into(),
+            },
+        )
+        .await
+        .expect("move");
+        replace_range(
+            &config,
+            "token001",
+            ReplaceRangeParams {
+                range: "Sheet1!A1:A1".into(),
+                replace_rule: "foo".into(),
+                replace_option: None,
+            },
+        )
+        .await
+        .expect("replace");
+        find_replace(
+            &config,
+            "token001",
+            FindReplaceParams {
+                range: "Sheet1!A1:A1".into(),
+                find: "foo".into(),
+                replace: "bar".into(),
+                find_option: None,
+            },
+        )
+        .await
+        .expect("find replace");
+        merge_cells(
+            &config,
+            "token001",
+            MergeCellsParams {
+                range: "Sheet1!A1:B2".into(),
+                merge_type: "MERGE_ALL".into(),
+            },
+        )
+        .await
+        .expect("merge");
+        unmerge_cells(
+            &config,
+            "token001",
+            UnmergeCellsParams {
+                range: "Sheet1!A1:B2".into(),
+            },
+        )
+        .await
+        .expect("unmerge");
+
+        insert_dimension_with_options(
+            &config,
+            "token001",
+            InsertDimensionParams {
+                range: "Sheet1!B1:B1".into(),
+                dimension: "COLUMNS".into(),
+                inherit_style: Some(false),
+            },
+            RequestOption::default(),
+        )
+        .await
+        .expect("insert options");
+
+        assert!(
+            delete_range(
+                &config,
+                "  ",
+                DeleteRangeParams {
+                    range: "Sheet1!A1".into(),
+                    dimension: "ROWS".into(),
+                },
+            )
+            .await
+            .is_err()
+        );
+        assert!(
+            insert_dimension(
+                &config,
+                "token001",
+                InsertDimensionParams {
+                    range: " ".into(),
+                    dimension: "ROWS".into(),
+                    inherit_style: None,
+                },
+            )
+            .await
+            .is_err()
+        );
+
+        assert_eq!(DeleteRangeResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(InsertDimensionResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(MoveDimensionResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(ReplaceRangeResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(FindReplaceResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(MergeCellsResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(UnmergeCellsResponse::data_format(), ResponseFormat::Data);
+    }
 }

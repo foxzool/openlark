@@ -78,3 +78,49 @@ mod tests {
         assert_eq!(url, "/open-apis/aily/v1/agents/agent_1/sessions");
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_ninth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_agent_chat_session_list() {
+        let config = Arc::new(Config::builder().app_id("ci").app_secret("ci").build());
+        assert!(
+            ListAgentChatSessionRequest::new(config)
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/aily/v1/agents/agent1/sessions"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "ok": true }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        ListAgentChatSessionRequest::new(config.clone())
+            .agent_id("agent1")
+            .query_param("page_size", "10")
+            .execute()
+            .await
+            .expect("list");
+        ListAgentChatSessionRequest::new(config)
+            .agent_id("agent1")
+            .query_param("page_token", "tok")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

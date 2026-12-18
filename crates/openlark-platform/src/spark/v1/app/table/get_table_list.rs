@@ -54,3 +54,56 @@ mod tests {
         let _request = AppTableGetTableListRequest::new(config);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_first_unit {
+    use super::*;
+    use std::sync::Arc;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_arc_config() -> Arc<Config> {
+        Arc::new(Config::builder().app_id("ci").app_secret("ci").build())
+    }
+
+    fn offline_arc_mock(base: String) -> Arc<Config> {
+        Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(base)
+                .enable_token_cache(false)
+                .build(),
+        )
+    }
+
+    #[tokio::test]
+    async fn offline_spark_get() {
+        assert!(
+            AppTableGetTableListRequest::new(offline_arc_config())
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/spark/v1/apps/app1/tables"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "ok": true }
+            })))
+            .mount(&server)
+            .await;
+
+        AppTableGetTableListRequest::new(offline_arc_mock(server.uri()))
+            .app_id("app1")
+            .execute()
+            .await
+            .expect("get");
+        AppTableGetTableListRequest::new(offline_arc_mock(server.uri()))
+            .app_id("app1")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

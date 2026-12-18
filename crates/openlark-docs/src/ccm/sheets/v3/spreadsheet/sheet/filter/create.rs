@@ -144,3 +144,54 @@ mod tests {
         assert_eq!(sent["condition"]["expected"], json!(["50%"]));
     }
 }
+
+#[cfg(test)]
+mod offline_fortieth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn body() -> CreateFilterBody {
+        CreateFilterBody {
+            range: "8fe9d6!A1:H14".into(),
+            col: "E".into(),
+            condition: Condition {
+                filter_type: "number".into(),
+                compare_type: Some("less".into()),
+                expected: vec!["50%".into()],
+            },
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_sheet_filter_create() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/sheets/v3/spreadsheets/tokenAbc/sheets/sheetId001/filter",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        create_filter(&config, "tokenAbc", "sheetId001", body())
+            .await
+            .expect("create");
+        create_filter_with_options(
+            &config,
+            "tokenAbc",
+            "sheetId001",
+            body(),
+            RequestOption::default(),
+        )
+        .await
+        .expect("options");
+    }
+}

@@ -324,3 +324,57 @@ mod tests {
         assert_eq!(request.page_token, Some("page_token".to_string()));
     }
 }
+
+#[cfg(test)]
+mod offline_fourteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_list_comments_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/drive/v1/files/file_token/comments"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "has_more": false, "items": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        list_comments(
+            ListCommentsRequest::new("file_token", "docx")
+                .is_whole(true)
+                .is_solved(false)
+                .page_size(20)
+                .page_token("tok")
+                .user_id_type("open_id"),
+            &config,
+            Some(openlark_core::req_option::RequestOption::default()),
+        )
+        .await
+        .expect("list comments");
+        list_comments(
+            ListCommentsRequest::new("file_token", "docx"),
+            &config,
+            None,
+        )
+        .await
+        .expect("list comments plain");
+        let blank = Config::builder().app_id("a").app_secret("b").build();
+        for request in [
+            ListCommentsRequest::new(" ", "docx"),
+            ListCommentsRequest::new("file_token", " "),
+            ListCommentsRequest::new("file_token", "docx").page_size(0),
+            ListCommentsRequest::new("file_token", "docx").page_size(101),
+        ] {
+            assert!(list_comments(request, &blank, None).await.is_err());
+        }
+    }
+}

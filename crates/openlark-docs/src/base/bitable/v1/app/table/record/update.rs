@@ -291,3 +291,75 @@ mod tests {
         assert_eq!(UpdateRecordResponse::data_format(), ResponseFormat::Data);
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_second_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_bitable_record_update_execute_and_validation() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(
+            UpdateRecordRequest::new(config.clone())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            UpdateRecordRequest::new(config.clone())
+                .app_token("app".into())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            UpdateRecordRequest::new(config)
+                .app_token("app".into())
+                .table_id("tbl".into())
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path_regex(
+                r"^/open-apis/bitable/v1/apps/app/tables/tbl/records/rec",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "record": { "record_id": "rec", "fields": { "姓名": "李四" } } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        UpdateRecordRequest::new(config.clone())
+            .app_token("app".into())
+            .table_id("tbl".into())
+            .record_id("rec".into())
+            .user_id_type("open_id".into())
+            .ignore_consistency_check(true)
+            .fields(serde_json::json!({ "姓名": "李四" }))
+            .execute()
+            .await
+            .expect("update");
+        UpdateRecordRequest::new(config)
+            .app_token("app".into())
+            .table_id("tbl".into())
+            .record_id("rec".into())
+            .fields(serde_json::json!({}))
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("update options");
+    }
+}

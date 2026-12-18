@@ -12,7 +12,6 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 use crate::approval::approval::v4::models::{ApprovalCreateViewerV4, I18nResourceV4};
-use crate::common::api_utils::request_serialization_error;
 
 /// 三方审批相关信息（approval_create_external）
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -185,8 +184,7 @@ impl CreateExternalApprovalRequestV4 {
         let mut request =
             ApiRequest::<CreateExternalApprovalResponseV4>::post(api_endpoint.to_url());
 
-        let body_json = serde_json::to_value(&self.body)
-            .map_err(|e| request_serialization_error("创建三方审批定义", e))?;
+        let body_json = crate::common::serialize_request_body_as("创建三方审批定义", &self.body)?;
 
         request = request.body(body_json);
 
@@ -247,5 +245,80 @@ mod tests {
         assert_eq!(request.body.group_code.as_deref(), Some("work_group"));
         assert_eq!(request.body.external.support_pc, Some(true));
         assert_eq!(request.body.managers, Some(vec!["96449fb3".to_string()]));
+    }
+}
+
+#[cfg(test)]
+mod offline_fourteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn ready(config: Arc<Config>) -> CreateExternalApprovalRequestV4 {
+        CreateExternalApprovalRequestV4::new(config)
+            .approval_name("@i18n@name")
+            .approval_code("code")
+            .group_code("group")
+            .group_name("@i18n@group")
+            .description("@i18n@desc")
+            .external(ApprovalCreateExternalV4 {
+                support_pc: Some(true),
+                support_mobile: Some(true),
+                ..Default::default()
+            })
+            .viewers(vec![ApprovalCreateViewerV4 {
+                viewer_type: Some("USER".into()),
+                viewer_user_id: Some("ou".into()),
+                viewer_department_id: None,
+            }])
+            .i18n_resources(vec![I18nResourceV4 {
+                locale: "zh-CN".into(),
+                texts: vec![],
+                is_default: true,
+            }])
+            .managers(vec!["ou".into()])
+    }
+
+    #[tokio::test]
+    async fn offline_create_external_approval_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/approval/v4/external_approvals"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "approval_code": "code" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        ready(config.clone()).execute().await.expect("create");
+        ready(config)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("create options");
+        let blank = Arc::new(Config::builder().app_id("a").app_secret("b").build());
+        assert!(
+            CreateExternalApprovalRequestV4::new(blank.clone())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            CreateExternalApprovalRequestV4::new(blank)
+                .approval_name("@i18n@name")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert_eq!(
+            CreateExternalApprovalResponseV4::data_format(),
+            ResponseFormat::Data
+        );
     }
 }

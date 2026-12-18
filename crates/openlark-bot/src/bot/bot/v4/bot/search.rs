@@ -160,9 +160,7 @@ impl SearchBotRequest {
         }
 
         // 请求体
-        let body = serde_json::to_value(&self.body).map_err(|e| {
-            openlark_core::error::validation_error("搜索机器人", format!("请求体序列化失败: {e}"))
-        })?;
+        let body = crate::common::serialize_request_body("搜索机器人", &self.body)?;
         req = req.body(body);
 
         Transport::request_typed(req, &self.config, Some(option), "搜索机器人").await
@@ -231,5 +229,52 @@ mod tests {
         let item = resp.data.unwrap().items.unwrap().pop().unwrap();
         assert_eq!(item.id, Some("7890123456abcdef".to_string()));
         assert_eq!(item.meta_data.unwrap().is_agent, Some(false));
+    }
+}
+
+#[cfg(test)]
+mod offline_twentieth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_bot_search_execute_and_options() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"^/open-apis/bot/v4/bot/search"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": {
+                    "code": 0, "msg": "success",
+                    "data": { "items": [], "has_more": false }
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        SearchBotRequest::new(config.clone())
+            .query("助手")
+            .page_size(10)
+            .page_token("tok")
+            .user_id_type("open_id")
+            .filter(BotSearchFilter {
+                chat_ids: Some(vec!["oc-1".to_string()]),
+                has_chatter: Some(false),
+            })
+            .execute()
+            .await
+            .expect("search");
+        SearchBotRequest::new(config)
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("search options");
     }
 }

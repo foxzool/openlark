@@ -217,3 +217,54 @@ mod tests {
         assert!(query.contains("need_topic=true"));
     }
 }
+
+#[cfg(test)]
+mod offline_forty_second_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_plain_config() -> Config {
+        Config::builder().app_id("ci").app_secret("ci").build()
+    }
+
+    #[tokio::test]
+    async fn offline_resource_reservation_remaining() {
+        assert!(
+            GetResourceReservationListRequest::new(offline_plain_config())
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/vc/v1/resource_reservation_list"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "room_reservation_list": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+
+        GetResourceReservationListRequest::new(offline_mock_config(server.uri()))
+            .room_level_id("omb_42")
+            .start_time("1")
+            .end_time("2")
+            .room_ids(vec!["omm_42".into()])
+            .is_exclude(true)
+            .page_size(20)
+            .page_token("tok")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

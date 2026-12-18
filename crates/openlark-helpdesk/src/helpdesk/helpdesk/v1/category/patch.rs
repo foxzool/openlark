@@ -272,3 +272,66 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_twelfth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn body() -> PatchCategoryBody {
+        PatchCategoryBody {
+            name: Some("新名称".into()),
+            parent_id: Some("cat_root".into()),
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_patch_category_builders_and_helpers() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/helpdesk/v1/categories/cat_001"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "id": "cat_001", "name": "新名称", "parent_id": "cat_root" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let builder = PatchCategoryRequestBuilder::new(config.clone(), "cat_001".into())
+            .name("新名称")
+            .parent_id("cat_root");
+        assert_eq!(builder.body().name.as_deref(), Some("新名称"));
+        builder.execute().await.expect("builder");
+        builder
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("builder options");
+        PatchCategoryRequest::new(config.clone(), "cat_001".into())
+            .execute_with_options(body(), RequestOption::default())
+            .await
+            .expect("request options");
+        patch_category(&config, "cat_001".into(), body())
+            .await
+            .expect("helper");
+        patch_category_with_options(&config, "cat_001".into(), body(), RequestOption::default())
+            .await
+            .expect("helper options");
+        let bad = PatchCategoryBody {
+            name: Some("新名称".into()),
+            parent_id: Some(" ".into()),
+        };
+        assert!(bad.validate().is_err());
+        assert!(
+            PatchCategoryRequest::new(config, "cat_001".into())
+                .execute(bad)
+                .await
+                .is_err()
+        );
+    }
+}

@@ -141,6 +141,14 @@ impl ErrorContext {
         self.timestamp
     }
 
+    /// 清除错误发生时间戳
+    ///
+    /// 用于测试或刻意省略时间信息的场景（例如脱敏日志）。
+    pub fn clear_timestamp(&mut self) -> &mut Self {
+        self.timestamp = None;
+        self
+    }
+
     /// 清空所有上下文信息
     /// 清空所有上下文信息
     pub fn clear_context(&mut self) {
@@ -416,5 +424,72 @@ mod tests {
 
         // 验证时间戳被更新
         assert!(cloned.timestamp() > original.timestamp());
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_third_unit {
+    use super::*;
+
+    #[test]
+    fn offline_error_context_display_and_default() {
+        let mut filled = ErrorContext::default();
+        filled.add_context("endpoint", "/open-apis");
+        filled.add_context("method", "GET");
+        filled.set_user_message("offline");
+        filled.set_request_id("req-43");
+        filled.set_operation("debug");
+        filled.set_component("core");
+        filled.timestamp = Some(std::time::UNIX_EPOCH);
+        let text = filled.debug_format();
+        assert!(text.contains("时间:"));
+        assert!(text.contains("组件: core"));
+        assert!(text.contains("操作: debug"));
+        assert!(text.contains("请求ID: req-43"));
+        assert!(text.contains("endpoint"));
+        assert!(text.contains("用户消息: offline"));
+        assert_eq!(filled.to_string(), text);
+        let _ = ErrorContextBuilder::default().build();
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_first_unit {
+    use super::*;
+
+    #[test]
+    fn unit51_debug_format_falls_back_when_timestamp_is_out_of_range() {
+        let mut context = ErrorContext::new();
+        let far = std::time::UNIX_EPOCH
+            .checked_add(std::time::Duration::from_secs(400_000_000_000))
+            .expect("far timestamp");
+        context.timestamp = Some(far);
+        context.set_component("core");
+        let text = context.debug_format();
+        assert!(text.contains("时间:"));
+        assert!(text.contains("组件: core"));
+    }
+
+    #[test]
+    fn unit67_trait_timestamp_falls_back_when_seconds_are_out_of_range() {
+        use crate::error::ErrorContextTrait;
+        let mut context = ErrorContext::new();
+        let far = std::time::UNIX_EPOCH
+            .checked_add(std::time::Duration::from_secs(400_000_000_000))
+            .expect("far timestamp");
+        context.timestamp = Some(far);
+        let stamp = ErrorContextTrait::timestamp(&context).expect("fallback timestamp");
+        assert!(stamp.as_second() > 0);
+    }
+
+    #[test]
+    fn unit86_debug_format_omits_missing_timestamp_and_component() {
+        let mut context = ErrorContext::new();
+        context.timestamp = None;
+        context.set_user_message("无时间");
+        let text = context.debug_format();
+        assert!(!text.contains("时间:"));
+        assert!(!text.contains("组件:"));
+        assert!(text.contains("用户消息: 无时间"));
     }
 }

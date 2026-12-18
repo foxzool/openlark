@@ -89,9 +89,7 @@ impl SearchRequest {
         if let Some(id_list) = self.id_list {
             request = request.query(
                 "id_list",
-                serde_json::to_string(&id_list).map_err(|e| {
-                    error::validation_error("id_list", format!("无法序列化数组查询参数: {e}"))
-                })?,
+                crate::common::serialize_query_array("id_list", &id_list)?,
             );
         }
         Transport::request_typed(
@@ -190,5 +188,56 @@ mod tests {
 
         let received = server.received_requests().await.unwrap_or_default();
         assert_eq!(received.len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod offline_twenty_seventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_talent_pool_search() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            SearchRequest::new(config.clone())
+                .page_size(0)
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            SearchRequest::new(config)
+                .id_list((0..51).map(|i| i.to_string()).collect())
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(r"^/open-apis/hire/v1/talent_pools/"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        SearchRequest::new(config.clone())
+            .page_size(10)
+            .page_token("tok")
+            .id_list(vec!["pool1".into()])
+            .execute()
+            .await
+            .expect("search");
+        SearchRequest::new(config)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
     }
 }

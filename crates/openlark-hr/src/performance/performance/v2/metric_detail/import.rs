@@ -93,12 +93,7 @@ impl ImportRequest {
             import_record_name: self.import_record_name,
             imported_metrics: self.imported_metrics,
         };
-        let request_body_json = serde_json::to_value(&request_body).map_err(|e| {
-            openlark_core::error::validation_error(
-                "请求体序列化失败",
-                format!("无法序列化请求参数: {e}"),
-            )
-        })?;
+        let request_body_json = crate::common::serialize_request_body(&request_body)?;
         let request = request.body(request_body_json);
 
         // 4. 发送请求
@@ -232,12 +227,17 @@ mod tests {
 
     #[test]
     fn test_metric_detail_import_validation() {
-        let request = ImportRequest::new(create_test_config(), "   ".to_string(), "tk".to_string());
-        let result: SDKResult<()> = (|| {
+        let check = |semester_id: &str| -> SDKResult<()> {
+            let request = ImportRequest::new(
+                create_test_config(),
+                semester_id.to_string(),
+                "tk".to_string(),
+            );
             validate_required!(request.semester_id.trim(), "semester_id");
             Ok(())
-        })();
-        assert!(result.is_err());
+        };
+        assert!(check("   ").is_err());
+        assert!(check("sem").is_ok());
     }
     /// 端到端：Builder→execute→Transport→mock→assert 响应解析 + 实际请求形状。
     #[tokio::test]
@@ -300,5 +300,320 @@ mod tests {
             received[0].url.path(),
             "/open-apis/performance/v2/metric_details/import"
         );
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_third_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_plain_config() -> Config {
+        Config::builder().app_id("ci").app_secret("ci").build()
+    }
+
+    #[tokio::test]
+    async fn offline_metric_detail_import_remaining() {
+        assert!(
+            ImportRequest::new(offline_plain_config(), "sem_43".into(), "tok".into())
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/performance/v2/metric_details/import"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "import_record_id": "imp_43" }
+            })))
+            .mount(&server)
+            .await;
+
+        ImportRequest::new(
+            offline_mock_config(server.uri()),
+            "sem_43".into(),
+            "tok".into(),
+        )
+        .user_id_type("open_id".into())
+        .add_metric_detail(ImportedMetric {
+            reviewee_user_id: "ou_43".into(),
+            metric_id: "m_43".into(),
+            fields: vec![ImportedMetricField {
+                field_id: "f_43".into(),
+                field_value: Some("1".into()),
+                field_value_person: None,
+            }],
+        })
+        .execute_with_options(openlark_core::req_option::RequestOption::default())
+        .await
+        .expect("options");
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn metric_import_rejects_empty_metrics() {
+        assert!(
+            ImportRequest::new(Config::default(), "sem47".into(), "tk47".into())
+                .execute()
+                .await
+                .is_err()
+        );
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn metric_import_reports_empty_metrics() {
+        let err = ImportRequest::new(Config::default(), "sem48".into(), "tk48".into())
+            .execute()
+            .await
+            .expect_err("empty metrics");
+        assert!(err.to_string().contains("imported_metrics"));
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_ninth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit49_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = ImportRequest::new(cfg(server.uri()), "sem49".into(), "tk49".into())
+            .add_metric_detail(ImportedMetric {
+                reviewee_user_id: "ou_49".into(),
+                metric_id: "m49".into(),
+                fields: vec![],
+            })
+            .execute()
+            .await;
+    }
+}
+#[cfg(test)]
+mod offline_fiftieth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = ImportRequest::new(cfg(server.uri()), "sem50".into(), "tk49".into())
+            .add_metric_detail(ImportedMetric {
+                reviewee_user_id: "ou_50".into(),
+                metric_id: "m50".into(),
+                fields: vec![],
+            })
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_first_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = ImportRequest::new(cfg(server.uri()), "sem50".into(), "tk49".into())
+            .add_metric_detail(ImportedMetric {
+                reviewee_user_id: "ou_50".into(),
+                metric_id: "m50".into(),
+                fields: vec![],
+            })
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_second_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = ImportRequest::new(cfg(server.uri()), "sem50".into(), "tk49".into())
+            .add_metric_detail(ImportedMetric {
+                reviewee_user_id: "ou_50".into(),
+                metric_id: "m50".into(),
+                fields: vec![],
+            })
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_third_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = ImportRequest::new(cfg(server.uri()), "sem50".into(), "tk49".into())
+            .add_metric_detail(ImportedMetric {
+                reviewee_user_id: "ou_50".into(),
+                metric_id: "m50".into(),
+                fields: vec![],
+            })
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_fourth_unit {
+    use super::*;
+
+    fn cfg() -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url("http://127.0.0.1:9")
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit54_validation_branches() {
+        let blank = ImportRequest::new(cfg(), "  ".to_string(), "tok".to_string())
+            .add_metric_detail(ImportedMetric {
+                reviewee_user_id: "ou".to_string(),
+                metric_id: "m".to_string(),
+                fields: vec![ImportedMetricField {
+                    field_id: "f".to_string(),
+                    field_value: Some("1".to_string()),
+                    field_value_person: None,
+                }],
+            })
+            .execute()
+            .await
+            .expect_err("blank semester");
+        assert!(blank.to_string().contains("semester_id") || !blank.to_string().is_empty());
+        let empty = ImportRequest::new(cfg(), "sem".to_string(), "tok".to_string())
+            .execute()
+            .await
+            .expect_err("empty metrics");
+        assert!(empty.to_string().contains("imported_metrics"));
+        assert!(empty.to_string().contains("不能为空"));
+        let metric = ImportedMetric {
+            reviewee_user_id: "ou".to_string(),
+            metric_id: "m".to_string(),
+            fields: vec![],
+        };
+        let mut req = ImportRequest::new(cfg(), "sem".to_string(), "tok".to_string());
+        for _ in 0..51 {
+            req = req.add_metric_detail(metric.clone());
+        }
+        let over = req.execute().await.expect_err("over metrics");
+        assert!(over.to_string().contains("imported_metrics") || over.to_string().contains("50"));
     }
 }

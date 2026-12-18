@@ -26,3 +26,20 @@ impl AgentSkillRule {
 }
 
 pub use list::{ListAgentSkillRuleRequest, ListAgentSkillRuleRequestBuilder};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn offline_accessor_coverage() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let r = AgentSkillRule::new(config);
+        let _ = r.list();
+    }
+}

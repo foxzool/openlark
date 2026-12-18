@@ -264,3 +264,75 @@ mod tests {
         assert_eq!(req.method(), &openlark_core::api::HttpMethod::Get);
     }
 }
+
+#[cfg(test)]
+mod offline_seventeenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_record_get_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path(
+                "/open-apis/bitable/v1/apps/app/tables/tbl/records/rec",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "record": { "record_id": "rec", "fields": {} } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        GetRecordRequest::new(config.clone())
+            .app_token("app".to_string())
+            .table_id("tbl".to_string())
+            .record_id("rec".to_string())
+            .text_field_as_array(true)
+            .user_id_type("open_id".to_string())
+            .display_formula_ref(true)
+            .with_shared_url(true)
+            .automatic_fields(true)
+            .execute()
+            .await
+            .expect("get");
+        GetRecordRequest::new(config)
+            .app_token("app".to_string())
+            .table_id("tbl".to_string())
+            .record_id("rec".to_string())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("get options");
+        let blank = Config::builder().app_id("a").app_secret("b").build();
+        assert!(
+            GetRecordRequest::new(blank.clone())
+                .table_id("tbl".to_string())
+                .record_id("rec".to_string())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            GetRecordRequest::new(blank.clone())
+                .app_token("app".to_string())
+                .record_id("rec".to_string())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            GetRecordRequest::new(blank)
+                .app_token("app".to_string())
+                .table_id("tbl".to_string())
+                .execute()
+                .await
+                .is_err()
+        );
+    }
+}

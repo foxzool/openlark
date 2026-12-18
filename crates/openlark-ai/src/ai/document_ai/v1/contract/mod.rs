@@ -21,3 +21,20 @@ impl ContractService {
         field_extraction::ContractFieldExtractionRequestBuilder::new((*self.config).clone())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn offline_accessor_coverage() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let api = ContractService::new(config);
+        let _ = api.field_extraction();
+    }
+}

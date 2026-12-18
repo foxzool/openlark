@@ -38,3 +38,27 @@ pub struct PatchChatAnnouncementBody {
     /// 公告内容编辑指令列表。
     pub requests: Vec<String>,
 }
+
+#[cfg(test)]
+mod offline_next_unit {
+    use super::*;
+    use openlark_core::api::{ApiResponseTrait, ResponseFormat};
+
+    #[test]
+    fn offline_model_round_trip() {
+        let ann: GetChatAnnouncementResponse = serde_json::from_value(serde_json::json!({
+            "content": "公告", "revision": "1", "create_time": "1", "update_time": "2",
+            "owner_id_type": "open_id", "owner_id": "ou",
+            "modifier_id_type": "open_id", "modifier_id": "ou"
+        }))
+        .unwrap();
+        assert_eq!(ann.content, "公告");
+        assert_eq!(
+            GetChatAnnouncementResponse::data_format(),
+            ResponseFormat::Data
+        );
+        let body: PatchChatAnnouncementBody =
+            serde_json::from_str(r#"{"revision":"1","requests":["{}"]}"#).unwrap();
+        assert_eq!(body.requests.len(), 1);
+    }
+}

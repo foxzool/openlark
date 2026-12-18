@@ -237,3 +237,69 @@ mod tests {
         assert!(query.contains("return_count=true"));
     }
 }
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn country_region_language_and_field() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/mdm/v3/country_regions"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "items": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        CountryRegionListRequestBuilder::new(cfg(server.uri()))
+            .language("zh-CN")
+            .field("name")
+            .execute()
+            .await
+            .expect("country regions");
+    }
+
+    #[tokio::test]
+    async fn unit75_country_region_list_sends_offset() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/mdm/v3/country_regions"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "items": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let resp = CountryRegionListRequestBuilder::new(cfg(server.uri()))
+            .language("zh-CN")
+            .field("name")
+            .offset(20)
+            .execute()
+            .await
+            .expect("country regions with offset");
+        assert_eq!(resp.has_more, Some(false));
+        assert!(resp.items.is_empty());
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received
+            .first()
+            .and_then(|request| request.url.query())
+            .unwrap_or("");
+        assert!(query.contains("offset=20"), "{query}");
+    }
+}

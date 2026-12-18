@@ -12,7 +12,6 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 use crate::approval::approval::v4::models::I18nResourceV4;
-use crate::common::api_utils::request_serialization_error;
 
 /// 三方审批实例跳转链接（external_instance_link）
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -449,8 +448,7 @@ impl CreateExternalInstanceRequestV4 {
         let mut request =
             ApiRequest::<CreateExternalInstanceResponseV4>::post(api_endpoint.to_url());
 
-        let body_json = serde_json::to_value(&self.body)
-            .map_err(|e| request_serialization_error("同步三方审批实例", e))?;
+        let body_json = crate::common::serialize_request_body_as("同步三方审批实例", &self.body)?;
 
         request = request.body(body_json);
 
@@ -520,5 +518,140 @@ mod tests {
                 value: "@i18n@3".to_string(),
             }])
         );
+    }
+
+    #[tokio::test]
+    async fn offline_execute_coverage() {
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/approval/v4/external_instances"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "data": { "instance_id": "24492654" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let resp = CreateExternalInstanceRequestV4::new(config)
+            .approval_code("code_1")
+            .status("PENDING")
+            .extra("{}")
+            .instance_id("24492654")
+            .links(ExternalInstanceLinkV4 {
+                pc_link: "https://example.com/pc".into(),
+                mobile_link: Some("https://example.com/m".into()),
+            })
+            .title("@i18n@1")
+            .form(vec![FormValue {
+                name: "@i18n@2".into(),
+                value: "@i18n@3".into(),
+            }])
+            .user_id("u1")
+            .user_name("张三")
+            .open_id("ou_1")
+            .department_id("d1")
+            .department_name("研发")
+            .start_time("1")
+            .end_time("0")
+            .update_time("1")
+            .display_method("BROWSER")
+            .update_mode("REPLACE")
+            .i18n_resources(vec![I18nResourceV4::default()])
+            .resource_region("cn")
+            .execute()
+            .await
+            .expect("sync instance");
+        assert!(resp.data.is_some());
+        assert_eq!(
+            CreateExternalInstanceResponseV4::data_format(),
+            ResponseFormat::Data
+        );
+
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        assert!(
+            CreateExternalInstanceRequestV4::new(config)
+                .execute()
+                .await
+                .is_err()
+        );
+    }
+}
+
+#[cfg(test)]
+mod offline_twenty_ninth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_external_instance_remaining_setters() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/approval/v4/external_instances"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "data": { "instance_id": "i1" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let link = ExternalInstanceLinkV4 {
+            pc_link: "https://example.com/pc".into(),
+            mobile_link: None,
+        };
+        CreateExternalInstanceRequestV4::new(config)
+            .approval_code("code")
+            .status("PENDING")
+            .instance_id("i1")
+            .links(link.clone())
+            .start_time("1")
+            .end_time("0")
+            .update_time("1")
+            .i18n_resources(vec![I18nResourceV4::default()])
+            .task_list(vec![ExternalInstanceTaskNodeV4 {
+                task_id: "t1".into(),
+                status: "PENDING".into(),
+                create_time: "1".into(),
+                end_time: "0".into(),
+                links: link.clone(),
+                ..Default::default()
+            }])
+            .cc_list(vec![ExternalInstanceCcNodeV4 {
+                cc_id: "cc1".into(),
+                read_status: "UNREAD".into(),
+                create_time: "1".into(),
+                update_time: "1".into(),
+                links: link,
+                ..Default::default()
+            }])
+            .trusteeship_url_token("tok")
+            .trusteeship_user_id_type("user_id")
+            .trusteeship_urls(TrusteeshipUrlsV4::default())
+            .trusteeship_cache_config(TrusteeshipInstanceCacheConfigV4::default())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("sync");
     }
 }

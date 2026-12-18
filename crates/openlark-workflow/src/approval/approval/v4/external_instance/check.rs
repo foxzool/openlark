@@ -11,8 +11,6 @@ use openlark_core::{
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-use crate::common::api_utils::request_serialization_error;
-
 /// 校验的任务信息（external_instance_task）
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ExternalInstanceCheckTaskV4 {
@@ -93,8 +91,7 @@ impl CheckExternalInstanceRequestV4 {
         let mut request =
             ApiRequest::<CheckExternalInstanceResponseV4>::post(api_endpoint.to_url());
 
-        let body_json = serde_json::to_value(&self.body)
-            .map_err(|e| request_serialization_error("校验三方审批实例", e))?;
+        let body_json = crate::common::serialize_request_body_as("校验三方审批实例", &self.body)?;
 
         request = request.body(body_json);
 
@@ -149,5 +146,70 @@ mod tests {
         assert_eq!(request.body.instances.len(), 1);
         assert_eq!(request.body.instances[0].instance_id, "1234234234242423");
         assert_eq!(request.body.instances[0].tasks[0].task_id, "112253");
+    }
+}
+
+#[cfg(test)]
+mod offline_twenty_second_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn item() -> ExternalInstanceCheckItemV4 {
+        ExternalInstanceCheckItemV4 {
+            instance_id: "123".into(),
+            update_time: "1591603040000".into(),
+            tasks: vec![ExternalInstanceCheckTaskV4 {
+                task_id: "112".into(),
+                update_time: "1591603040000".into(),
+            }],
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_external_instance_check_execute_and_validation() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        assert!(
+            CheckExternalInstanceRequestV4::new(config)
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/approval/v4/external_instances/check"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "diff_instances": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        CheckExternalInstanceRequestV4::new(config.clone())
+            .instances(vec![item()])
+            .execute()
+            .await
+            .expect("check");
+        CheckExternalInstanceRequestV4::new(config)
+            .add_instance(item())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("check options");
+        assert_eq!(
+            CheckExternalInstanceResponseV4::data_format(),
+            ResponseFormat::Data
+        );
     }
 }

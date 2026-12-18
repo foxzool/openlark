@@ -113,5 +113,6 @@ mod tests {
             received[0].url.path(),
             "/open-apis/personal_settings/v1/system_statuses/ss_001"
         );
+        assert!(SystemStatusDeleteResponse::empty_success().is_some());
     }
 }

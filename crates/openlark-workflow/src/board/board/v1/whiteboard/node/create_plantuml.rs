@@ -93,9 +93,7 @@ impl CreatePlantumlNodeRequestV1 {
             crate::common::api_endpoints::BoardApiV1::WhiteboardNodeCreatePlantuml(self.board_id);
         let mut request = ApiRequest::<CreatePlantumlNodeResponseV1>::post(api_endpoint.to_url());
 
-        let body_json = serde_json::to_value(&self.body).map_err(|e| {
-            openlark_core::error::validation_error("序列化请求体失败", e.to_string().as_str())
-        })?;
+        let body_json = crate::common::serialize_request_body(&self.body)?;
 
         request = request.body(body_json);
 
@@ -208,5 +206,53 @@ mod tests {
                 && body.get("position").is_none(),
             "请求体不应包含官方不存在的字段: {body}"
         );
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_arc_mock(base: String) -> std::sync::Arc<Config> {
+        std::sync::Arc::new(offline_mock_config(base))
+    }
+
+    #[tokio::test]
+    async fn offline_plantuml_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/board/v1/whiteboards/wb44/nodes/plantuml"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "node_id": "n44" }
+            })))
+            .mount(&server)
+            .await;
+
+        CreatePlantumlNodeRequestV1::new(offline_arc_mock(server.uri()), "wb44")
+            .plant_uml_code("@startuml\nA -> B\n@enduml")
+            .style_type(1)
+            .syntax_type(1)
+            .diagram_type(0)
+            .execute()
+            .await
+            .expect("create");
+        CreatePlantumlNodeRequestV1::new(offline_arc_mock(server.uri()), "wb44")
+            .plant_uml_code("@startuml\nA -> B\n@enduml")
+            .style_type(2)
+            .syntax_type(2)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
     }
 }

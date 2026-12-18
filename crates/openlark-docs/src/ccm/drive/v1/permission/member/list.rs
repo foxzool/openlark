@@ -271,3 +271,72 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_plain_config() -> Config {
+        Config::builder().app_id("ci").app_secret("ci").build()
+    }
+
+    #[tokio::test]
+    async fn offline_permission_member_list_remaining() {
+        assert!(
+            ListPermissionMembersRequest::new(offline_plain_config(), "tok", "unknown")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ListPermissionMembersRequest::new(offline_plain_config(), "tok", "docx")
+                .perm_type("other")
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path(
+                "/open-apis/drive/v1/permissions/file_token_44/members",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [] }
+            })))
+            .mount(&server)
+            .await;
+
+        ListPermissionMembersRequest::new(
+            offline_mock_config(server.uri()),
+            "file_token_44",
+            "docx",
+        )
+        .fields("*")
+        .perm_type("container")
+        .execute()
+        .await
+        .expect("list");
+        ListPermissionMembersRequest::new(
+            offline_mock_config(server.uri()),
+            "file_token_44",
+            "wiki",
+        )
+        .fields("name")
+        .perm_type("single_page")
+        .execute_with_options(openlark_core::req_option::RequestOption::default())
+        .await
+        .expect("options");
+    }
+}

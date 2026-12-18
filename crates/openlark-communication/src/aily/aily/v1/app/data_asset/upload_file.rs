@@ -215,3 +215,40 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn file_name_is_sent_on_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/aily/v1/apps/app47/data_assets/upload_file",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": { "file_info": {} }
+            })))
+            .mount(&server)
+            .await;
+        UploadFileRequest::new(cfg(server.uri()))
+            .app_id("app47")
+            .file_name("notes.txt")
+            .execute(b"hello".to_vec())
+            .await
+            .expect("upload");
+    }
+}

@@ -192,3 +192,55 @@ mod tests {
         assert_eq!(request.page_token, Some("token789".to_string()));
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_first_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_find_users_by_department_execute_and_validation() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(
+            FindUsersByDepartmentRequest::new(config)
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(
+                r"^/open-apis/contact/v3/users/find_by_department",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        FindUsersByDepartmentRequest::new(config.clone())
+            .department_id("dept")
+            .user_id_type(UserIdType::OpenId)
+            .department_id_type(DepartmentIdType::DepartmentId)
+            .page_size(10)
+            .page_token("tok")
+            .execute()
+            .await
+            .expect("find");
+        FindUsersByDepartmentRequest::new(config)
+            .department_id("dept")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("find options");
+    }
+}

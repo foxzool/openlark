@@ -51,3 +51,24 @@ impl MailV1 {
         multi_entity::MultiEntity::new(self.config.clone())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn offline_accessor_coverage() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let api = MailV1::new(config);
+        let _ = api.mailgroup();
+        let _ = api.public_mailbox();
+        let _ = api.user();
+        let _ = api.user_mailbox("mb_1");
+        let _ = api.multi_entity();
+    }
+}

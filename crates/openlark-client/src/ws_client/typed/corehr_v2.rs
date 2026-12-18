@@ -3682,21 +3682,102 @@ mod tests {
                 Ok(())
             }
         }
+        crate::ws_client::EventHandler::handle(&Noop, b"{}").expect("noop");
+        let event: CorehrApprovalGroupsUpdatedV2 =
+            serde_json::from_str(COREHR_APPROVAL_GROUPS_UPDATED_V2_FIXTURE).expect("event");
+        let on_groups = |_event: CorehrApprovalGroupsUpdatedV2| Ok(());
+        on_groups(event.clone()).expect("groups closure");
         let err = EventDispatcherHandler::builder()
-            .register_corehr_approval_groups_updated_v2(|_event: CorehrApprovalGroupsUpdatedV2| {
-                Ok(())
-            })
+            .register_corehr_approval_groups_updated_v2(on_groups)
             .expect("first")
             .register_raw("corehr.approval_groups.updated_v2", Noop)
             .expect_err("dup typed-then-raw");
         assert!(err.contains("already registered"));
+        let on_groups_again = |_event: CorehrApprovalGroupsUpdatedV2| Ok(());
+        on_groups_again(event).expect("groups closure again");
         let err = EventDispatcherHandler::builder()
             .register_raw("corehr.approval_groups.updated_v2", Noop)
             .expect("raw first")
-            .register_corehr_approval_groups_updated_v2(|_event: CorehrApprovalGroupsUpdatedV2| {
-                Ok(())
-            })
+            .register_corehr_approval_groups_updated_v2(on_groups_again)
             .expect_err("dup raw-then-typed");
         assert!(err.contains("already registered"));
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+    use crate::ws_client::{EventDispatcherHandler, EventHandler};
+
+    struct Noop;
+
+    impl EventHandler for Noop {
+        fn handle(&self, _payload: &[u8]) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn offline_corehr_v2_handler_and_duplicate_register() {
+        Noop.handle(b"{}").expect("noop");
+        let event: CorehrApprovalGroupsUpdatedV2 = serde_json::from_str(
+            r#"{
+              "schema": "2.0",
+              "header": {
+                "event_id": "evt_44",
+                "event_type": "corehr.approval_groups.updated_v2",
+                "create_time": "1700000000000",
+                "token": "t",
+                "app_id": "cli_x",
+                "tenant_key": "tk"
+              },
+              "event": {
+                "approval_group_id": "ag44",
+                "process_id": "p44",
+                "approval_group_status": 1
+              }
+            }"#,
+        )
+        .expect("event");
+        let on_groups = |_event: CorehrApprovalGroupsUpdatedV2| Ok(());
+        on_groups(event.clone()).expect("groups closure");
+        let err = EventDispatcherHandler::builder()
+            .register_corehr_approval_groups_updated_v2(on_groups)
+            .expect("first")
+            .register_raw("corehr.approval_groups.updated_v2", Noop)
+            .expect_err("dup");
+        assert!(err.contains("already registered"));
+        let on_groups_again = |_event: CorehrApprovalGroupsUpdatedV2| Ok(());
+        on_groups_again(event).expect("groups closure again");
+        let err = EventDispatcherHandler::builder()
+            .register_raw("corehr.approval_groups.updated_v2", Noop)
+            .expect("raw first")
+            .register_corehr_approval_groups_updated_v2(on_groups_again)
+            .expect_err("dup");
+        assert!(err.contains("already registered"));
+        let handler = EventDispatcherHandler::builder()
+            .register_corehr_approval_groups_updated_v2(on_groups)
+            .expect("register")
+            .build();
+        handler
+            .do_without_validation(
+                br#"{
+                  "schema": "2.0",
+                  "header": {
+                    "event_id": "evt_44",
+                    "event_type": "corehr.approval_groups.updated_v2",
+                    "create_time": "1700000000000",
+                    "token": "t",
+                    "app_id": "cli_x",
+                    "tenant_key": "tk"
+                  },
+                  "event": {
+                    "approval_group_id": "ag44",
+                    "process_id": "p44",
+                    "approval_group_status": 1
+                  }
+                }"#,
+            )
+            .expect("dispatch");
     }
 }

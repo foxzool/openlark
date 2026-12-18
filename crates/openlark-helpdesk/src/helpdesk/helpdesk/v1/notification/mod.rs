@@ -113,3 +113,27 @@ pub use preview::{PreviewNotificationRequest, PreviewNotificationRequestBuilder}
 pub use submit_approve::{
     SubmitApproveNotificationRequest, SubmitApproveNotificationRequestBuilder,
 };
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn notification_accessors_build_child_requests() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let notification = Notification::new(config);
+        let _ = notification.create();
+        let _ = notification.get("n_1");
+        let _ = notification.patch("n_1");
+        let _ = notification.submit_approve("n_1");
+        let _ = notification.cancel_approve("n_1");
+        let _ = notification.execute_send("n_1");
+        let _ = notification.preview("n_1");
+        let _ = notification.cancel_send("n_1");
+    }
+}

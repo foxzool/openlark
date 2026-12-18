@@ -141,3 +141,60 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_second_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_mailgroup_member_create() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        assert!(
+            CreateMailGroupMemberRequest::new(config, "")
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/mail/v1/mailgroups/mg_1/members"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "data": { "member_id": "m_1" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        CreateMailGroupMemberRequest::new(config.clone(), "mg_1")
+            .email("a@example.com")
+            .user_id("ou_1")
+            .department_id("od_1")
+            .member_type("USER")
+            .execute()
+            .await
+            .expect("create");
+        CreateMailGroupMemberRequest::new(config, "mg_1")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("create options");
+        assert_eq!(
+            CreateMailGroupMemberResponse::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

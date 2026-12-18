@@ -286,6 +286,72 @@ mod tests {
     fn test_response_trait() {
         assert_eq!(CreateTableResponse::data_format(), ResponseFormat::Data);
     }
+
+    #[tokio::test]
+    async fn offline_execute_coverage() {
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/bitable/v1/apps/app001/tables"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "table_id": "tbl001",
+                    "default_view_id": "vew001",
+                    "field_id_list": ["fld001"]
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let table = TableData::new("需求表")
+            .with_default_view_name("默认视图")
+            .with_fields(vec![TableField::text("名称")]);
+        let resp = CreateTableRequest::new(config)
+            .app_token("app001".into())
+            .table(table)
+            .execute()
+            .await
+            .expect("create table");
+        assert_eq!(resp.table_id, "tbl001");
+
+        let config = Config::default();
+        for name in ["a\\b", "a?b", "a*b", "a:b", "a[b", "a]b"] {
+            let err = CreateTableRequest::new(config.clone())
+                .app_token("app001".into())
+                .table(TableData::new(name))
+                .execute()
+                .await;
+            assert!(err.is_err(), "{name}");
+        }
+        let missing_fields = CreateTableRequest::new(Config::default())
+            .app_token("app001".into())
+            .table(TableData::new("表").with_default_view_name("视图"))
+            .execute()
+            .await;
+        assert!(missing_fields.is_err());
+        let bad_view = CreateTableRequest::new(Config::default())
+            .app_token("app001".into())
+            .table(
+                TableData::new("表")
+                    .with_default_view_name("视[图]")
+                    .with_fields(vec![TableField::number("数量")]),
+            )
+            .execute()
+            .await;
+        assert!(bad_view.is_err());
+        let _ = TableField::single_select("状态", vec!["进行中".into()]);
+        let _ = TableField::multi_select("标签", vec!["A".into()]);
+        let _ = TableField::date("日期");
+    }
 }
 
 impl TableField {

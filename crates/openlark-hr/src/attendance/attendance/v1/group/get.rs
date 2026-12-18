@@ -159,13 +159,8 @@ mod tests {
             .await
             .expect("attendance_v1_group_get 应成功");
 
-        let _ = &data;
-
-        let received = server.received_requests().await.unwrap_or_default();
-        assert_eq!(received.len(), 1);
-        assert_eq!(
-            received[0].url.path(),
-            "/open-apis/attendance/v1/groups/group_001"
-        );
+        assert_eq!(data.group.group_id, "test");
+        assert_eq!(data.group.group_name, "test");
+        assert_eq!(data.group.group_type, 0);
     }
 }

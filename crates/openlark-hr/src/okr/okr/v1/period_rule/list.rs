@@ -134,6 +134,7 @@ mod tests {
             .build();
 
         let data = ListRequest::new(config)
+            .period_id("7071200999834255380".to_string())
             .execute()
             .await
             .expect("okr_v1_period_rule_list 应成功");
@@ -147,5 +148,40 @@ mod tests {
         let received = server.received_requests().await.unwrap_or_default();
         assert_eq!(received.len(), 1);
         assert_eq!(received[0].url.path(), "/open-apis/okr/v1/period_rules");
+    }
+}
+
+#[cfg(test)]
+mod unit84_period_rule_list_without_period_id {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit84_period_rule_list_without_period_id() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/okr/v1/period_rules"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "period_rules": [{ "period_rule_id": "134", "type": "year" }] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let data = ListRequest::new(config)
+            .execute()
+            .await
+            .expect("period rule list without period_id");
+        assert_eq!(data.period_rules[0].period_rule_id, "134");
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("period_id="), "{query}");
     }
 }

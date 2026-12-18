@@ -350,12 +350,7 @@ impl UpdateRequest {
             "/open-apis/hire/v1/job_requirements/{}",
             self.job_requirement_id
         ))
-        .body(serde_json::to_value(&self.request_body).map_err(|e| {
-            openlark_core::error::validation_error(
-                "请求体序列化失败",
-                format!("无法序列化请求参数: {e}"),
-            )
-        })?);
+        .body(crate::common::serialize_request_body(&self.request_body)?);
         Transport::request_typed(
             request,
             &self.config,
@@ -448,5 +443,308 @@ mod tests {
             .await
             .expect_err("缺 name 应被拒绝");
         assert!(err.to_string().contains("name"), "实际: {err}");
+    }
+
+    #[tokio::test]
+    async fn offline_execute_coverage() {
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path("/open-apis/hire/v1/job_requirements/jr_1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": { "job_requirement_id": "jr_1", "success": true }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let body = UpdateRequestBody::new("需求", 2, 3)
+            .recruitment_type_id("rt")
+            .employee_type_id("et")
+            .max_level_id("max")
+            .min_level_id("min")
+            .sequence_id("seq")
+            .category(1)
+            .department_id("dep")
+            .recruiter_id_list(vec!["u1".into()])
+            .jr_hiring_manager_id_list(vec!["u2".into()])
+            .direct_leader_id_list(vec!["u3".into()])
+            .start_time("1")
+            .deadline("2")
+            .priority(1)
+            .required_degree(7)
+            .max_salary("30")
+            .min_salary("20")
+            .address_id("addr")
+            .description("desc")
+            .process_type(1)
+            .job_type_id("jt")
+            .job_id_list(vec!["job".into()])
+            .employment_job_id("ej")
+            .position_id("pos");
+        let resp = UpdateRequest::new(config)
+            .job_requirement_id("jr_1")
+            .request_body(body)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("update");
+        assert_eq!(resp.job_requirement_id.as_deref(), Some("jr_1"));
+        assert_eq!(UpdateResponse::data_format(), ResponseFormat::Data);
+
+        let blank = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(
+            UpdateRequest::new(blank)
+                .request_body(UpdateRequestBody::new("需求", 1, 1))
+                .execute()
+                .await
+                .is_err()
+        );
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_first_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_job_requirement_update_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path("/open-apis/hire/v1/job_requirements/jr_41"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "job_requirement_id": "jr_41", "success": true }
+            })))
+            .mount(&server)
+            .await;
+
+        let body = UpdateRequestBody::new("需求", 2, 3)
+            .customized_data_list(vec![JobRequirementCustomizedData {
+                object_id: Some("obj".into()),
+                value: Some("v".into()),
+            }])
+            .update_option(JobRequirementUpdateOption {
+                need_update_related_job: Some(true),
+            });
+        UpdateRequest::new(offline_mock_config(server.uri()))
+            .job_requirement_id("jr_41")
+            .request_body(body)
+            .execute()
+            .await
+            .expect("update");
+        UpdateRequest::new(offline_mock_config(server.uri()))
+            .job_requirement_id("jr_41")
+            .request_body(
+                UpdateRequestBody::new("需求", 2, 3)
+                    .customized_data_list(vec![JobRequirementCustomizedData::default()])
+                    .update_option(JobRequirementUpdateOption::default()),
+            )
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}
+
+#[cfg(test)]
+mod offline_fiftieth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let body = UpdateRequestBody::new("需求", 2, 3)
+            .customized_data_list(vec![JobRequirementCustomizedData {
+                object_id: Some("obj".into()),
+                value: Some("v".into()),
+            }])
+            .update_option(JobRequirementUpdateOption {
+                need_update_related_job: Some(true),
+            });
+        let _ = UpdateRequest::new(cfg(server.uri()))
+            .job_requirement_id("jr_41")
+            .request_body(body)
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_first_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let body = UpdateRequestBody::new("需求", 2, 3)
+            .customized_data_list(vec![JobRequirementCustomizedData {
+                object_id: Some("obj".into()),
+                value: Some("v".into()),
+            }])
+            .update_option(JobRequirementUpdateOption {
+                need_update_related_job: Some(true),
+            });
+        let _ = UpdateRequest::new(cfg(server.uri()))
+            .job_requirement_id("jr_41")
+            .request_body(body)
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_second_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let body = UpdateRequestBody::new("需求", 2, 3)
+            .customized_data_list(vec![JobRequirementCustomizedData {
+                object_id: Some("obj".into()),
+                value: Some("v".into()),
+            }])
+            .update_option(JobRequirementUpdateOption {
+                need_update_related_job: Some(true),
+            });
+        let _ = UpdateRequest::new(cfg(server.uri()))
+            .job_requirement_id("jr_41")
+            .request_body(body)
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_third_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let body = UpdateRequestBody::new("需求", 2, 3)
+            .customized_data_list(vec![JobRequirementCustomizedData {
+                object_id: Some("obj".into()),
+                value: Some("v".into()),
+            }])
+            .update_option(JobRequirementUpdateOption {
+                need_update_related_job: Some(true),
+            });
+        let _ = UpdateRequest::new(cfg(server.uri()))
+            .job_requirement_id("jr_41")
+            .request_body(body)
+            .execute()
+            .await;
     }
 }

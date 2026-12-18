@@ -68,3 +68,52 @@ mod tests {
         let _request = AppStorageUploadInitializeRequest::new(config);
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_eighth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_storage_upload_initialize() {
+        let config = Arc::new(Config::builder().app_id("ci").app_secret("ci").build());
+        assert!(
+            AppStorageUploadInitializeRequest::new(config)
+                .execute(serde_json::json!({"file_name": "a.txt"}))
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/spark/v1/apps/app1/storage/upload/initialize",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "upload_id": "up1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        AppStorageUploadInitializeRequest::new(config.clone())
+            .app_id("app1")
+            .execute(serde_json::json!({"file_name": "a.txt"}))
+            .await
+            .expect("init");
+        AppStorageUploadInitializeRequest::new(config)
+            .app_id("app1")
+            .execute_with_options(
+                serde_json::json!({"file_name": "a.txt"}),
+                RequestOption::default(),
+            )
+            .await
+            .expect("options");
+    }
+}

@@ -280,3 +280,45 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn custom_org_create_body_and_client_token() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v2/custom_orgs"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = CreateRequest::new(cfg(server.uri()))
+            .body(CreateBody {
+                object_api_name: "custom_org_01".into(),
+                names: vec![I18nText {
+                    lang: Some("zh-CN".into()),
+                    value: Some("org48".into()),
+                }],
+                effective_time: "2024-01-01".into(),
+                ..CreateBody::default()
+            })
+            .client_token("ct48")
+            .execute()
+            .await;
+    }
+}

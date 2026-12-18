@@ -164,3 +164,77 @@ mod tests {
         assert_eq!(sent["user_list"][0]["end_time"], "1665990378");
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn system_status_batch_open_user_id_type_and_empty_list() {
+        assert!(SystemStatusBatchOpenResponse::empty_success().is_some());
+        let config = std::sync::Arc::new(Config::default());
+        let err = SystemStatusBatchOpenRequest::new(config, "ss48")
+            .user_id_type("open_id")
+            .execute()
+            .await
+            .expect_err("empty users");
+        assert!(err.to_string().contains("user_list"));
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/personal_settings/v1/system_statuses/ss48/batch_open",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": { "result_list": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = std::sync::Arc::new(cfg(server.uri()));
+        let _ = SystemStatusBatchOpenRequest::new(config, "ss48")
+            .user_id_type("open_id")
+            .user_list(vec![SystemStatusUserOpenParam {
+                user_id: "ou_1".into(),
+                end_time: "1".into(),
+            }])
+            .execute_with_options(
+                RequestOption::builder()
+                    .tenant_access_token("tenant-token")
+                    .build(),
+            )
+            .await;
+    }
+
+    #[tokio::test]
+    async fn unit63_over_limit_list_is_rejected() {
+        let config = std::sync::Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let users = (0..51)
+            .map(|i| SystemStatusUserOpenParam {
+                user_id: format!("ou_{i}"),
+                end_time: "1700000000".to_string(),
+            })
+            .collect();
+        let err = SystemStatusBatchOpenRequest::new(config, "ss_001")
+            .user_list(users)
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("user_list"), "{err}");
+    }
+}

@@ -267,3 +267,48 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_seventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_skill_start() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        let body = StartSkillBody::new(serde_json::json!({ "query": "hi" }));
+        assert!(
+            StartSkillRequest::new(config)
+                .execute(body.clone())
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/aily/v1/apps/app1/skills/skill1/start"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "input": { "query": "hi" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        StartSkillRequest::new(config.clone())
+            .app_id("app1")
+            .skill_id("skill1")
+            .execute(body.clone())
+            .await
+            .expect("start");
+        StartSkillRequest::new(config)
+            .app_id("app1")
+            .skill_id("skill1")
+            .execute_with_options(body, openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

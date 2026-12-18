@@ -7,9 +7,8 @@
 //! 旧实现字段名错误（发的是 `{rule_id, device_ids[], overwrite}`），已修正。
 
 use openlark_core::{
-    SDKResult, api::ApiRequest, config::Config, constants::AccessTokenType,
-    error::validation_error, http::Transport, req_option::RequestOption, validate_required,
-    validate_required_list,
+    SDKResult, api::ApiRequest, config::Config, constants::AccessTokenType, http::Transport,
+    req_option::RequestOption, validate_required, validate_required_list,
 };
 use serde::{Deserialize, Serialize};
 
@@ -71,11 +70,10 @@ impl BindDeviceToRuleRequest {
 
         let req: ApiRequest<serde_json::Value> =
             ApiRequest::post("/open-apis/acs/v1/rule_external/device_bind")
-                .body(
-                    serde_json::to_value(&self.body).map_err(|e| {
-                        validation_error("设备绑定权限组", format!("序列化失败: {e}"))
-                    })?,
-                )
+                .body(crate::common::serialize_request_body(
+                    "设备绑定权限组",
+                    &self.body,
+                )?)
                 .with_supported_access_token_types(vec![AccessTokenType::User]);
 
         Transport::request_typed(req, &self.config, Some(option), "设备绑定权限组").await
@@ -148,5 +146,53 @@ mod tests {
         let sent: serde_json::Value = serde_json::from_slice(&received[0].body).unwrap();
         assert_eq!(sent["device_id"], "dev_001");
         assert_eq!(sent["rule_ids"].as_array().unwrap().len(), 2);
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_third_reachable {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit53_reachable_setters_and_execute() {
+        let server = MockServer::start().await;
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(&server)
+                .await;
+        }
+        let _ = BindDeviceToRuleRequest::new(cfg(server.uri()))
+            .execute()
+            .await;
+    }
+
+    #[tokio::test]
+    async fn unit63_over_limit_list_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = BindDeviceToRuleRequest::new(config)
+            .device_id("dev_1")
+            .rule_ids((0..10001).map(|i| format!("r{i}")).collect())
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("rule_ids"), "{err}");
     }
 }

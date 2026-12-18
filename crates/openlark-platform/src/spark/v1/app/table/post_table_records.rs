@@ -71,3 +71,49 @@ mod tests {
         let _request = AppTablePostTableRecordsRequest::new(config);
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_ninth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_spark_post_table_records() {
+        let config = Arc::new(Config::builder().app_id("ci").app_secret("ci").build());
+        assert!(
+            AppTablePostTableRecordsRequest::new(config)
+                .execute(serde_json::json!({"records": []}))
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/spark/v1/apps/app1/tables/tbl/records"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "ok": true }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        AppTablePostTableRecordsRequest::new(config.clone())
+            .app_id("app1")
+            .table_name("tbl")
+            .execute(serde_json::json!({"records": []}))
+            .await
+            .expect("write");
+        AppTablePostTableRecordsRequest::new(config)
+            .app_id("app1")
+            .table_name("tbl")
+            .execute_with_options(serde_json::json!({"records": []}), RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

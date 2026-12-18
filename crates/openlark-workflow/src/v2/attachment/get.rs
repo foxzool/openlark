@@ -110,3 +110,54 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_attachment_get_execute_and_validation() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        assert!(
+            GetAttachmentRequest::new(config, "  ")
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(r"^/open-apis/task/v2/attachments/att1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "attachment": { "guid": "att1", "name": "a.txt" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        GetAttachmentRequest::new(config.clone(), "att1")
+            .user_id_type("open_id")
+            .execute()
+            .await
+            .expect("get");
+        GetAttachmentRequest::new(config, "att1")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("get options");
+        assert_eq!(GetAttachmentResponse::data_format(), ResponseFormat::Data);
+    }
+}

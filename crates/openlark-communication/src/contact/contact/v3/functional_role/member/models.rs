@@ -122,3 +122,54 @@ impl ApiResponseTrait for BatchDeleteMembersResponse {
         ResponseFormat::Data
     }
 }
+
+#[cfg(test)]
+mod offline_next_unit {
+    use super::*;
+    use openlark_core::api::{ApiResponseTrait, ResponseFormat};
+
+    #[test]
+    fn offline_model_round_trip() {
+        let member: FunctionalRoleMember = serde_json::from_value(serde_json::json!({
+            "user_id": "ou", "scope_type": "All", "department_ids": ["od"], "extra_key": 1
+        }))
+        .unwrap();
+        assert_eq!(member.user_id.as_deref(), Some("ou"));
+        let got: GetMemberResponse =
+            serde_json::from_value(serde_json::json!({"member": member})).unwrap();
+        assert_eq!(got.member.scope_type.as_deref(), Some("All"));
+        assert_eq!(GetMemberResponse::data_format(), ResponseFormat::Data);
+        let list: ListMembersResponse = serde_json::from_value(serde_json::json!({
+            "members": [got.member], "page_token": "p", "has_more": false
+        }))
+        .unwrap();
+        assert_eq!(list.members.len(), 1);
+        assert_eq!(ListMembersResponse::data_format(), ResponseFormat::Data);
+        let result = MemberOperationResult {
+            user_id: Some("ou".into()),
+            reason: Some(1),
+            extra: Default::default(),
+        };
+        let created: BatchCreateMembersResponse =
+            serde_json::from_value(serde_json::json!({"results":[result]})).unwrap();
+        assert_eq!(created.results.len(), 1);
+        assert_eq!(
+            BatchCreateMembersResponse::data_format(),
+            ResponseFormat::Data
+        );
+        let patched: PatchMembersScopesResponse =
+            serde_json::from_value(serde_json::json!({"results":[]})).unwrap();
+        assert!(patched.results.is_empty());
+        assert_eq!(
+            PatchMembersScopesResponse::data_format(),
+            ResponseFormat::Data
+        );
+        let deleted: BatchDeleteMembersResponse =
+            serde_json::from_value(serde_json::json!({"result":[]})).unwrap();
+        assert!(deleted.result.is_empty());
+        assert_eq!(
+            BatchDeleteMembersResponse::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

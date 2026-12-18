@@ -229,3 +229,86 @@ pub struct ListCustomFieldsResponse {
     #[serde(default)]
     pub items: Vec<CustomFieldItem>,
 }
+
+#[cfg(test)]
+mod offline_next_unit {
+    use super::*;
+
+    #[test]
+    fn offline_model_round_trip() {
+        assert_eq!(CustomFieldType::default(), CustomFieldType::Text);
+        let cfg = CustomFieldConfig::default();
+        assert_eq!(cfg.field_type, CustomFieldType::Text);
+        let number = NumberSetting {
+            format: Some("cny".into()),
+            custom_symbol: None,
+            custom_symbol_position: None,
+            separator: Some("thousand".into()),
+            decimal_count: Some(2),
+        };
+        let body = CreateCustomFieldBody {
+            resource_type: "tasklist".into(),
+            resource_id: "list".into(),
+            name: "金额".into(),
+            field_type: CustomFieldType::Number,
+            number_setting: Some(number.clone()),
+            member_setting: Some(MemberSetting { multi: Some(false) }),
+            datetime_setting: Some(DatetimeSetting {
+                format: Some("yyyy-mm-dd".into()),
+            }),
+            single_select_setting: Some(SelectSetting {
+                options: Some(vec![SelectOption {
+                    name: "A".into(),
+                    color_index: Some(1),
+                    is_hidden: Some(false),
+                }]),
+            }),
+            multi_select_setting: None,
+            text_setting: Some(TextSetting {}),
+        };
+        let encoded = serde_json::to_value(&body).unwrap();
+        assert_eq!(encoded["type"], "number");
+        let _: UpdateCustomFieldBody = UpdateCustomFieldBody {
+            name: Some("金额".into()),
+            config: Some(cfg.clone()),
+        };
+        let item: CustomFieldItem = serde_json::from_value(serde_json::json!({
+            "field_guid": "g", "name": "金额",
+            "config": {"type": "number"},
+            "created_at": "1", "updated_at": "2"
+        }))
+        .unwrap();
+        assert_eq!(item.field_guid, "g");
+        let listed: ListCustomFieldsResponse = serde_json::from_value(serde_json::json!({
+            "has_more": false, "items": [item]
+        }))
+        .unwrap();
+        assert_eq!(listed.items.len(), 1);
+        for kind in [
+            "number",
+            "datetime",
+            "member",
+            "single_select",
+            "multi_select",
+            "text",
+        ] {
+            let parsed: CustomFieldType = serde_json::from_value(serde_json::json!(kind)).unwrap();
+            let _ = serde_json::to_value(parsed).unwrap();
+        }
+        let _: CreateCustomFieldResponse = serde_json::from_value(serde_json::json!({
+            "field_guid":"g","name":"金额","config":{"type":"text"},"created_at":"1","updated_at":"2"
+        })).unwrap();
+        let _: GetCustomFieldResponse = serde_json::from_value(serde_json::json!({
+            "field_guid":"g","name":"金额","config":{"type":"text"},"created_at":"1","updated_at":"2"
+        })).unwrap();
+        let _: UpdateCustomFieldResponse = serde_json::from_value(serde_json::json!({
+            "field_guid":"g","name":"金额","config":{"type":"text"},"updated_at":"2"
+        }))
+        .unwrap();
+        let deleted: DeleteCustomFieldResponse = serde_json::from_value(serde_json::json!({
+            "success": true, "field_guid": "g"
+        }))
+        .unwrap();
+        assert!(deleted.success);
+    }
+}

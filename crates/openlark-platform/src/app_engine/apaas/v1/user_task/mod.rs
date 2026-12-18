@@ -54,3 +54,17 @@ impl UserTaskService {
         rollback::RollbackTaskRequestBuilder::new(self.config.clone(), task_id)
     }
 }
+
+#[cfg(test)]
+mod offline_forty_first_unit {
+    use super::*;
+
+    #[test]
+    fn offline_user_task_accessors() {
+        let service = UserTaskService::new(Config::builder().app_id("ci").app_secret("ci").build());
+        let _ = service.expediting("t1");
+        let _ = service.chat_group("t1");
+        let _ = service.rollback_points("t1");
+        let _ = service.rollback("t1");
+    }
+}

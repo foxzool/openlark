@@ -150,3 +150,47 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fifth_unit {
+    use super::*;
+    use openlark_core::api::ApiResponseTrait;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_acs_user_list_remaining() {
+        let empty = ListUsersResponse::empty_success().expect("empty");
+        assert!(!empty.has_more);
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/acs/v1/users"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "has_more": false, "items": [] }
+            })))
+            .mount(&server)
+            .await;
+
+        ListUsersRequest::new(offline_mock_config(server.uri()))
+            .page_token("page45")
+            .page_size(10)
+            .execute()
+            .await
+            .expect("list");
+        ListUsersRequest::new(offline_mock_config(server.uri()))
+            .page_token("page45")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

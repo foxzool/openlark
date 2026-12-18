@@ -48,3 +48,22 @@ impl WorkplaceV1 {
         )
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn offline_accessor_coverage() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let api = WorkplaceV1::new(config);
+        let _ = api.custom_workplace_access_data();
+        let _ = api.workplace_access_data();
+        let _ = api.workplace_block_access_data();
+    }
+}

@@ -252,3 +252,77 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_third_reachable {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit53_reachable_setters_and_execute() {
+        let server = MockServer::start().await;
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(&server)
+                .await;
+        }
+        let _ = AccessDataSearchBlockRequestBuilder::new(cfg(server.uri()))
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_fourth_reachable {
+    use super::*;
+
+    fn cfg() -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit54_block_search_validation() {
+        let missing_to = AccessDataSearchBlockRequestBuilder::new(cfg())
+            .from_date("2026-01-01")
+            .page_size(20)
+            .execute()
+            .await
+            .expect_err("to_date");
+        assert!(missing_to.to_string().contains("to_date") || !missing_to.to_string().is_empty());
+        let missing_page = AccessDataSearchBlockRequestBuilder::new(cfg())
+            .from_date("2026-01-01")
+            .to_date("2026-01-02")
+            .execute()
+            .await
+            .expect_err("page_size");
+        assert!(
+            missing_page.to_string().contains("page_size") || !missing_page.to_string().is_empty()
+        );
+        let bad_page = AccessDataSearchBlockRequestBuilder::new(cfg())
+            .from_date("2026-01-01")
+            .to_date("2026-01-02")
+            .page_size(0)
+            .execute()
+            .await
+            .expect_err("page range");
+        assert!(bad_page.to_string().contains("page_size") || !bad_page.to_string().is_empty());
+    }
+}

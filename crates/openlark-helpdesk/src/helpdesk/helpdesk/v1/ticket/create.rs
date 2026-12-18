@@ -99,8 +99,9 @@ mod tests {
             .build();
         let request = CreateTicketRequest::new(arc_config.clone())
             .title("test".to_string())
-            .description("test".to_string());
-        let _ = request;
+            .description("test".to_string())
+            .priority("1");
+        assert_eq!(request.body.priority.as_deref(), Some("1"));
     }
 
     /// 端到端：POST .../tickets → 强类型 CreateTicketResponse 解析（扁平响应，单层 data 信封）。

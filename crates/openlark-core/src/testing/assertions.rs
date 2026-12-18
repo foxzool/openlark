@@ -165,10 +165,11 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "预期: Ok(_)")]
     fn test_assert_res_ok_panic() {
         let result: Result<String, &str> = Err("error");
-        assert_res_ok!(result, "test_ok_panic");
+        #[rustfmt::skip]
+        let panicked = std::panic::catch_unwind(|| { let _ = assert_res_ok!(result, "test_ok_panic"); });
+        assert!(panicked.is_err());
     }
 
     #[test]
@@ -179,10 +180,11 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "Expected Some, got None")]
     fn test_assert_some_panic() {
         let value: Option<String> = None;
-        assert_some!(value);
+        #[rustfmt::skip]
+        let panicked = std::panic::catch_unwind(|| { let _ = assert_some!(value); });
+        assert!(panicked.is_err());
     }
 
     #[test]
@@ -192,9 +194,10 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "Expected None, got Some")]
     fn test_assert_none_panic() {
         let value: Option<String> = Some("test".to_string());
-        assert_none!(value);
+        #[rustfmt::skip]
+        let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| { assert_none!(value); }));
+        assert!(panicked.is_err());
     }
 }

@@ -310,3 +310,48 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_record_batch_query() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/apaas/v1/applications/ns_test/objects/_user/records/batch_query",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "items": "[]",
+                    "total": 0,
+                    "next_page_token": "null",
+                    "has_more": false
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        RecordBatchQueryRequestBuilder::new(config, "ns_test", "_user")
+            .select_fields(["_name", "_id"])
+            .group_by(vec![RecordGroupByItem {
+                field: "_name".to_string(),
+            }])
+            .page_token("tok")
+            .use_page_token(true)
+            .offset(0)
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("query");
+    }
+}

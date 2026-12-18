@@ -146,3 +146,37 @@ impl DocumentAiV1 {
         vehicle_license::VehicleLicenseService::new(self.config.clone())
     }
 }
+
+#[cfg(test)]
+mod offline_ninth_unit {
+    use super::*;
+
+    #[test]
+    fn offline_document_ai_v1_resource_accessors() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let api = DocumentAiV1::new(config);
+        let _ = api.resume();
+        let _ = api.id_card();
+        let _ = api.bank_card();
+        let _ = api.business_card();
+        let _ = api.business_license();
+        let _ = api.chinese_passport();
+        let _ = api.contract();
+        let _ = api.driving_license();
+        let _ = api.food_manage_license();
+        let _ = api.food_produce_license();
+        let _ = api.health_certificate();
+        let _ = api.hkm_mainland_travel_permit();
+        let _ = api.tw_mainland_travel_permit();
+        let _ = api.taxi_invoice();
+        let _ = api.train_invoice();
+        let _ = api.vat_invoice();
+        let _ = api.vehicle_invoice();
+        let _ = api.vehicle_license();
+    }
+}

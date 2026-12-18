@@ -160,3 +160,40 @@ mod tests {
         assert_eq!(sent["title"], "测试文档");
     }
 }
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn document_create_execute_with_folder() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/docx/v1/documents"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "document": { "document_id": "doc47", "revision_id": 1 } }
+            })))
+            .mount(&server)
+            .await;
+        CreateDocumentRequest::new(cfg(server.uri()))
+            .title("unit47")
+            .folder_token("fld47")
+            .execute()
+            .await
+            .expect("create");
+    }
+}

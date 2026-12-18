@@ -25,3 +25,14 @@ pub use models::{DocsLink, Person, ReplyContent, ReplyElement, ReplyExtra, Reply
 pub use update::{UpdateReplyRequest, UpdateReplyResponse};
 /// create 模块。
 pub mod create;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn offline_accessor_coverage() {
+        assert!(validate_comment_file_type_for_list_like("sheet").is_ok());
+        assert!(validate_comment_file_type_for_list_like("").is_err());
+    }
+}

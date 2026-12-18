@@ -284,3 +284,44 @@ mod tests {
         assert!(query.contains("sort_order=asc"));
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_audit_log_list() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(
+                r"^/open-apis/apaas/v1/applications/ns_test/audit_log/audit_log_list",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [], "total": "0" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        AuditLogListRequestBuilder::new(config, "ns_test")
+            .page_size("10")
+            .offset("0")
+            .from("1")
+            .to("2")
+            .log_type("10000")
+            .quick_query("q")
+            .filter("{}")
+            .columns(vec!["opTime".to_string()])
+            .sort_by("opTime")
+            .app_type("0")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("list");
+    }
+}

@@ -194,3 +194,61 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_third_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_plain_config() -> Config {
+        Config::builder().app_id("ci").app_secret("ci").build()
+    }
+
+    #[tokio::test]
+    async fn offline_table_batch_delete_remaining() {
+        assert!(
+            BatchDeleteTableRequest::new(offline_plain_config())
+                .app_token("app_43")
+                .execute()
+                .await
+                .is_err()
+        );
+        let ids = (0..51).map(|i| format!("tbl_{i}")).collect();
+        assert!(
+            BatchDeleteTableRequest::new(offline_plain_config())
+                .app_token("app_43")
+                .table_ids(ids)
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/bitable/v1/apps/app_43/tables/batch_delete",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { }
+            })))
+            .mount(&server)
+            .await;
+
+        BatchDeleteTableRequest::new(offline_mock_config(server.uri()))
+            .app_token("app_43")
+            .table_ids(vec!["tbl_43".into()])
+            .execute()
+            .await
+            .expect("delete");
+    }
+}

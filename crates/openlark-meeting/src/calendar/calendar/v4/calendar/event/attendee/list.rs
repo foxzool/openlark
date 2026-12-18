@@ -85,3 +85,57 @@ mod tests {
         let _ = request;
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_attendee_list() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            ListCalendarEventAttendeeRequest::new(config.clone())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ListCalendarEventAttendeeRequest::new(config)
+                .calendar_id("cal1")
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(
+                r"^/open-apis/calendar/v4/calendars/cal1/events/ev1/attendees",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ListCalendarEventAttendeeRequest::new(config.clone())
+            .calendar_id("cal1")
+            .event_id("ev1")
+            .query_param("page_size", "20")
+            .execute()
+            .await
+            .expect("list");
+        ListCalendarEventAttendeeRequest::new(config)
+            .calendar_id("cal1")
+            .event_id("ev1")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

@@ -265,3 +265,102 @@ mod tests {
         assert_eq!(value["acl"], json!([]));
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_arc_mock(base: String) -> std::sync::Arc<Config> {
+        std::sync::Arc::new(offline_mock_config(base))
+    }
+
+    #[tokio::test]
+    async fn offline_data_source_item_create_remaining() {
+        assert!(CreateDataSourceItemResponse::empty_success().is_some());
+        assert!(
+            CreateDataSourceItemRequest::new(
+                offline_arc_mock("http://127.0.0.1:9".into()),
+                "ds_44"
+            )
+            .id("item_44")
+            .acl(vec![ItemAcl {
+                access: Some("allow".into()),
+                value: Some("everyone".into()),
+                type_: Some("user".into()),
+            }])
+            .metadata(ItemMetadata {
+                title: "标题".into(),
+                source_url: String::new(),
+                create_time: None,
+                update_time: None,
+                source_url_mobile: None,
+            })
+            .structured_data("{}")
+            .execute()
+            .await
+            .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/search/v2/data_sources/ds_44/items"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+
+        CreateDataSourceItemRequest::new(offline_arc_mock(server.uri()), "ds_44")
+            .id("item_44")
+            .add_acl(ItemAcl {
+                access: Some("allow".into()),
+                value: Some("everyone".into()),
+                type_: Some("user".into()),
+            })
+            .metadata(ItemMetadata {
+                title: "标题".into(),
+                source_url: "https://example.test/item".into(),
+                create_time: None,
+                update_time: None,
+                source_url_mobile: None,
+            })
+            .structured_data("{}")
+            .content(ItemContent {
+                format: Some("plaintext".into()),
+                content_data: Some("正文".into()),
+            })
+            .execute()
+            .await
+            .expect("item");
+        CreateDataSourceItemRequest::new(offline_arc_mock(server.uri()), "ds_44")
+            .id("item_44")
+            .add_acl(ItemAcl {
+                access: Some("allow".into()),
+                value: Some("everyone".into()),
+                type_: Some("user".into()),
+            })
+            .metadata(ItemMetadata {
+                title: "标题".into(),
+                source_url: "https://example.test/item".into(),
+                create_time: None,
+                update_time: None,
+                source_url_mobile: None,
+            })
+            .structured_data("{}")
+            .content(ItemContent::default())
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

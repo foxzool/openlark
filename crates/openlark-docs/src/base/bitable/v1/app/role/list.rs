@@ -146,3 +146,43 @@ mod tests {
         assert_eq!(ListAppRoleResponse::data_format(), ResponseFormat::Data);
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_ninth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_bitable_role_list() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/bitable/v1/apps/app001/roles"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "items": [], "has_more": false, "total": 0 }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ListAppRoleRequest::new(config.clone())
+            .app_token("app001".to_string())
+            .page_token("tok".to_string())
+            .page_size(10)
+            .execute()
+            .await
+            .expect("list");
+        ListAppRoleRequest::new(config)
+            .app_token("app001".to_string())
+            .page_token("tok".to_string())
+            .page_size(10)
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

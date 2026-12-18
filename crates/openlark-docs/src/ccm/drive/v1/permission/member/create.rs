@@ -431,3 +431,148 @@ mod tests {
         assert_eq!(request.member_kind, None);
     }
 }
+
+#[cfg(test)]
+mod offline_sixth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(uri: &str) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(uri)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_create_permission_member_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/drive/v1/permissions/file_token/members"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "member": { "member_type": "openid", "member_id": "ou_xxx", "perm": "view" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = cfg(&server.uri());
+        CreatePermissionMemberRequest::new(
+            config.clone(),
+            "file_token",
+            "docx",
+            "openid",
+            "ou_xxx",
+            "view",
+        )
+        .need_notification(true)
+        .perm_type("single_page")
+        .member_kind("wiki_space_member")
+        .execute()
+        .await
+        .expect("create member");
+        CreatePermissionMemberRequest::new(
+            config,
+            "file_token",
+            "docx",
+            "openid",
+            "ou_xxx",
+            "edit",
+        )
+        .execute_with_options(openlark_core::req_option::RequestOption::default())
+        .await
+        .expect("create options");
+
+        let blank = cfg("http://127.0.0.1:9");
+        for request in [
+            CreatePermissionMemberRequest::new(blank.clone(), "", "docx", "openid", "ou", "view"),
+            CreatePermissionMemberRequest::new(blank.clone(), "tok", "", "openid", "ou", "view"),
+            CreatePermissionMemberRequest::new(blank.clone(), "tok", "docx", "", "ou", "view"),
+            CreatePermissionMemberRequest::new(blank.clone(), "tok", "docx", "openid", "", "view"),
+            CreatePermissionMemberRequest::new(blank.clone(), "tok", "docx", "openid", "ou", ""),
+            CreatePermissionMemberRequest::new(blank.clone(), "tok", "bad", "openid", "ou", "view"),
+            CreatePermissionMemberRequest::new(blank.clone(), "tok", "docx", "bad", "ou", "view"),
+            CreatePermissionMemberRequest::new(
+                blank.clone(),
+                "tok",
+                "docx",
+                "openid",
+                "ou",
+                "owner",
+            ),
+            CreatePermissionMemberRequest::new(
+                blank.clone(),
+                "tok",
+                "docx",
+                "openid",
+                "ou",
+                "view",
+            )
+            .perm_type("bad"),
+            CreatePermissionMemberRequest::new(
+                blank.clone(),
+                "tok",
+                "docx",
+                "openid",
+                "ou",
+                "view",
+            )
+            .member_kind("bad"),
+            CreatePermissionMemberRequest::new(
+                blank.clone(),
+                "tok",
+                "minutes",
+                "openid",
+                "ou",
+                "full_access",
+            ),
+            CreatePermissionMemberRequest::new(blank, "tok", "wiki", "wikispaceid", "ou", "view"),
+        ] {
+            assert!(request.execute().await.is_err());
+        }
+        assert_eq!(
+            CreatePermissionMemberResponse::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}
+
+#[cfg(test)]
+mod offline_sixty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::any;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit64_wikispace_member_kind_is_accepted() {
+        let server = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "member": { "member_type": "wikispaceid", "member_id": "wiki", "perm": "view" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = CreatePermissionMemberRequest::new(
+            config,
+            "file_token",
+            "wiki",
+            "wikispaceid",
+            "wiki",
+            "view",
+        )
+        .member_kind("wiki_space_member")
+        .execute()
+        .await
+        .expect("wiki member");
+        assert_eq!(resp.member.member_id, "wiki");
+    }
+}

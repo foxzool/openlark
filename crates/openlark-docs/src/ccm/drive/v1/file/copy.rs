@@ -431,3 +431,70 @@ mod tests {
         assert_eq!(CopyFileResponse::data_format(), ResponseFormat::Data);
     }
 }
+
+#[cfg(test)]
+mod offline_seventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(uri: &str) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(uri)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_copy_file_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/drive/v1/files/file_token/copy"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "file": { "token": "new", "name": "Demo copy", "type": "docx" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = cfg(&server.uri());
+        CopyFileRequest::new(config.clone(), "file_token", "Demo copy", "docx", "folder")
+            .user_id_type("open_id")
+            .extra(vec![Property {
+                key: "target_type".into(),
+                value: "docx".into(),
+            }])
+            .execute()
+            .await
+            .expect("copy");
+        CopyFileRequest::new(config, "file_token", "Demo copy", "docx", "folder")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("copy options");
+
+        let blank = cfg("http://127.0.0.1:9");
+        for request in [
+            CopyFileRequest::new(blank.clone(), "", "name", "docx", "folder"),
+            CopyFileRequest::new(blank.clone(), "tok", "name", "docx", ""),
+            CopyFileRequest::new(blank.clone(), "tok", "name", "", "folder"),
+            CopyFileRequest::new(blank.clone(), "tok", "name", "folder", "folder"),
+            CopyFileRequest::new(blank.clone(), "tok", "name", "docx", "folder")
+                .user_id_type("chat_id"),
+            CopyFileRequest::new(blank.clone(), "tok", "", "docx", "folder"),
+            CopyFileRequest::new(blank.clone(), "tok", "a".repeat(257), "docx", "folder"),
+            CopyFileRequest::new(blank.clone(), "tok", "name", "docx", "folder").extra(vec![
+                Property {
+                    key: " ".into(),
+                    value: "v".into(),
+                },
+            ]),
+            CopyFileRequest::new(blank, "tok", "name", "docx", "folder").extra(vec![Property {
+                key: "k".into(),
+                value: " ".into(),
+            }]),
+        ] {
+            assert!(request.execute().await.is_err());
+        }
+    }
+}

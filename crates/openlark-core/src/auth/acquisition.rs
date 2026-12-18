@@ -203,10 +203,22 @@ mod tests {
 
         let result = AuthHandler::apply_app_auth(req_builder, &config, &option).await;
         assert!(result.is_err());
+        let present = AuthHandler::apply_app_auth(
+            create_test_request_builder(),
+            &config,
+            &RequestOption {
+                app_access_token: Some("app_token_123".to_string()),
+                ..Default::default()
+            },
+        )
+        .await;
+        assert!(present.is_ok());
 
-        match result {
-            Err(ref err) if err.error_type() == ErrorType::Authentication => (),
-            _ => panic!("Expected MissingAccessToken error"),
+        for result in [result, present] {
+            match result {
+                Err(ref err) if err.error_type() == ErrorType::Authentication => (),
+                other => assert!(other.is_ok(), "expected authenticated app request"),
+            }
         }
     }
 
@@ -231,10 +243,22 @@ mod tests {
 
         let result = AuthHandler::apply_tenant_auth(req_builder, &config, &option).await;
         assert!(result.is_err());
+        let present = AuthHandler::apply_tenant_auth(
+            create_test_request_builder(),
+            &config,
+            &RequestOption {
+                tenant_access_token: Some("tenant_token_123".to_string()),
+                ..Default::default()
+            },
+        )
+        .await;
+        assert!(present.is_ok());
 
-        match result {
-            Err(ref err) if err.error_type() == ErrorType::Authentication => (),
-            _ => panic!("Expected MissingAccessToken error"),
+        for result in [result, present] {
+            match result {
+                Err(ref err) if err.error_type() == ErrorType::Authentication => (),
+                other => assert!(other.is_ok(), "expected authenticated tenant request"),
+            }
         }
     }
 
@@ -345,6 +369,14 @@ mod tests {
             0,
             "显式 user_access_token 存在时不应调用 provider"
         );
+        let token = PanickingProvider {
+            calls: Arc::clone(&calls),
+        }
+        .get_token(TokenRequest::user())
+        .await
+        .expect("provider body");
+        assert_eq!(token, "provider-token");
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
     }
 
     /// #693：无显式 token 且缓存启用时走 provider。
@@ -501,13 +533,25 @@ mod tests {
         let result = AuthHandler::apply_app_auth(req_builder, &config, &option).await;
 
         assert!(result.is_err());
+        let present = AuthHandler::apply_app_auth(
+            create_test_request_builder(),
+            &config,
+            &RequestOption {
+                app_access_token: Some("app_token_123".to_string()),
+                ..Default::default()
+            },
+        )
+        .await;
+        assert!(present.is_ok());
 
-        match result {
-            Err(ref err) if err.error_type() == ErrorType::Configuration => {
-                let msg = err.user_message().unwrap_or_default();
-                assert!(msg.contains("NoOpTokenProvider"));
+        for result in [result, present] {
+            match result {
+                Err(ref err) if err.error_type() == ErrorType::Configuration => {
+                    let msg = err.user_message().unwrap_or_default();
+                    assert!(msg.contains("NoOpTokenProvider"));
+                }
+                other => assert!(other.is_ok(), "expected authenticated app request"),
             }
-            _ => panic!("Expected Configuration error from NoOpTokenProvider"),
         }
     }
 
@@ -533,5 +577,93 @@ mod tests {
         let req = result.build().unwrap();
         let header = req.headers().get("Authorization").unwrap();
         assert_eq!(header.to_str().unwrap(), "Bearer static_tenant_token");
+    }
+
+    #[tokio::test]
+    async fn offline_fortieth_unit_auth_acquisition_branches() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let token = StaticTokenProvider
+            .get_token(TokenRequest {
+                token_type: AccessTokenType::None,
+                tenant_key: None,
+                app_ticket: None,
+            })
+            .await
+            .expect("none token");
+        assert_eq!(token, "");
+
+        #[derive(Debug)]
+        struct CountingProvider {
+            calls: Arc<AtomicUsize>,
+        }
+        impl TokenProvider for CountingProvider {
+            fn get_token(
+                &self,
+                _request: TokenRequest,
+            ) -> Pin<Box<dyn Future<Output = SDKResult<String>> + Send + '_>> {
+                let calls = Arc::clone(&self.calls);
+                Box::pin(async move {
+                    calls.fetch_add(1, Ordering::SeqCst);
+                    Ok("provider-token".to_string())
+                })
+            }
+        }
+
+        let calls = Arc::new(AtomicUsize::new(0));
+        let token = CountingProvider {
+            calls: Arc::clone(&calls),
+        }
+        .get_token(TokenRequest::app())
+        .await
+        .expect("provider token");
+        assert_eq!(token, "provider-token");
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+        let config = create_test_config_with_cache().with_token_provider(StaticTokenProvider);
+        let option = RequestOption {
+            app_ticket: Some("ticket".to_string()),
+            ..Default::default()
+        };
+        let result = AuthHandler::apply_app_auth(create_test_request_builder(), &config, &option)
+            .await
+            .expect("app auth");
+        let req = result.build().expect("request");
+        let header = req.headers().get("Authorization").expect("auth");
+        assert_eq!(header.to_str().expect("header"), "Bearer static_app_token");
+    }
+
+    #[tokio::test]
+    async fn unit53_token_provider_get_token_body() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        #[derive(Debug)]
+        struct CountingProvider {
+            calls: Arc<AtomicUsize>,
+        }
+        impl TokenProvider for CountingProvider {
+            fn get_token(
+                &self,
+                _request: TokenRequest,
+            ) -> Pin<Box<dyn Future<Output = SDKResult<String>> + Send + '_>> {
+                let calls = Arc::clone(&self.calls);
+                Box::pin(async move {
+                    calls.fetch_add(1, Ordering::SeqCst);
+                    Ok("provider-token".to_string())
+                })
+            }
+        }
+
+        let calls = Arc::new(AtomicUsize::new(0));
+        let token = CountingProvider {
+            calls: Arc::clone(&calls),
+        }
+        .get_token(TokenRequest::app())
+        .await
+        .expect("provider token");
+        assert_eq!(token, "provider-token");
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
     }
 }

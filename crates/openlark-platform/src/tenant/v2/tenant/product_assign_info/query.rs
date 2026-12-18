@@ -193,3 +193,43 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_product_assign_info_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/tenant/v2/tenant/assign_info_list/query"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+
+        // page_size/page_token 会拼进 URL；执行路径覆盖查询参数组装，响应是否解析成功不作为断言。
+        let _ = AssignInfoListQueryRequestBuilder::new(offline_mock_config(server.uri()))
+            .page_size(10)
+            .page_token("tok44")
+            .execute()
+            .await;
+        let _ = AssignInfoListQueryRequestBuilder::new(offline_mock_config(server.uri()))
+            .page_size(20)
+            .page_token("tok45")
+            .execute_with_options(RequestOption::default())
+            .await;
+    }
+}

@@ -113,6 +113,21 @@ mod tests {
         assert_eq!(request.token, "token");
     }
 
+    #[tokio::test]
+    async fn unit58_export_token_length_rejected() {
+        let config = Config::default();
+        let empty = GetExportTaskRequest::new(config.clone(), "ticket", "")
+            .execute()
+            .await
+            .expect_err("empty token");
+        assert!(empty.to_string().contains("token"));
+        let long = GetExportTaskRequest::new(config, "ticket", "x".repeat(28))
+            .execute()
+            .await
+            .expect_err("long token");
+        assert!(long.to_string().contains("token"));
+    }
+
     /// 测试响应格式
     #[test]
     fn test_response_trait() {

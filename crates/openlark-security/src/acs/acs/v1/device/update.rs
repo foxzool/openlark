@@ -116,3 +116,38 @@ mod tests {
         assert_eq!(sent["device_name"], "更新后门禁机");
     }
 }
+
+#[cfg(test)]
+mod unit85_device_update_without_body {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit85_device_update_without_body() {
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path("/open-apis/acs/v1/devices/dev085"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "device_id": "dev085", "device_name": "门禁机" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let data = UpdateDeviceRequest::new(config, "dev085")
+            .execute()
+            .await
+            .expect("device update without body");
+        assert_eq!(data["device_id"], "dev085");
+        assert_eq!(data["device_name"], "门禁机");
+        let received = server.received_requests().await.unwrap_or_default();
+        assert!(received[0].body.is_empty());
+    }
+}

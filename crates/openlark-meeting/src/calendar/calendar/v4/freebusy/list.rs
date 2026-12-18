@@ -57,3 +57,63 @@ mod tests {
         let _ = request;
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_ninth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn body() -> ListFreebusyRequestBody {
+        ListFreebusyRequestBody {
+            time_min: "2024-01-01T00:00:00+08:00".to_string(),
+            time_max: "2024-01-02T00:00:00+08:00".to_string(),
+            user_id: Some("ou_1".to_string()),
+            room_id: None,
+            include_external_calendar: None,
+            only_busy: None,
+            need_rsvp_status: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_freebusy_list() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            ListFreebusyRequest::new(config)
+                .execute(ListFreebusyRequestBody {
+                    time_min: String::new(),
+                    time_max: String::new(),
+                    user_id: None,
+                    room_id: None,
+                    include_external_calendar: None,
+                    only_busy: None,
+                    need_rsvp_status: None,
+                })
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/calendar/v4/freebusy/list"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "freebusy_list": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ListFreebusyRequest::new(config.clone())
+            .execute(body())
+            .await
+            .expect("list");
+        ListFreebusyRequest::new(config)
+            .execute_with_options(RequestOption::default(), body())
+            .await
+            .expect("options");
+    }
+}

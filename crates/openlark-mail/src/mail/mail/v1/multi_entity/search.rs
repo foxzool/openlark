@@ -105,9 +105,7 @@ impl MultiEntitySearchRequest {
 
         let req: ApiRequest<MultiEntitySearchResponse> =
             ApiRequest::post("/open-apis/mail/v1/multi_entity/search");
-        let body = serde_json::to_value(&self.body).map_err(|e| {
-            openlark_core::error::validation_error("多实体搜索", format!("请求体序列化失败: {e}"))
-        })?;
+        let body = crate::common::serialize_request_body("多实体搜索", &self.body)?;
         let req = req.body(body);
 
         Transport::request_typed(req, &self.config, Some(option), "多实体搜索").await
@@ -128,5 +126,60 @@ mod tests {
         let resp: MultiEntitySearchResponse = serde_json::from_str(json).unwrap();
         let item = resp.data.unwrap().items.unwrap().pop().unwrap();
         assert_eq!(item.entity_type, Some("user".to_string()));
+    }
+}
+
+#[cfg(test)]
+mod offline_nineteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_multi_entity_search_execute_and_validation() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        assert!(
+            MultiEntitySearchRequest::new(config)
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/mail/v1/multi_entity/search"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": {
+                    "code": 0, "msg": "success",
+                    "data": { "items": [{ "type": "user", "id": "1", "name": "n", "email": "a@b.com" }] }
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        MultiEntitySearchRequest::new(config.clone())
+            .query("张三")
+            .size(5)
+            .execute()
+            .await
+            .expect("search");
+        MultiEntitySearchRequest::new(config)
+            .query("张三")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("search options");
     }
 }

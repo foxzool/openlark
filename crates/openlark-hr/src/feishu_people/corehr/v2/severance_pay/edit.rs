@@ -239,3 +239,72 @@ mod tests {
             .expect("空 update_data 应发出");
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_third_reachable {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit53_reachable_setters_and_execute() {
+        let server = MockServer::start().await;
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(&server)
+                .await;
+        }
+        let _ = EditRequest::new(cfg(server.uri()))
+            .user_id_type("unit53".to_string())
+            .execute()
+            .await;
+    }
+
+    #[tokio::test]
+    async fn unit61_missing_update_data_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = EditRequest::new(config)
+            .severance_pay_id("sp1")
+            .execute()
+            .await
+            .expect_err("missing update_data");
+        assert!(err.to_string().contains("update_data"), "{err}");
+    }
+}
+
+#[cfg(test)]
+mod offline_sixty_sixth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn unit66_blank_operator_id_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = EditRequest::new(config)
+            .severance_pay_id("sp1")
+            .operator_id(" ")
+            .update_data(Vec::new())
+            .execute()
+            .await
+            .expect_err("blank operator");
+        assert!(err.to_string().contains("operator_id"), "{err}");
+    }
+}

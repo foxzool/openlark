@@ -193,9 +193,7 @@ impl SearchChatsRequest {
             req = req.query_param("user_id_type", uit);
         }
 
-        let body = serde_json::to_value(&self.body).map_err(|e| {
-            openlark_core::error::validation_error("搜索群组", format!("请求体序列化失败: {e}"))
-        })?;
+        let body = crate::common::serialize_request_body("搜索群组", &self.body)?;
         req = req.body(body);
 
         Transport::request_typed(req, &self.config, Some(option), "搜索群组").await
@@ -242,5 +240,59 @@ mod tests {
         assert_eq!(resp.data.as_ref().unwrap().total, Some(10));
         let item = resp.data.unwrap().items.unwrap().pop().unwrap();
         assert_eq!(item.meta_data.unwrap().name, Some("研发讨论群".to_string()));
+    }
+}
+
+#[cfg(test)]
+mod offline_fourteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_search_chats_execute_and_options() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/im/v2/chats/search"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": {
+                    "code": 0,
+                    "msg": "success",
+                    "data": { "items": [], "total": 0, "has_more": false }
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        SearchChatsRequest::new(config.clone())
+            .page_size(10)
+            .page_token("tok")
+            .user_id_type("open_id")
+            .query("部门群")
+            .filter(ChatSearchFilter {
+                search_types: Some(vec!["private".into()]),
+                member_ids: Some(vec!["ou".into()]),
+                is_manager: Some(true),
+                disable_search_by_user: Some(false),
+                chat_modes: Some(vec!["default".into()]),
+            })
+            .sorter("create_time_desc")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("search options");
+        SearchChatsRequest::new(config)
+            .query("部门群")
+            .execute()
+            .await
+            .expect("search execute");
+        assert_eq!(SearchChatsResponse::data_format(), ResponseFormat::Data);
     }
 }

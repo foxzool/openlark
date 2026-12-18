@@ -146,3 +146,53 @@ impl ApiResponseTrait for GetMinuteMediaResponse {
         ResponseFormat::Data
     }
 }
+
+#[cfg(test)]
+mod offline_thirtieth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_minute_media_get() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            GetMinuteMediaRequest::new(config.clone())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            GetMinuteMediaRequest::new(config)
+                .minute_token("short")
+                .execute()
+                .await
+                .is_err()
+        );
+        let token = "a".repeat(24);
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path(format!("/open-apis/minutes/v1/minutes/{token}/media")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "download_url": "https://example.com/a.mp4" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        GetMinuteMediaRequest::new(config.clone())
+            .minute_token(token.clone())
+            .execute()
+            .await
+            .expect("media");
+        GetMinuteMediaRequest::new(config)
+            .minute_token(token)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

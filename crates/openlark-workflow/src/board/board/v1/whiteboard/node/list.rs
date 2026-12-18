@@ -163,3 +163,65 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_ninth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_list_whiteboard_nodes_filters_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/board/v1/whiteboards/board_1/nodes"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": {
+                    "nodes": [{
+                        "node_id": "n1",
+                        "title": "节点",
+                        "node_type": "text",
+                        "create_time": 1
+                    }],
+                    "has_more": false,
+                    "page_token": ""
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let listed = ListWhiteboardNodeRequestV1::new(config.clone(), "board_1")
+            .parent_id("root")
+            .page_size(10)
+            .page_token("tok")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("list options");
+        assert_eq!(listed.nodes[0].node_id, "n1");
+        ListWhiteboardNodeRequestV1::new(config, "board_1")
+            .execute()
+            .await
+            .expect("list execute");
+        assert!(
+            ListWhiteboardNodeRequestV1::new(
+                Arc::new(Config::builder().app_id("a").app_secret("b").build()),
+                " ",
+            )
+            .execute()
+            .await
+            .is_err()
+        );
+        assert_eq!(
+            ListWhiteboardNodeResponseV1::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

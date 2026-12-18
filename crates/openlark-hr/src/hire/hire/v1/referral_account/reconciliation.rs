@@ -120,16 +120,14 @@ impl ReconciliationRequest {
         let request = ApiRequest::<ReconciliationResponse>::post(
             "/open-apis/hire/v1/referral_account/reconciliation",
         )
-        .body(
-            serde_json::to_value(ReconciliationRequestBody {
+        .body(crate::common::serialize_request_body_field(
+            "request_body",
+            &ReconciliationRequestBody {
                 start_trans_time: self.start_trans_time,
                 end_trans_time: self.end_trans_time,
                 trade_details: self.trade_details,
-            })
-            .map_err(|e| {
-                error::validation_error("request_body", format!("无法序列化请求体: {e}"))
-            })?,
-        );
+            },
+        )?);
 
         Transport::request_typed(
             request,
@@ -211,5 +209,63 @@ mod tests {
 
         let received = server.received_requests().await.unwrap_or_default();
         assert_eq!(received.len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod offline_twenty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_referral_reconciliation_validation_and_options() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(
+            ReconciliationRequest::new(config.clone())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ReconciliationRequest::new(config)
+                .start_trans_time("1")
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/hire/v1/referral_account/reconciliation"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ReconciliationRequest::new(config)
+            .start_trans_time("1")
+            .end_trans_time("2")
+            .trade_details(vec![TradeDetail::new("acc")])
+            .add_trade_detail(
+                TradeDetail::new("acc2").total_recharge_reward_info(BonusAmount {
+                    point_bonus: Some(1),
+                    cash_bonus: None,
+                    extra: Default::default(),
+                }),
+            )
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("reconcile options");
+        assert_eq!(ReconciliationResponse::data_format(), ResponseFormat::Data);
     }
 }

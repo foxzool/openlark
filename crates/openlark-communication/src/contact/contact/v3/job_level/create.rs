@@ -134,3 +134,69 @@ mod tests {
         assert!(!body.status);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_first_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_plain_config() -> Config {
+        Config::builder().app_id("ci").app_secret("ci").build()
+    }
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn body() -> CreateJobLevelBody {
+        CreateJobLevelBody {
+            name: "P8".into(),
+            description: None,
+            order: None,
+            status: true,
+            i18n_name: None,
+            i18n_description: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_job_level_create() {
+        assert!(
+            CreateJobLevelRequest::new(offline_plain_config())
+                .execute(CreateJobLevelBody {
+                    name: " ".into(),
+                    description: None,
+                    order: None,
+                    status: true,
+                    i18n_name: None,
+                    i18n_description: None
+                })
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/contact/v3/job_levels"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "job_level": {} }
+            })))
+            .mount(&server)
+            .await;
+
+        CreateJobLevelRequest::new(offline_mock_config(server.uri()))
+            .execute(body())
+            .await
+            .expect("create");
+        CreateJobLevelRequest::new(offline_mock_config(server.uri()))
+            .execute_with_options(body(), openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

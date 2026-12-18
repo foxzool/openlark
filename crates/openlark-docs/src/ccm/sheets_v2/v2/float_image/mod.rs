@@ -299,4 +299,134 @@ mod tests {
             "/open-apis/sheets/v3/spreadsheets/token001/sheets/sid001/float_images"
         );
     }
+
+    fn position() -> FloatImagePosition {
+        FloatImagePosition {
+            offset_x: 1,
+            offset_y: 2,
+            width: 30,
+            height: 40,
+            scale: 1.0,
+            z_index: 0,
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_execute_coverage() {
+        let server = MockServer::start().await;
+        for (method_name, path_name) in [
+            (
+                "GET",
+                "/open-apis/sheets/v3/spreadsheets/token001/sheets/sid001/float_images/fi001",
+            ),
+            (
+                "POST",
+                "/open-apis/sheets/v3/spreadsheets/token001/sheets/sid001/float_images/fi001",
+            ),
+            (
+                "DELETE",
+                "/open-apis/sheets/v3/spreadsheets/token001/sheets/sid001/float_images/fi001",
+            ),
+        ] {
+            Mock::given(method(method_name))
+                .and(path(path_name))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0,
+                    "msg": "success",
+                    "data": {
+                        "spreadsheet_token": "token001",
+                        "float_image_id": "fi001",
+                        "sheet_id": "sid001",
+                        "image_token": "img001",
+                        "float_image": {
+                            "offset_x": 1,
+                            "offset_y": 2,
+                            "width": 30,
+                            "height": 40,
+                            "scale": 1.0,
+                            "z_index": 0
+                        }
+                    }
+                })))
+                .mount(&server)
+                .await;
+        }
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let api = FloatImageApi::new(config.clone());
+        assert_eq!(api.config().app_id(), "ci_app_id");
+        get_float_image(
+            &config,
+            "token001",
+            GetFloatImageParams {
+                float_image_id: "fi001".into(),
+                sheet_id: "sid001".into(),
+            },
+        )
+        .await
+        .expect("get");
+        update_float_image(
+            &config,
+            "token001",
+            UpdateFloatImageParams {
+                float_image_id: "fi001".into(),
+                sheet_id: "sid001".into(),
+                float_image: position(),
+            },
+        )
+        .await
+        .expect("update");
+        delete_float_image(
+            &config,
+            "token001",
+            DeleteFloatImageParams {
+                float_image_id: "fi001".into(),
+                sheet_id: "sid001".into(),
+            },
+        )
+        .await
+        .expect("delete");
+        get_float_image_with_options(
+            &config,
+            "token001",
+            GetFloatImageParams {
+                float_image_id: "fi001".into(),
+                sheet_id: "sid001".into(),
+            },
+            RequestOption::default(),
+        )
+        .await
+        .expect("get options");
+
+        assert!(
+            create_float_image(
+                &config,
+                " ",
+                CreateFloatImageParams {
+                    image_token: "img".into(),
+                    sheet_id: "sid".into(),
+                    float_image: position(),
+                },
+            )
+            .await
+            .is_err()
+        );
+        assert_eq!(
+            CreateFloatImageResponse::data_format(),
+            ResponseFormat::Data
+        );
+        assert_eq!(GetFloatImageResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(
+            UpdateFloatImageResponse::data_format(),
+            ResponseFormat::Data
+        );
+        assert_eq!(
+            DeleteFloatImageResponse::data_format(),
+            ResponseFormat::Data
+        );
+    }
 }

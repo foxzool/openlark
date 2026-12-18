@@ -199,3 +199,62 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn assessment() -> AssessmentForCreate {
+        AssessmentForCreate {
+            assessment_status: "completed".into(),
+            assessment_result: Some("approved".into()),
+            assessment_score: Some(90.0),
+            assessment_grade: None,
+            assessment_comment: None,
+            assessment_detail: None,
+            is_final_asssessment: true,
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_probation_assessment_create_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v2/probation/assessments"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "assessment_ids": ["a44"] }
+            })))
+            .mount(&server)
+            .await;
+
+        CreateRequest::new(offline_mock_config(server.uri()))
+            .body(CreateAssessmentBody {
+                employment_id: "emp44".into(),
+                assessments: vec![assessment()],
+            })
+            .client_token("tok44")
+            .user_id_type("open_id")
+            .execute()
+            .await
+            .expect("create");
+        CreateRequest::new(offline_mock_config(server.uri()))
+            .employment_id("emp45")
+            .assessments(vec![assessment()])
+            .client_token("tok45")
+            .user_id_type("user_id")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

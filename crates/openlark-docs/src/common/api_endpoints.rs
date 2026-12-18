@@ -56,20 +56,20 @@ pub trait CatalogEndpoint {
     /// 使用调用方补充了动态 query 的 URL 构建请求，同时保留 catalog 的 method/auth 语义。
     fn to_request_with_url<R>(&self, url: impl Into<String>) -> ApiRequest<R> {
         let url = url.into();
-        let mut req = match self.method() {
+        let req = match self.method() {
             HttpMethod::Get => ApiRequest::get(url),
             HttpMethod::Post => ApiRequest::post(url),
             HttpMethod::Put => ApiRequest::put(url),
             HttpMethod::Delete => ApiRequest::delete(url),
             HttpMethod::Patch => ApiRequest::patch(url),
-            _ => unreachable!(
-                "CatalogEndpoint encountered unknown HttpMethod variant — this should never happen"
-            ),
+            HttpMethod::Head => ApiRequest::head(url),
+            HttpMethod::Options => ApiRequest::options(url),
         };
-        if let Some(tokens) = self.supported_access_token_types() {
-            req = req.with_supported_access_token_types(tokens);
-        }
-        req
+        // None 与 getter 回退一致：默认同时声明 User + Tenant。
+        let tokens = self
+            .supported_access_token_types()
+            .unwrap_or_else(|| vec![AccessTokenType::User, AccessTokenType::Tenant]);
+        req.with_supported_access_token_types(tokens)
     }
 }
 
@@ -273,6 +273,42 @@ pub use minutes::MinutesApiV1;
 
 /// Lingo API v1 端点基础路径（兼容保留）。
 pub const LINGO_API_V1: &str = "/open-apis/lingo/v1";
+
+#[cfg(test)]
+mod offline_unit123_none_tokens {
+    use super::*;
+    use openlark_core::api::{ApiRequest, HttpMethod};
+    use openlark_core::constants::AccessTokenType;
+
+    struct NoAuthEndpoint;
+
+    impl CatalogEndpoint for NoAuthEndpoint {
+        fn to_url(&self) -> String {
+            "/open-apis/unit123/none".into()
+        }
+
+        fn method(&self) -> HttpMethod {
+            HttpMethod::Get
+        }
+
+        fn supported_access_token_types(&self) -> Option<Vec<AccessTokenType>> {
+            None
+        }
+    }
+
+    #[test]
+    fn unit123_none_tokens_skips_with_supported_access_token_types() {
+        // 覆盖 CatalogEndpoint::to_request_with_url 的 None 分支。
+        let req: ApiRequest<()> = NoAuthEndpoint.to_request();
+        assert_eq!(req.method(), &HttpMethod::Get);
+        assert_eq!(req.api_path(), "/open-apis/unit123/none");
+        // None 时 getter 仍回退到默认 User+Tenant，不走 with_supported。
+        assert_eq!(
+            req.supported_access_token_types(),
+            vec![AccessTokenType::User, AccessTokenType::Tenant]
+        );
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -691,5 +727,99 @@ mod tests {
             endpoint.to_url(),
             "/open-apis/drive/v1/permission/v2/public/"
         );
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+
+    use openlark_core::api::ApiRequest;
+
+    #[test]
+    fn old_doc_endpoints_build_requests() {
+        let _: ApiRequest<serde_json::Value> = CcmDocApiOld::Create.to_request();
+        let _: ApiRequest<serde_json::Value> = CcmDocApiOld::Meta("doc48".into()).to_request();
+        let _: ApiRequest<serde_json::Value> =
+            CcmDocApiOld::BatchUpdate("doc48".into()).to_request();
+        let _: ApiRequest<serde_json::Value> = CcmDocsApiOld::SearchObject.to_request();
+        let _: ApiRequest<serde_json::Value> = CcmDocsApiOld::Meta.to_request();
+    }
+}
+
+#[cfg(test)]
+mod offline_seventy_eighth_unit {
+    use super::*;
+    use openlark_core::api::{ApiRequest, HttpMethod};
+
+    struct HeadEndpoint;
+
+    impl CatalogEndpoint for HeadEndpoint {
+        fn to_url(&self) -> String {
+            "/open-apis/unit78/head".to_string()
+        }
+
+        fn method(&self) -> HttpMethod {
+            HttpMethod::Head
+        }
+    }
+
+    #[test]
+    fn unit78_catalog_builds_head_method() {
+        let req: ApiRequest<()> = HeadEndpoint.to_request();
+        assert_eq!(req.method(), &HttpMethod::Head);
+        assert_eq!(req.api_path(), "/open-apis/unit78/head");
+    }
+
+    struct OptionsEndpoint;
+
+    impl CatalogEndpoint for OptionsEndpoint {
+        fn to_url(&self) -> String {
+            "/open-apis/unit128/options".to_string()
+        }
+
+        fn method(&self) -> HttpMethod {
+            HttpMethod::Options
+        }
+    }
+
+    #[test]
+    fn unit128_catalog_builds_options_method() {
+        let req: ApiRequest<()> = OptionsEndpoint.to_request();
+        assert_eq!(req.method(), &HttpMethod::Options);
+        assert_eq!(req.api_path(), "/open-apis/unit128/options");
+    }
+
+    /// llvm-cov 按实例合并时取 covered 最大值，单个实例必须走到全部 method 臂。
+    struct MultiMethodEndpoint {
+        method: HttpMethod,
+    }
+
+    impl CatalogEndpoint for MultiMethodEndpoint {
+        fn to_url(&self) -> String {
+            "/open-apis/unit129/multi".to_string()
+        }
+
+        fn method(&self) -> HttpMethod {
+            self.method
+        }
+    }
+
+    #[test]
+    fn unit129_catalog_one_instantiation_covers_every_method() {
+        for method in [
+            HttpMethod::Get,
+            HttpMethod::Post,
+            HttpMethod::Put,
+            HttpMethod::Delete,
+            HttpMethod::Patch,
+            HttpMethod::Head,
+            HttpMethod::Options,
+        ] {
+            let endpoint = MultiMethodEndpoint { method };
+            let req: ApiRequest<()> = endpoint.to_request();
+            assert_eq!(req.method(), &method);
+            assert_eq!(req.api_path(), "/open-apis/unit129/multi");
+        }
     }
 }

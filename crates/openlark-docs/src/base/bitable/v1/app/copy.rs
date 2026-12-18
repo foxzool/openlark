@@ -203,3 +203,102 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_eighteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_copy_app_options_and_service_builders() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/bitable/v1/apps/app001/copy"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "app": { "app_token": "app002", "name": "副本" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        CopyAppRequest::new(config.clone())
+            .app_token("app001")
+            .name("副本")
+            .folder_token("fld")
+            .without_content(true)
+            .time_zone("Asia/Shanghai")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("copy options");
+        let service = AppService::new(config);
+        service
+            .copy_builder("app001")
+            .execute()
+            .await
+            .expect("copy builder");
+        service
+            .copy_app(
+                "app001",
+                Some("副本"),
+                Some("fld"),
+                Some(false),
+                Some("Asia/Shanghai"),
+            )
+            .execute()
+            .await
+            .expect("copy app");
+        assert!(
+            CopyAppRequest::new(Config::builder().app_id("a").app_secret("b").build())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert_eq!(CopyAppResponse::data_format(), ResponseFormat::Data);
+    }
+}
+
+#[cfg(test)]
+mod unit81_copy_app_without_optional_fields {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit81_copy_app_without_optional_fields() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/bitable/v1/apps/app001/copy"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "app": { "app_token": "app081", "name": "无扩展复制" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = AppService::new(config)
+            .copy_app("app001", None::<&str>, None::<&str>, None, None::<&str>)
+            .execute()
+            .await
+            .expect("copy without optional fields");
+        assert_eq!(resp.app.app_token, "app081");
+        assert_eq!(resp.app.name, "无扩展复制");
+        let received = server.received_requests().await.unwrap_or_default();
+        let body: serde_json::Value = serde_json::from_slice(&received[0].body).expect("copy body");
+        assert!(body.get("name").is_none(), "{body}");
+        assert!(body.get("folder_token").is_none(), "{body}");
+        assert!(body.get("without_content").is_none(), "{body}");
+        assert!(body.get("time_zone").is_none(), "{body}");
+    }
+}

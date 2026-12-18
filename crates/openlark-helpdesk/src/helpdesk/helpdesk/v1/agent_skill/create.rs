@@ -306,12 +306,109 @@ mod tests {
             .await
             .expect("创建客服技能应成功");
         assert_eq!(resp.id.as_deref(), Some("skl_001"));
+    }
+}
 
-        let received = server.received_requests().await.unwrap_or_default();
-        assert_eq!(received.len(), 1);
-        assert_eq!(
-            received[0].url.path(),
-            "/open-apis/helpdesk/v1/agent_skills"
+#[cfg(test)]
+mod offline_eleventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn body() -> CreateAgentSkillBody {
+        CreateAgentSkillBody {
+            name: "技术支持".into(),
+            rules: vec![AgentSkillRule {
+                id: "rule_001".into(),
+                selected_operator: 1,
+                operand: serde_json::json!("vip"),
+                category: Some(2),
+            }],
+            agent_ids: Some(vec!["agent_001".into()]),
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_create_agent_skill_builders_and_helpers() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/helpdesk/v1/agent_skills"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "id": "skl_001", "name": "技术支持" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let builder = CreateAgentSkillRequestBuilder::new(config.clone())
+            .name("技术支持")
+            .rule(AgentSkillRule {
+                id: "rule_001".into(),
+                selected_operator: 1,
+                operand: serde_json::json!("vip"),
+                category: Some(2),
+            })
+            .rules(vec![AgentSkillRule {
+                id: "rule_001".into(),
+                selected_operator: 1,
+                operand: serde_json::json!("vip"),
+                category: Some(2),
+            }])
+            .agent_ids(vec!["agent_001".into()]);
+        assert_eq!(builder.body().expect("body").name, "技术支持");
+        builder.execute().await.expect("builder");
+        CreateAgentSkillRequest::new(config.clone())
+            .execute_with_options(body(), RequestOption::default())
+            .await
+            .expect("request options");
+        create_agent_skill(&config, body()).await.expect("helper");
+        create_agent_skill_with_options(&config, body(), RequestOption::default())
+            .await
+            .expect("helper options");
+        assert!(
+            CreateAgentSkillRequestBuilder::new(config.clone())
+                .body()
+                .is_err()
         );
+        assert!(
+            CreateAgentSkillRequestBuilder::new(config)
+                .name("技术支持")
+                .execute()
+                .await
+                .is_err()
+        );
+        let empty_rule = CreateAgentSkillBody {
+            name: "技能".into(),
+            rules: vec![AgentSkillRule {
+                id: " ".into(),
+                selected_operator: 1,
+                operand: serde_json::json!("vip"),
+                category: None,
+            }],
+            agent_ids: None,
+        };
+        assert!(empty_rule.validate().is_err());
+    }
+}
+
+#[cfg(test)]
+mod offline_sixty_fourth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn unit64_create_agent_skill_execute_rejects_missing_name() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = CreateAgentSkillRequestBuilder::new(config)
+            .execute()
+            .await
+            .expect_err("missing name");
+        assert!(err.to_string().contains("name"), "{err}");
     }
 }

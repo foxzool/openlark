@@ -584,3 +584,81 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_next_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_execute_all_filters() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/corehr/v1/leaves/leave_request_history"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success",
+                "data": { "leave_request_list": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = LeaveRequestHistoryRequest::new(config)
+            .page_size(20)
+            .page_token("tok".into())
+            .employment_id_list(vec!["e1".into()])
+            .initiator_id_list(vec!["i1".into()])
+            .leave_request_status(vec![1, 2])
+            .leave_type_id_list(vec!["lt".into()])
+            .leave_start_date_min("2024-01-01".into())
+            .leave_start_date_max("2024-12-31".into())
+            .leave_end_date_min("2024-01-02".into())
+            .leave_end_date_max("2024-12-30".into())
+            .leave_submit_date_min("2024-01-01".into())
+            .leave_submit_date_max("2024-12-31".into())
+            .user_id_type("people_corehr_id".into())
+            .leave_update_time_min("2024-01-01 00:00:00".into())
+            .leave_update_time_max("2024-12-31 23:59:59".into())
+            .return_detail(true)
+            .leave_term_type(1)
+            .time_zone("Asia/Shanghai".into())
+            .data_source(1)
+            .db_update_time_min("2024-01-01 00:00:00".into())
+            .db_update_time_max("2024-12-31 23:59:59".into())
+            .wd_need_amount_zero_records(true)
+            .wd_need_denied_and_canceled_record(true)
+            .wd_paid_type(2)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("leave history");
+        assert_eq!(resp.has_more, Some(false));
+        assert_eq!(
+            LeaveRequestHistoryResponse::data_format(),
+            ResponseFormat::Data
+        );
+
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(
+            LeaveRequestHistoryRequest::new(config.clone())
+                .page_size(1)
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            LeaveRequestHistoryRequest::new(config)
+                .execute()
+                .await
+                .is_err()
+        );
+    }
+}

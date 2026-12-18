@@ -117,3 +117,38 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod unit84_device_approve_without_body {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit84_device_approve_without_body() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/acs/v1/devices/dev084/approve"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "device_id": "dev084", "approved": true }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let data = ApproveDeviceRequest::new(config, "dev084")
+            .execute()
+            .await
+            .expect("device approve without body");
+        assert_eq!(data["device_id"], "dev084");
+        assert_eq!(data["approved"], true);
+        let received = server.received_requests().await.unwrap_or_default();
+        assert!(received[0].body.is_empty());
+    }
+}

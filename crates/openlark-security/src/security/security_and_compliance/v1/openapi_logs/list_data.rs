@@ -150,3 +150,65 @@ mod tests {
         assert_eq!(sent["start_time"], 1700000000);
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_third_reachable {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit53_reachable_setters_and_execute() {
+        let server = MockServer::start().await;
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(&server)
+                .await;
+        }
+        let _ = ListOpenApiLogsRequest::new(cfg(server.uri()))
+            .last_hours(1)
+            .execute()
+            .await;
+    }
+
+    #[tokio::test]
+    async fn unit86_openapi_logs_time_range_on_non_object_body() {
+        let skipped = ListOpenApiLogsRequest::new(cfg("http://127.0.0.1"))
+            .body(json!([]))
+            .time_range(1, 2);
+        assert!(skipped.body.as_array().is_some());
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "items": [{ "request_id": "req_086" }],
+                    "has_more": false
+                }
+            })))
+            .mount(&server)
+            .await;
+        let data = ListOpenApiLogsRequest::new(cfg(server.uri()))
+            .body(json!({ "start_time": 1700000000, "end_time": 1700003600 }))
+            .execute()
+            .await
+            .expect("获取审计日志数据应成功");
+        assert_eq!(data["items"][0]["request_id"], "req_086");
+        assert_eq!(data["has_more"], false);
+    }
+}

@@ -208,3 +208,58 @@ mod tests {
         assert!(sent.get("del_visible_list").is_none());
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_arc_mock(base: String) -> std::sync::Arc<Config> {
+        std::sync::Arc::new(offline_mock_config(base))
+    }
+
+    #[tokio::test]
+    async fn offline_contacts_range_patch_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path(
+                "/open-apis/application/v6/applications/cli_44/contacts_range",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "data": { "updated": true } }
+            })))
+            .mount(&server)
+            .await;
+
+        PatchApplicationContactsRangeRequest::new(offline_arc_mock(server.uri()), "cli_44")
+            .user_id_type("open_id")
+            .department_id_type("open_department_id")
+            .contacts_range_type("some")
+            .del_visible_list(AppContactsRangeIdList {
+                user_ids: Some(vec!["ou_44".into()]),
+                department_ids: None,
+                group_ids: None,
+            })
+            .execute()
+            .await
+            .expect("patch");
+        PatchApplicationContactsRangeRequest::new(offline_arc_mock(server.uri()), "cli_44")
+            .user_id_type("user_id")
+            .department_id_type("department_id")
+            .contacts_range_type("all")
+            .del_visible_list(AppContactsRangeIdList::default())
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

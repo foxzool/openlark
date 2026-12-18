@@ -92,13 +92,9 @@ impl CreateImageRequest {
         });
 
         if let Some(file_name) = self.file_name {
-            // 仅用于 multipart 文件名，不作为字段发送
-            if let Some(obj) = body.as_object_mut() {
-                obj.insert(
-                    "__file_name".to_string(),
-                    serde_json::Value::String(file_name),
-                );
-            }
+            // 仅用于 multipart 文件名，不作为字段发送。
+            // IndexMut 写入，避免 as_object_mut 的 None 死分支。
+            body["__file_name"] = serde_json::Value::String(file_name);
         }
 
         // url: POST:/open-apis/im/v1/images
@@ -203,5 +199,83 @@ mod tests {
         );
         // image_type 作为普通表单字段发送
         assert!(body.contains("name=\"image_type\""));
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn image_create_rejects_missing_type_and_uploads_with_name() {
+        assert!(
+            CreateImageRequest::new(Config::default())
+                .execute(vec![1, 2, 3])
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/im/v1/images"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": { "image_key": "img47" }
+            })))
+            .mount(&server)
+            .await;
+        CreateImageRequest::new(cfg(server.uri()))
+            .image_type(ImageType::Avatar)
+            .file_name("avatar.png")
+            .execute(vec![9, 8, 7])
+            .await
+            .expect("image");
+    }
+}
+
+#[cfg(test)]
+mod unit84_image_create_without_file_name {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit84_image_create_without_file_name() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/im/v1/images"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "image_key": "img084" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let response = CreateImageRequest::new(config)
+            .image_type(ImageType::Message)
+            .execute(vec![1, 2, 3])
+            .await
+            .expect("image create without file_name");
+        assert_eq!(response.image_key, "img084");
+        let received = server.received_requests().await.unwrap_or_default();
+        let body = String::from_utf8_lossy(&received[0].body);
+        assert!(body.contains("name=\"image\""), "{body}");
+        assert!(!body.contains("filename="), "{body}");
     }
 }

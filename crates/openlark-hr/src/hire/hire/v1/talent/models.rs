@@ -809,4 +809,95 @@ mod tests {
         assert_eq!(response.talent_id_list.len(), 1);
         assert!(response.talent_id_list[0].is_valid);
     }
+
+    #[test]
+    fn talent_nested_models_round_trip() {
+        let education = TalentEducation {
+            school: Some("复旦".into()),
+            major: Some("计算机".into()),
+            degree: Some("本科".into()),
+            start_time: Some(1),
+            end_time: Some(2),
+        };
+        let work = TalentWorkExperience {
+            company: Some("示例".into()),
+            title: Some("工程师".into()),
+            start_time: Some(3),
+            end_time: Some(4),
+            description: Some("研发".into()),
+        };
+        let contact = TalentContact {
+            email: Some("a@example.com".into()),
+            phone: Some("13800000000".into()),
+        };
+        let list = ListRequestBody {
+            page_size: Some(20),
+            page_token: Some("tok".into()),
+            query: Some("张".into()),
+            status_list: Some(vec![1, 2]),
+        };
+        let encoded = serde_json::to_value((education, work, contact, list)).expect("encode");
+        assert!(encoded.is_array());
+        let list_response: ListResponse = serde_json::from_value(serde_json::json!({
+            "talent_list": [{
+                "talent_id": "talent_3",
+                "name": "王五"
+            }],
+            "page_token": "next",
+            "has_more": false
+        }))
+        .expect("list response");
+        assert_eq!(list_response.talent_list[0].talent_id, "talent_3");
+    }
+}
+
+#[cfg(test)]
+mod offline_fifth_unit {
+    use super::*;
+
+    #[test]
+    fn offline_combined_body_setters() {
+        let basic = TalentCombinedBasicInfo {
+            name: Some("张三".into()),
+            ..TalentCombinedBasicInfo::default()
+        };
+        let created = CombinedCreateRequestBody::new(basic.clone())
+            .init_source_id("init")
+            .resume_source_id("resume")
+            .folder_id_list(vec!["folder".into()])
+            .creator_id("creator")
+            .creator_account_type(1)
+            .resume_attachment_id("att")
+            .education_list(vec![TalentCombinedEducationInfo::default()])
+            .career_list(vec![TalentCombinedCareerInfo::default()])
+            .project_list(vec![TalentCombinedProjectInfo::default()])
+            .works_list(vec![TalentCombinedWorkInfo::default()])
+            .award_list(vec![TalentCombinedAwardInfo::default()])
+            .language_list(vec![TalentCombinedLanguageInfo::default()])
+            .sns_list(vec![TalentCombinedSnsInfo::default()])
+            .preferred_city_code_list(vec!["110000".into()])
+            .self_evaluation(TalentSelfEvaluation::default())
+            .customized_data(vec![TalentCustomizedDataObjectValue::default()]);
+        assert_eq!(created.creator_id.as_deref(), Some("creator"));
+        assert_eq!(created.education_list.as_ref().map(Vec::len), Some(1));
+        let updated = CombinedUpdateRequestBody::new("talent_1", basic)
+            .init_source_id("init")
+            .resume_source_id("resume")
+            .folder_id_list(vec!["folder".into()])
+            .operator_id("op")
+            .operator_account_type(2)
+            .resume_attachment_id("att")
+            .education_list(vec![TalentCombinedEducationInfo::default()])
+            .career_list(vec![TalentCombinedCareerInfo::default()])
+            .project_list(vec![TalentCombinedProjectInfo::default()])
+            .works_list(vec![TalentCombinedWorkInfo::default()])
+            .award_list(vec![TalentCombinedAwardInfo::default()])
+            .language_list(vec![TalentCombinedLanguageInfo::default()])
+            .sns_list(vec![TalentCombinedSnsInfo::default()])
+            .preferred_city_code_list(vec!["110000".into()])
+            .self_evaluation(TalentSelfEvaluation::default())
+            .customized_data(vec![TalentCustomizedDataObjectValue::default()]);
+        assert_eq!(updated.operator_id.as_deref(), Some("op"));
+        assert_eq!(updated.talent_id, "talent_1");
+    }
 }

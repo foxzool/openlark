@@ -178,3 +178,48 @@ mod tests {
         assert_eq!(request.page_token, Some("page_token_456".to_string()));
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_third_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_message_read_users() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            ReadMessageUsersRequest::new(config)
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(r"^/open-apis/im/v1/messages/om1/read_users"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ReadMessageUsersRequest::new(config.clone())
+            .message_id("om1")
+            .user_id_type(UserIdType::OpenId)
+            .page_size(20)
+            .page_token("tok")
+            .execute()
+            .await
+            .expect("read users");
+        ReadMessageUsersRequest::new(config)
+            .message_id("om1")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

@@ -168,3 +168,41 @@ mod tests {
         assert_eq!(request2.user_id_type, Some("union_id".to_string()));
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_moments_post_get() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(GetPostRequest::new(config).execute().await.is_err());
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(r"^/open-apis/moments/v1/posts/p1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "post": {} }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        GetPostRequest::new(config.clone())
+            .post_id("p1")
+            .user_id_type("open_id")
+            .execute()
+            .await
+            .expect("get");
+        GetPostRequest::new(config)
+            .post_id("p1")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

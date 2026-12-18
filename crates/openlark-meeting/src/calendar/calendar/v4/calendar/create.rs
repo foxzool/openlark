@@ -143,3 +143,82 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_calendar_create() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/calendar/v4/calendars"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "calendar": { "calendar_id": "cal1", "summary": "共享" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let body = serde_json::json!({ "summary": "共享" });
+        let resp = CreateCalendarRequest::new(config.clone())
+            .execute(body.clone())
+            .await
+            .expect("create");
+        assert_eq!(resp.calendar.calendar_id, "cal1");
+        CreateCalendarRequest::new(config)
+            .execute_with_options(body, RequestOption::default())
+            .await
+            .expect("options");
+    }
+}
+
+#[cfg(test)]
+mod offline_sixty_fourth_unit {
+    use super::*;
+
+    #[test]
+    fn unit64_create_calendar_data_format() {
+        assert_eq!(CreateCalendarResponse::data_format(), ResponseFormat::Data);
+    }
+}
+
+#[cfg(test)]
+mod offline_sixty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit65_create_calendar_rejects_undecodable_data() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/calendar/v4/calendars"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "calendar": { "summary": "共享" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let err = CreateCalendarRequest::new(config)
+            .execute(serde_json::json!({ "summary": "共享" }))
+            .await
+            .expect_err("缺少 calendar_id 必须失败");
+        assert!(!err.to_string().is_empty());
+    }
+}

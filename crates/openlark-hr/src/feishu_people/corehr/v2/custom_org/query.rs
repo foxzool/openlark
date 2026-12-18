@@ -428,3 +428,75 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_first_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_plain_config() -> Config {
+        Config::builder().app_id("ci").app_secret("ci").build()
+    }
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_custom_org_remaining() {
+        let blank = offline_plain_config();
+        assert!(
+            QueryRequest::new(blank.clone())
+                .object_api_name("custom_org_01")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            QueryRequest::new(blank)
+                .object_api_name("custom_org_01")
+                .page_size(0)
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v2/custom_orgs/query"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [] }
+            })))
+            .mount(&server)
+            .await;
+
+        QueryRequest::new(offline_mock_config(server.uri()))
+            .body(QueryBody {
+                object_api_name: "custom_org_01".into(),
+                ..QueryBody::default()
+            })
+            .page_size(10)
+            .page_token("tok")
+            .user_id_type("open_id")
+            .execute()
+            .await
+            .expect("query");
+        QueryRequest::new(offline_mock_config(server.uri()))
+            .body(QueryBody {
+                object_api_name: "custom_org_01".into(),
+                ..QueryBody::default()
+            })
+            .page_size(10)
+            .page_token("tok2")
+            .user_id_type("user_id")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

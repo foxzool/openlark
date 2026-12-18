@@ -206,3 +206,60 @@ mod tests {
         assert_eq!(body.get("page_token"), None);
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_wiki_node_search() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            SearchWikiRequest::new(config.clone())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            SearchWikiRequest::new(config.clone())
+                .query("q")
+                .page_size(0)
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            SearchWikiRequest::new(config)
+                .query("q")
+                .page_size(51)
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"^/open-apis/wiki/v2/nodes/search"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        SearchWikiRequest::new(config)
+            .query("测试")
+            .space_id("spc")
+            .node_id("node")
+            .page_size(10)
+            .page_token("tok")
+            .execute()
+            .await
+            .expect("search");
+    }
+}

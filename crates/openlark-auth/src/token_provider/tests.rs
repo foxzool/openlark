@@ -894,6 +894,23 @@ mod client_assertion_exchange {
         }
     }
 
+    async fn read_http_headers(socket: &mut tokio::net::TcpStream) -> bool {
+        let mut received = Vec::new();
+        let mut buf = [0_u8; 2048];
+        loop {
+            let n = tokio::io::AsyncReadExt::read(socket, &mut buf)
+                .await
+                .expect("read headers");
+            if n == 0 {
+                return false;
+            }
+            received.extend_from_slice(&buf[..n]);
+            if received.windows(4).any(|window| window == b"\r\n\r\n") {
+                return true;
+            }
+        }
+    }
+
     fn limited_config(
         uri: &str,
         provider: FixedAssertion,
@@ -1016,19 +1033,8 @@ mod client_assertion_exchange {
         let origin = format!("http://{}", listener.local_addr().expect("addr"));
         let server = tokio::spawn(async move {
             let (mut socket, _) = listener.accept().await.expect("accept");
-            let mut received = Vec::new();
-            let mut buf = [0_u8; 2048];
-            loop {
-                let n = tokio::io::AsyncReadExt::read(&mut socket, &mut buf)
-                    .await
-                    .expect("read headers");
-                if n == 0 {
-                    return;
-                }
-                received.extend_from_slice(&buf[..n]);
-                if received.windows(4).any(|window| window == b"\r\n\r\n") {
-                    break;
-                }
+            if !read_http_headers(&mut socket).await {
+                return;
             }
             let chunk = "x".repeat(128);
             let head = format!(
@@ -1075,6 +1081,38 @@ mod client_assertion_exchange {
             }
             other => panic!("应是 ResponseTooLarge，实际 {other:?}"),
         }
+    }
+
+    #[tokio::test]
+    async fn unit68_header_reader_returns_when_peer_closes_before_headers() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let origin = listener.local_addr().expect("addr");
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.expect("accept");
+            read_http_headers(&mut socket).await
+        });
+        let mut stream = tokio::net::TcpStream::connect(origin)
+            .await
+            .expect("connect");
+        tokio::io::AsyncWriteExt::shutdown(&mut stream)
+            .await
+            .expect("close before headers");
+        let saw_headers = server.await.expect("server");
+        assert!(!saw_headers);
+    }
+
+    #[test]
+    fn unit66_aud_of_uses_host_when_uri_has_no_port() {
+        assert_eq!(aud_of("http://example.com/oauth"), "example.com");
+    }
+
+    #[test]
+    fn unit66_error_chain_ignores_non_network_errors() {
+        let err = openlark_core::error::validation_error("field", "missing");
+        let text = error_chain(&err);
+        assert!(text.contains("missing"));
     }
 }
 
@@ -1219,4 +1257,86 @@ async fn user_token_without_refresh_seed_is_configuration_error() {
         msg.contains("user_access_token") || msg.contains("refresh"),
         "错误应指引配置 refresh token 或显式传入 user_access_token，got: {msg}"
     );
+}
+
+#[test]
+fn offline_forty_fourth_clone_provider() {
+    let provider = AuthTokenProvider::new(Config::builder().app_id("ci").app_secret("ci").build());
+    let cloned = provider.clone();
+    let _ = cloned;
+}
+
+#[tokio::test]
+async fn offline_forty_fourth_marketplace_tenant_requires_app_ticket() {
+    let provider = AuthTokenProvider::new(marketplace_config("http://127.0.0.1:9"));
+    let err = provider
+        .get_token(TokenRequest::tenant().tenant_key("tenant_44"))
+        .await
+        .expect_err("marketplace tenant token without app_ticket");
+    assert!(err.to_string().contains("app_ticket"));
+}
+
+#[derive(Debug)]
+struct OfflineFortyFourthAssertion;
+
+impl openlark_core::auth::ClientAssertionProvider for OfflineFortyFourthAssertion {
+    fn retrieve_assertion<'a>(
+        &'a self,
+        _aud: &'a str,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = openlark_core::SDKResult<String>> + Send + 'a>,
+    > {
+        Box::pin(async { Ok("assertion".to_string()) })
+    }
+}
+
+#[tokio::test]
+async fn offline_forty_fourth_client_assertion_rejects_custom_base() {
+    let config = Config::builder()
+        .app_id("cli_44")
+        .app_secret("secret")
+        .base_url("https://open.feishu.cn")
+        .oauth_base_url("not-a-url")
+        .client_assertion_provider(OfflineFortyFourthAssertion)
+        .build();
+    let err = AuthTokenProvider::new(config)
+        .get_token(TokenRequest::tenant())
+        .await
+        .expect_err("custom base url");
+    assert!(err.to_string().contains("oauth") || err.to_string().contains("base"));
+}
+
+#[tokio::test]
+async fn unit66_offline_assertion_returns_fixed_value() {
+    use openlark_core::auth::ClientAssertionProvider;
+    let value = OfflineFortyFourthAssertion
+        .retrieve_assertion("aud")
+        .await
+        .expect("assertion");
+    assert_eq!(value, "assertion");
+}
+
+#[tokio::test]
+async fn unit66_chunked_reader_returns_when_peer_closes() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let origin = listener.local_addr().expect("addr");
+    let server = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.expect("accept");
+        let mut buf = [0_u8; 16];
+        loop {
+            let n = tokio::io::AsyncReadExt::read(&mut socket, &mut buf)
+                .await
+                .expect("read");
+            if n == 0 {
+                return;
+            }
+        }
+    });
+    let stream = tokio::net::TcpStream::connect(origin)
+        .await
+        .expect("connect");
+    drop(stream);
+    server.await.expect("server");
 }

@@ -12,7 +12,6 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 use crate::approval::approval::v4::models::I18nResourceV4;
-use crate::common::api_utils::request_serialization_error;
 
 /// 发起人自选审批人节点（node_approver）
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -255,8 +254,7 @@ impl CreateInstanceRequestV4 {
         let api_endpoint = crate::common::api_endpoints::ApprovalApiV4::InstanceCreate;
         let mut request = ApiRequest::<CreateInstanceResponseV4>::post(api_endpoint.to_url());
 
-        let body_json = serde_json::to_value(&self.body)
-            .map_err(|e| request_serialization_error("创建审批实例", e))?;
+        let body_json = crate::common::serialize_request_body_as("创建审批实例", &self.body)?;
 
         request = request.body(body_json);
 
@@ -324,6 +322,112 @@ mod tests {
                 .unwrap()
                 .len(),
             1
+        );
+    }
+}
+
+#[cfg(test)]
+mod offline_sixth_unit {
+    use super::*;
+    use crate::approval::approval::v4::models::I18nResourceTextV4;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(uri: &str) -> Arc<Config> {
+        Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(uri)
+                .enable_token_cache(false)
+                .build(),
+        )
+    }
+
+    #[tokio::test]
+    async fn offline_create_instance_setters_and_options() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/approval/v4/instances"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "instance_code": "inst_1" }
+            })))
+            .mount(&server)
+            .await;
+        let created = CreateInstanceRequestV4::new(cfg(&server.uri()))
+            .approval_code("code")
+            .open_id("ou_1")
+            .department_id("dep")
+            .form("[]")
+            .node_approver_open_id_list(vec![NodeApproverV4 {
+                key: "n1".into(),
+                value: vec!["ou_2".into()],
+            }])
+            .node_cc_user_id_list(vec![NodeCcV4 {
+                key: "n2".into(),
+                value: vec!["u1".into()],
+            }])
+            .node_cc_open_id_list(vec![NodeCcV4 {
+                key: "n3".into(),
+                value: vec!["ou_3".into()],
+            }])
+            .uuid("uuid-1")
+            .allow_submit_again(true)
+            .cancel_bot_notification("1")
+            .forbid_revoke(false)
+            .i18n_resources(vec![I18nResourceV4 {
+                locale: "zh-CN".into(),
+                texts: vec![I18nResourceTextV4 {
+                    key: "@i18n@1".into(),
+                    value: "标题".into(),
+                }],
+                is_default: true,
+            }])
+            .title("@i18n@1")
+            .title_display_method(1)
+            .node_auto_approval_list(vec![NodeAutoApprovalV4 {
+                node_id_type: Some("CUSTOM".into()),
+                node_id: Some("node".into()),
+            }])
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("create instance");
+        assert_eq!(created.instance_code, "inst_1");
+        CreateInstanceRequestV4::new(cfg(&server.uri()))
+            .approval_code("code")
+            .user_id("u1")
+            .form("[]")
+            .execute()
+            .await
+            .expect("create execute");
+        let blank = cfg("http://127.0.0.1:9");
+        assert!(
+            CreateInstanceRequestV4::new(blank.clone())
+                .form("[]")
+                .user_id("u1")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            CreateInstanceRequestV4::new(blank.clone())
+                .approval_code("code")
+                .user_id("u1")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            CreateInstanceRequestV4::new(blank)
+                .approval_code("code")
+                .form("[]")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert_eq!(
+            CreateInstanceResponseV4::data_format(),
+            ResponseFormat::Data
         );
     }
 }

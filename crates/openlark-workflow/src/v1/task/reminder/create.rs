@@ -78,9 +78,7 @@ impl CreateTaskReminderRequestV1 {
             crate::common::api_endpoints::TaskApiV1::TaskReminderCreate(self.task_id.clone());
         let mut request = ApiRequest::<CreateTaskReminderResponseV1>::post(api_endpoint.to_url());
 
-        let body_json = serde_json::to_value(&self.body).map_err(|e| {
-            openlark_core::error::validation_error("序列化请求体失败", e.to_string().as_str())
-        })?;
+        let body_json = crate::common::serialize_request_body(&self.body)?;
 
         request = request.body(body_json);
 
@@ -139,6 +137,48 @@ mod tests {
         assert_eq!(
             endpoint.to_url(),
             "/open-apis/task/v1/tasks/task_123/reminders"
+        );
+    }
+}
+
+#[cfg(test)]
+mod offline_twenty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_task_reminder_create() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/task/v1/tasks/task_123/reminders"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "reminder": { "id": "r1", "relative_fire_minute": 30 } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        CreateTaskReminderRequestV1::new(config.clone(), "task_123")
+            .relative_fire_minute(30)
+            .execute()
+            .await
+            .expect("create");
+        CreateTaskReminderRequestV1::new(config, "task_123")
+            .relative_fire_minute(15)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("create options");
+        assert_eq!(
+            CreateTaskReminderResponseV1::data_format(),
+            ResponseFormat::Data
         );
     }
 }

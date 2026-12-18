@@ -75,3 +75,38 @@ mod tests {
         let _ = request;
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_eighth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_room_create() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/vc/v1/rooms"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "room_id": "room1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let body = serde_json::json!({ "name": "会议室" });
+        CreateRoomRequest::new(config.clone())
+            .execute(body.clone())
+            .await
+            .expect("create");
+        CreateRoomRequest::new(config)
+            .execute_with_options(body, RequestOption::default())
+            .await
+            .expect("options");
+        assert_eq!(CreateRoomResponse::data_format(), ResponseFormat::Data);
+    }
+}

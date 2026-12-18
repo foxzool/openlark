@@ -70,19 +70,24 @@ impl UploadFileRequest {
             ));
         }
         // 文档：图片格式仅支持 icon、bmp、gif、png、jpeg、webp
-        if let Some(ext) = self.name.rsplit('.').next() {
-            let ext = ext.to_ascii_lowercase();
-            let allowed = ["icon", "ico", "bmp", "gif", "png", "jpeg", "jpg", "webp"];
-            if !allowed.contains(&ext.as_str()) {
-                return Err(openlark_core::error::validation_error(
-                    "name",
-                    "文件格式仅支持 icon/bmp/gif/png/jpeg/webp",
-                ));
-            }
-        } else {
+        // `rsplit('.').next()` 对无点文件名仍返回 Some(整串)，须先显式检查扩展名分隔符。
+        if !self.name.contains('.') {
             return Err(openlark_core::error::validation_error(
                 "name",
                 "name 必须包含文件扩展名",
+            ));
+        }
+        let ext = self
+            .name
+            .rsplit('.')
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let allowed = ["icon", "ico", "bmp", "gif", "png", "jpeg", "jpg", "webp"];
+        if !allowed.contains(&ext.as_str()) {
+            return Err(openlark_core::error::validation_error(
+                "name",
+                "文件格式仅支持 icon/bmp/gif/png/jpeg/webp",
             ));
         }
         // 文档：大小在 3KB-10MB
@@ -160,5 +165,83 @@ mod tests {
             let request = UploadFileRequest::new(config, name, file_data);
             assert_eq!(request.name, name);
         }
+    }
+}
+
+#[cfg(test)]
+mod offline_thirteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_baike_upload_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/baike/v1/files/upload"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "file_token": "tok" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        UploadFileRequest::new(config.clone(), "icon.png", vec![1u8; 4 * 1024])
+            .execute()
+            .await
+            .expect("upload");
+        UploadFileRequest::new(config, "icon.png", vec![1u8; 4 * 1024])
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("upload options");
+        let blank = Config::builder().app_id("a").app_secret("b").build();
+        assert!(
+            UploadFileRequest::new(blank.clone(), " ", vec![1u8; 4 * 1024])
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            UploadFileRequest::new(blank.clone(), "icon.png", Vec::new())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            UploadFileRequest::new(blank.clone(), "a".repeat(101) + ".png", vec![1u8; 4 * 1024])
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            UploadFileRequest::new(blank.clone(), "note.txt", vec![1u8; 4 * 1024])
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            UploadFileRequest::new(blank.clone(), "noext", vec![1u8; 4 * 1024])
+                .execute()
+                .await
+                .is_err(),
+            "name without extension must fail"
+        );
+        assert!(
+            UploadFileRequest::new(blank.clone(), "icon.png", vec![1u8; 1024])
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            UploadFileRequest::new(blank, "icon.png", vec![1u8; 10 * 1024 * 1024 + 1])
+                .execute()
+                .await
+                .is_err(),
+            "over 10MB should fail size validation"
+        );
     }
 }

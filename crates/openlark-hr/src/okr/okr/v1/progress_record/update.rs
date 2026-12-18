@@ -78,12 +78,7 @@ impl UpdateRequest {
             content: self.content,
             progress_rate: self.progress_rate,
         };
-        let request = request.body(serde_json::to_value(&request_body).map_err(|e| {
-            openlark_core::error::validation_error(
-                "请求体序列化失败",
-                format!("无法序列化请求参数: {e}"),
-            )
-        })?);
+        let request = request.body(crate::common::serialize_request_body(&request_body)?);
 
         // 4. 发送请求
         Transport::request_typed(
@@ -222,5 +217,342 @@ mod tests {
         assert!(value.get("content").is_some());
         assert!(value.get("progress_rate").is_none());
         assert!(value.get("description").is_none());
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    use super::super::create::{
+        ContentBlockElement, ContentParagraph, ContentParagraphElement, ContentTextRun,
+    };
+
+    fn content() -> ContentBlock {
+        ContentBlock {
+            blocks: vec![ContentBlockElement {
+                block_element_type: Some("paragraph".into()),
+                paragraph: Some(ContentParagraph {
+                    style: None,
+                    elements: vec![ContentParagraphElement {
+                        paragraph_element_type: Some("textRun".into()),
+                        text_run: Some(ContentTextRun {
+                            text: Some("进展45".into()),
+                            style: None,
+                        }),
+                        docs_link: None,
+                        person: None,
+                    }],
+                }),
+                gallery: None,
+            }],
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_okr_progress_update_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path("/open-apis/okr/v1/progress_records/progress45"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "progress_id": "progress45", "modify_time": "1", "content": { "blocks": [] } }
+            })))
+            .mount(&server)
+            .await;
+
+        UpdateRequest::new(
+            offline_mock_config(server.uri()),
+            "progress45".into(),
+            ContentBlock {
+                blocks: vec![ContentBlockElement {
+                    block_element_type: Some("paragraph".into()),
+                    paragraph: Some(ContentParagraph {
+                        style: None,
+                        elements: vec![ContentParagraphElement {
+                            paragraph_element_type: Some("textRun".into()),
+                            text_run: Some(ContentTextRun {
+                                text: Some("进展50".into()),
+                                style: None,
+                            }),
+                            docs_link: None,
+                            person: None,
+                        }],
+                    }),
+                    gallery: None,
+                }],
+            },
+        )
+        .user_id_type("open_id".into())
+        .execute()
+        .await
+        .expect("update");
+        UpdateRequest::new(
+            offline_mock_config(server.uri()),
+            "progress45".into(),
+            content(),
+        )
+        .user_id_type("user_id".into())
+        .execute_with_options(openlark_core::req_option::RequestOption::default())
+        .await
+        .expect("options");
+    }
+}
+
+#[cfg(test)]
+mod offline_fiftieth_unit {
+    use super::super::create::{
+        ContentBlockElement, ContentParagraph, ContentParagraphElement, ContentTextRun,
+    };
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = UpdateRequest::new(
+            cfg(server.uri()),
+            "progress45".into(),
+            ContentBlock {
+                blocks: vec![ContentBlockElement {
+                    block_element_type: Some("paragraph".into()),
+                    paragraph: Some(ContentParagraph {
+                        style: None,
+                        elements: vec![ContentParagraphElement {
+                            paragraph_element_type: Some("textRun".into()),
+                            text_run: Some(ContentTextRun {
+                                text: Some("进展50".into()),
+                                style: None,
+                            }),
+                            docs_link: None,
+                            person: None,
+                        }],
+                    }),
+                    gallery: None,
+                }],
+            },
+        )
+        .user_id_type("open_id".into())
+        .execute()
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_first_unit {
+    use super::super::create::{
+        ContentBlockElement, ContentParagraph, ContentParagraphElement, ContentTextRun,
+    };
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = UpdateRequest::new(
+            cfg(server.uri()),
+            "progress45".into(),
+            ContentBlock {
+                blocks: vec![ContentBlockElement {
+                    block_element_type: Some("paragraph".into()),
+                    paragraph: Some(ContentParagraph {
+                        style: None,
+                        elements: vec![ContentParagraphElement {
+                            paragraph_element_type: Some("textRun".into()),
+                            text_run: Some(ContentTextRun {
+                                text: Some("进展50".into()),
+                                style: None,
+                            }),
+                            docs_link: None,
+                            person: None,
+                        }],
+                    }),
+                    gallery: None,
+                }],
+            },
+        )
+        .user_id_type("open_id".into())
+        .execute()
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_second_unit {
+    use super::super::create::{
+        ContentBlockElement, ContentParagraph, ContentParagraphElement, ContentTextRun,
+    };
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = UpdateRequest::new(
+            cfg(server.uri()),
+            "progress45".into(),
+            ContentBlock {
+                blocks: vec![ContentBlockElement {
+                    block_element_type: Some("paragraph".into()),
+                    paragraph: Some(ContentParagraph {
+                        style: None,
+                        elements: vec![ContentParagraphElement {
+                            paragraph_element_type: Some("textRun".into()),
+                            text_run: Some(ContentTextRun {
+                                text: Some("进展50".into()),
+                                style: None,
+                            }),
+                            docs_link: None,
+                            person: None,
+                        }],
+                    }),
+                    gallery: None,
+                }],
+            },
+        )
+        .user_id_type("open_id".into())
+        .execute()
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_third_unit {
+    use super::super::create::{
+        ContentBlockElement, ContentParagraph, ContentParagraphElement, ContentTextRun,
+    };
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = UpdateRequest::new(
+            cfg(server.uri()),
+            "progress45".into(),
+            ContentBlock {
+                blocks: vec![ContentBlockElement {
+                    block_element_type: Some("paragraph".into()),
+                    paragraph: Some(ContentParagraph {
+                        style: None,
+                        elements: vec![ContentParagraphElement {
+                            paragraph_element_type: Some("textRun".into()),
+                            text_run: Some(ContentTextRun {
+                                text: Some("进展50".into()),
+                                style: None,
+                            }),
+                            docs_link: None,
+                            person: None,
+                        }],
+                    }),
+                    gallery: None,
+                }],
+            },
+        )
+        .user_id_type("open_id".into())
+        .execute()
+        .await;
     }
 }

@@ -165,3 +165,54 @@ mod tests {
         assert!(err.to_string().contains("尚未接入"));
     }
 }
+
+#[cfg(test)]
+mod offline_eleventh_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn offline_admin_users_stub_builders_and_options() {
+        let config = Arc::new(PlatformConfig::default());
+        let api = UsersApi::new(config);
+        assert!(
+            api.list()
+                .page_size(10)
+                .execute_with_options(RequestOption::default())
+                .await
+                .expect_err("list stub")
+                .to_string()
+                .contains("尚未接入")
+        );
+        assert!(
+            api.disable()
+                .user_id("ou_1")
+                .execute()
+                .await
+                .expect_err("disable stub")
+                .to_string()
+                .contains("尚未接入")
+        );
+        assert!(
+            api.disable()
+                .user_id("ou_1")
+                .execute_with_options(RequestOption::default())
+                .await
+                .is_err()
+        );
+        assert!(
+            api.enable()
+                .user_id("ou_1")
+                .execute()
+                .await
+                .expect_err("enable stub")
+                .to_string()
+                .contains("尚未接入")
+        );
+        assert!(
+            api.enable()
+                .execute_with_options(RequestOption::default())
+                .await
+                .is_err()
+        );
+    }
+}

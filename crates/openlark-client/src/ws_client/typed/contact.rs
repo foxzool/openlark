@@ -1504,17 +1504,64 @@ mod tests {
                 Ok(())
             }
         }
-        let err = EventDispatcherHandler::builder()
+        assert!(crate::ws_client::EventHandler::handle(&Noop, b"{}").is_ok());
+        let handler = EventDispatcherHandler::builder()
             .register_contact_user_created_v3(|_event: ContactUserCreatedV3| Ok(()))
             .expect("first")
+            .build();
+        handler
+            .do_without_validation(USER_CREATED_FIXTURE.as_bytes())
+            .expect("dispatch user");
+        let on_user = |_event: ContactUserCreatedV3| Ok(());
+        on_user(serde_json::from_str(USER_CREATED_FIXTURE).expect("user")).expect("user closure");
+        let err = EventDispatcherHandler::builder()
+            .register_contact_user_created_v3(on_user)
+            .expect("first again")
             .register_raw("contact.user.created_v3", Noop)
             .expect_err("dup typed-then-raw");
         assert!(err.contains("already registered"));
+        let handler = EventDispatcherHandler::builder()
+            .register_contact_scope_updated_v3(|_event: ContactScopeUpdatedV3| Ok(()))
+            .expect("scope register")
+            .build();
+        handler
+            .do_without_validation(SCOPE_UPDATED_FIXTURE.as_bytes())
+            .expect("dispatch scope");
         let err = EventDispatcherHandler::builder()
             .register_raw("contact.scope.updated_v3", Noop)
             .expect("raw first")
-            .register_contact_scope_updated_v3(|_event: ContactScopeUpdatedV3| Ok(()))
+            .register_contact_scope_updated_v3({
+                let on_scope = |_event: ContactScopeUpdatedV3| Ok(());
+                on_scope(serde_json::from_str(SCOPE_UPDATED_FIXTURE).expect("scope"))
+                    .expect("scope closure");
+                on_scope
+            })
             .expect_err("dup raw-then-typed");
         assert!(err.contains("already registered"));
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+    use crate::ws_client::{EventDispatcherHandler, EventHandler};
+
+    struct Noop;
+    impl EventHandler for Noop {
+        fn handle(&self, _payload: &[u8]) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn typed_handler_and_duplicate_closures_run() {
+        assert!(Noop.handle(b"{}").is_ok());
+        let handler = EventDispatcherHandler::builder()
+            .register_contact_user_created_v3(|_event: ContactUserCreatedV3| Ok(()))
+            .expect("register")
+            .build();
+        handler
+            .do_without_validation(r#"{"schema":"2.0","header":{"event_id":"c1","event_type":"contact.user.created_v3","token":"t","app_id":"cli_x","tenant_key":"tk"},"event":{"object":{"open_id":"on_new"}}}"#.as_bytes())
+            .expect("dispatch");
     }
 }

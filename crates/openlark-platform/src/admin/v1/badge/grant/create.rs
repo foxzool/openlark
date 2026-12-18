@@ -265,3 +265,80 @@ mod tests {
         assert!(value.get("group_ids").is_none());
     }
 }
+
+#[cfg(test)]
+mod offline_twelfth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn configured(config: Config) -> CreateBadgeGrantRequestBuilder {
+        CreateBadgeGrantRequestBuilder::new(config)
+            .badge_id("m_badge")
+            .name("授予名单")
+            .grant_type(0)
+            .time_zone("Asia/Shanghai")
+            .rule_detail(BadgeGrantRuleDetail {
+                effective_time: Some("1649606400".into()),
+                expiration_time: Some("0".into()),
+                anniversary: None,
+                effective_period: None,
+            })
+    }
+
+    #[tokio::test]
+    async fn offline_create_badge_grant_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/admin/v1/badges/m_badge/grants"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": {
+                    "grant_id": "g1",
+                    "badge_id": "m_badge",
+                    "user_ids": ["u1"],
+                    "create_time": "1"
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        configured(config.clone())
+            .is_grant_all(false)
+            .user_ids(vec!["u1".into()])
+            .department_ids(vec!["d1".into()])
+            .group_ids(vec!["g1".into()])
+            .execute()
+            .await
+            .expect("grant");
+        configured(config)
+            .is_grant_all(true)
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("grant all");
+        let blank = Config::builder().app_id("a").app_secret("b").build();
+        assert!(
+            CreateBadgeGrantRequestBuilder::new(blank.clone())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            configured(blank.clone())
+                .is_grant_all(false)
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(configured(blank).name(" ").execute().await.is_err());
+        assert_eq!(
+            CreateBadgeGrantResponse::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

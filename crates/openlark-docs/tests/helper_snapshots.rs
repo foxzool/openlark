@@ -66,3 +66,14 @@ fn docs_bitable_query_debug_snapshot() {
 
     assert_snapshot!("docs_bitable_query_debug", format!("{query:#?}"));
 }
+
+#[test]
+fn unit128_helper_snapshots_cover_open_range_and_empty_paths() {
+    let open = DriveDownloadRange::from_start(2048);
+    assert_eq!(open.to_header_value(), "bytes=2048-");
+    let single = SheetRange::from_range_expr("sheet_001", "B2").expect("single");
+    assert_eq!(single.range_expr(), "B2");
+    assert!(SheetRange::from_range_expr("sheet_001", "").is_err());
+    assert!(WikiNodePath::parse("").is_err());
+    assert!(WikiNodePath::parse("a//b").is_err());
+}

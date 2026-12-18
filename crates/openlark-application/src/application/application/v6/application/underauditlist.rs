@@ -155,3 +155,57 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_sixth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> std::sync::Arc<Config> {
+        std::sync::Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(base)
+                .enable_token_cache(false)
+                .build(),
+        )
+    }
+
+    #[tokio::test]
+    async fn offline_underauditlist_remaining() {
+        let blank = std::sync::Arc::new(Config::builder().app_id("ci").app_secret("ci").build());
+        assert!(
+            GetApplicationUnderauditlistRequest::new(blank)
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path(
+                "/open-apis/application/v6/applications/underauditlist",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "data": { "items": [] } }
+            })))
+            .mount(&server)
+            .await;
+        GetApplicationUnderauditlistRequest::new(offline_mock_config(server.uri()))
+            .lang("zh_cn")
+            .page_token("page46")
+            .page_size(10)
+            .user_id_type("open_id")
+            .execute()
+            .await
+            .expect("list");
+        GetApplicationUnderauditlistRequest::new(offline_mock_config(server.uri()))
+            .lang("en_us")
+            .page_token("page46")
+            .user_id_type("user_id")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

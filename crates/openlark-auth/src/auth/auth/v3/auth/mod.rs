@@ -67,3 +67,17 @@ impl AuthServiceV3 {
         AppTicketResendRequestBuilder::new(self.config.clone())
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+
+    #[test]
+    fn offline_auth_v3_accessors() {
+        let service = AuthServiceV3::new(Config::builder().app_id("ci").app_secret("ci").build());
+        let _ = service.app_access_token_internal();
+        let _ = service.tenant_access_token();
+        let _ = service.tenant_access_token_internal();
+        let _ = service.app_ticket_resend();
+    }
+}

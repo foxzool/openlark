@@ -152,3 +152,55 @@ mod tests {
         assert_eq!(request.page_size, Some(20));
     }
 }
+
+#[cfg(test)]
+mod offline_seventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_list_comments_filters_and_options() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/task/v2/comments"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "has_more": false, "items": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        ListCommentsRequest::new(config.clone(), "task_1".into())
+            .page_size(10)
+            .page_token("tok")
+            .resource_type("task")
+            .resource_id("task_1")
+            .direction("asc")
+            .user_id_type("open_id")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("list comments");
+        ListCommentsRequest::new(config, "task_1".into())
+            .execute()
+            .await
+            .expect("list execute");
+        assert!(
+            ListCommentsRequest::new(
+                Arc::new(Config::builder().app_id("a").app_secret("b").build()),
+                " ".into(),
+            )
+            .execute()
+            .await
+            .is_err()
+        );
+        assert_eq!(ListCommentsResponse::data_format(), ResponseFormat::Data);
+    }
+}

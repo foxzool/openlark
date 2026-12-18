@@ -129,3 +129,104 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_sixty_fourth_unit {
+    use super::*;
+
+    #[test]
+    fn unit64_countdown_action_labels() {
+        assert_eq!(BotCountdownAction::Prolong.as_str(), "prolong");
+        assert_eq!(BotCountdownAction::EndInAdvance.as_str(), "end_in_advance");
+        assert_eq!(BotCountdownAction::CloseWindow.as_str(), "close_window");
+    }
+}
+
+#[cfg(test)]
+mod offline_seventy_third_unit {
+    use super::*;
+
+    #[test]
+    fn unit73_countdown_set_label_and_valid_body() {
+        assert_eq!(BotCountdownAction::Set.as_str(), "set");
+        validate_countdown_body(&BotCountdownBody {
+            meeting_id: "om_unit73".to_string(),
+            action: "set".to_string(),
+            duration: Some("5".to_string()),
+            need_play_audio_at_end: None,
+            reminder_before_end: None,
+        })
+        .expect("valid set body");
+    }
+}
+
+#[cfg(test)]
+mod unit85_countdown_close_window {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit85_countdown_close_window() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/vc/v1/bots/countdown"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let _decoded = BotCountdownRequest::new(config)
+            .execute(BotCountdownBody {
+                meeting_id: "om085".to_string(),
+                action: BotCountdownAction::CloseWindow.as_str().to_string(),
+                duration: None,
+                need_play_audio_at_end: None,
+                reminder_before_end: None,
+            })
+            .await
+            .expect("countdown close_window");
+        let received = server.received_requests().await.unwrap_or_default();
+        let sent: serde_json::Value =
+            serde_json::from_slice(&received[0].body).expect("request body");
+        assert_eq!(sent["meeting_id"], "om085");
+        assert_eq!(sent["action"], "close_window");
+        assert!(sent.get("duration").is_none(), "{sent}");
+    }
+}
+
+#[cfg(test)]
+mod offline_unit118_countdown_duration {
+    use super::*;
+
+    #[test]
+    fn unit118_set_requires_duration() {
+        let err = validate_countdown_body(&BotCountdownBody {
+            meeting_id: "om_u118".to_string(),
+            action: "set".to_string(),
+            duration: None,
+            need_play_audio_at_end: None,
+            reminder_before_end: None,
+        })
+        .expect_err("set without duration");
+        assert!(err.to_string().contains("duration"), "{err}");
+
+        let err = validate_countdown_body(&BotCountdownBody {
+            meeting_id: "om_u118".to_string(),
+            action: "prolong".to_string(),
+            duration: Some("  ".to_string()),
+            need_play_audio_at_end: None,
+            reminder_before_end: None,
+        })
+        .expect_err("prolong blank duration");
+        assert!(err.to_string().contains("duration"), "{err}");
+    }
+}

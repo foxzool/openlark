@@ -23,3 +23,7 @@ pub mod types {
     /// 邮箱地址
     pub type EmailAddress = String;
 }
+
+pub(crate) mod serialize_body;
+#[cfg(feature = "v1")]
+pub(crate) use serialize_body::serialize_request_body;

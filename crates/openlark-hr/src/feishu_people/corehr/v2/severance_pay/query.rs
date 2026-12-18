@@ -345,3 +345,137 @@ mod tests {
         assert_eq!(item.reason_chain.unwrap(), vec!["voluntary".to_string()]);
     }
 }
+
+#[cfg(test)]
+mod offline_fifteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_severance_pay_query_filters_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v2/severance_pays/query"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "items": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        QueryRequest::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        )
+        .page_size(10)
+        .page_token("tok")
+        .user_id_type("people_corehr_id")
+        .department_id_type("people_corehr_department_id")
+        .severance_pay_ids(vec!["sp1".into()])
+        .calculate_statuses(vec!["done".into()])
+        .apply_initiating_time_start("1")
+        .apply_initiating_time_end("2")
+        .offboarding_date_start("2024-01-01")
+        .offboarding_date_end("2024-02-01")
+        .select_fields(vec!["status".into()])
+        .execute_with_options(
+            RequestOption::builder()
+                .tenant_access_token("test-tenant-token")
+                .build(),
+        )
+        .await
+        .expect("query execute");
+        let blank = Config::builder().app_id("a").app_secret("b").build();
+        assert!(
+            QueryRequest::new(blank.clone())
+                .page_size(0)
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            QueryRequest::new(blank.clone())
+                .page_size(101)
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            QueryRequest::new(blank)
+                .page_size(10)
+                .employment_ids(vec!["e".into(); 101])
+                .execute()
+                .await
+                .is_err()
+        );
+        assert_eq!(QueryResponse::data_format(), ResponseFormat::Data);
+    }
+}
+
+#[cfg(test)]
+mod offline_sixty_sixth_unit {
+    use super::*;
+
+    fn cfg() -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit66_query_rejects_optional_fields_that_fail_validation() {
+        let too_many = vec!["id".to_string(); 101];
+        let pay_ids = QueryRequest::new(cfg())
+            .page_size(10)
+            .severance_pay_ids(too_many.clone())
+            .execute()
+            .await
+            .expect_err("severance_pay_ids");
+        assert!(pay_ids.to_string().contains("severance_pay_ids"));
+
+        let statuses = QueryRequest::new(cfg())
+            .page_size(10)
+            .statuses(too_many.clone())
+            .execute()
+            .await
+            .expect_err("statuses");
+        assert!(statuses.to_string().contains("statuses"));
+
+        let calc = QueryRequest::new(cfg())
+            .page_size(10)
+            .calculate_statuses(too_many)
+            .execute()
+            .await
+            .expect_err("calculate_statuses");
+        assert!(calc.to_string().contains("calculate_statuses"));
+
+        let start = QueryRequest::new(cfg())
+            .page_size(10)
+            .apply_initiating_time_start(" ")
+            .execute()
+            .await
+            .expect_err("blank start");
+        assert!(start.to_string().contains("apply_initiating_time_start"));
+
+        let end = QueryRequest::new(cfg())
+            .page_size(10)
+            .apply_initiating_time_end(" ")
+            .execute()
+            .await
+            .expect_err("blank end");
+        assert!(end.to_string().contains("apply_initiating_time_end"));
+
+        let fields = QueryRequest::new(cfg())
+            .page_size(10)
+            .select_fields(vec!["f".to_string(); 1001])
+            .execute()
+            .await
+            .expect_err("select_fields");
+        assert!(fields.to_string().contains("select_fields"));
+    }
+}

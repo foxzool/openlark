@@ -359,6 +359,9 @@ mod tests {
         test_roundtrip(&UserIdType::OpenId);
         test_roundtrip(&UserIdType::UnionId);
         test_roundtrip(&UserIdType::UserId);
+        assert_eq!(UserIdType::OpenId.as_str(), "open_id");
+        assert_eq!(UserIdType::UnionId.as_str(), "union_id");
+        assert_eq!(UserIdType::UserId.as_str(), "user_id");
     }
 
     #[test]

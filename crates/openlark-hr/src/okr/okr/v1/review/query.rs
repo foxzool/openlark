@@ -178,6 +178,7 @@ mod tests {
             vec!["ou_1".to_string()],
             vec!["period_1".to_string()],
         )
+        .user_id_type("open_id".to_string())
         .execute()
         .await
         .expect("okr_v1_review_query 应成功");
@@ -208,5 +209,47 @@ mod tests {
             query.contains("period_ids=period_1"),
             "缺 period_ids: {query}"
         );
+    }
+}
+
+#[cfg(test)]
+mod unit84_review_query_without_user_id_type {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit84_review_query_without_user_id_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/okr/v1/reviews/query"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "review_list": [{ "user_id": { "open_id": "ou_084" }, "review_period_list": [] }] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let data = QueryRequest::new(config, vec!["ou_084".into()], vec!["period_084".into()])
+            .execute()
+            .await
+            .expect("review query without user_id_type");
+        assert_eq!(
+            data.review_list[0]
+                .user_id
+                .as_ref()
+                .and_then(|u| u.open_id.as_deref()),
+            Some("ou_084")
+        );
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(query.contains("user_ids=ou_084"), "{query}");
+        assert!(!query.contains("user_id_type="), "{query}");
     }
 }

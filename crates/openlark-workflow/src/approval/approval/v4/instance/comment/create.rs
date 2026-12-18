@@ -11,8 +11,6 @@ use openlark_core::{
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-use crate::common::api_utils::request_serialization_error;
-
 /// 评论中艾特人信息（comment_at_info）
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct CommentAtInfoV4 {
@@ -133,8 +131,7 @@ impl CreateInstanceCommentRequestV4 {
         let mut request =
             ApiRequest::<CreateInstanceCommentResponseV4>::post(api_endpoint.to_url());
 
-        let body_json = serde_json::to_value(&self.body)
-            .map_err(|e| request_serialization_error("创建评论", e))?;
+        let body_json = crate::common::serialize_request_body_as("创建评论", &self.body)?;
 
         request = request.body(body_json);
 
@@ -197,5 +194,70 @@ mod tests {
             Some("7081516627711524883")
         );
         assert_eq!(request.body.disable_bot, Some(false));
+    }
+}
+
+#[cfg(test)]
+mod offline_sixteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn ready(config: Arc<Config>) -> CreateInstanceCommentRequestV4 {
+        CreateInstanceCommentRequestV4::new(config, "ins_1")
+            .content("{\"text\":\"hello\"}")
+            .at_info_list(vec![CommentAtInfoV4 {
+                user_id: "ou".to_string(),
+                name: "n".to_string(),
+                offset: "0".to_string(),
+            }])
+            .comment_id("c0")
+            .extra("{}")
+    }
+
+    #[tokio::test]
+    async fn offline_instance_comment_create_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/approval/v4/instances/ins_1/comments"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "comment_id": "c1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        ready(config.clone())
+            .execute()
+            .await
+            .expect("create comment");
+        ready(config)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("create comment options");
+        let blank = Arc::new(Config::builder().app_id("a").app_secret("b").build());
+        assert!(
+            CreateInstanceCommentRequestV4::new(blank.clone(), " ")
+                .content("hi")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            CreateInstanceCommentRequestV4::new(blank, "ins_1")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert_eq!(
+            CreateInstanceCommentResponseV4::data_format(),
+            ResponseFormat::Data
+        );
     }
 }

@@ -168,3 +168,57 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_sixth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn config(base: String) -> Arc<Config> {
+        Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(base)
+                .enable_token_cache(false)
+                .build(),
+        )
+    }
+
+    #[tokio::test]
+    async fn offline_agent_schedules_delete() {
+        let server = MockServer::start().await;
+        Mock::given(method("DELETE"))
+            .and(path("/open-apis/helpdesk/v1/agents/a1/schedules"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "data": { "success": true, "content": "ok" } }
+            })))
+            .mount(&server)
+            .await;
+        let cfg = config(server.uri());
+        DeleteAgentScheduleRequest::new(cfg.clone(), "a1".to_string())
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("request options");
+        DeleteAgentScheduleRequestBuilder::new(cfg.clone(), "a1".to_string())
+            .execute()
+            .await
+            .expect("builder");
+        DeleteAgentScheduleRequestBuilder::new(cfg.clone(), "a1".to_string())
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("builder options");
+        delete_agent_schedule(cfg.as_ref(), "a1".to_string())
+            .await
+            .expect("helper");
+        delete_agent_schedule_with_options(
+            cfg.as_ref(),
+            "a1".to_string(),
+            RequestOption::default(),
+        )
+        .await
+        .expect("helper options");
+    }
+}

@@ -206,3 +206,23 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn version_create_rejects_long_name_and_bad_type() {
+        let long = "n".repeat(1025);
+        let name_err = CreateFileVersionRequest::new(Config::default(), "ftk48", long, "docx")
+            .execute()
+            .await
+            .expect_err("long name");
+        assert!(name_err.to_string().contains("name"));
+        let type_err = CreateFileVersionRequest::new(Config::default(), "ftk48", "v1", "bitable")
+            .execute()
+            .await
+            .expect_err("bad type");
+        assert!(type_err.to_string().contains("obj_type"));
+    }
+}

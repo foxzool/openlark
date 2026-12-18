@@ -131,4 +131,11 @@ mod tests {
         let section = Section::new(config);
         let _request = section.list();
     }
+
+    #[test]
+    fn test_section_tasks() {
+        let config = create_test_config();
+        let section = Section::new(config);
+        let _request = section.tasks("section_456");
+    }
 }

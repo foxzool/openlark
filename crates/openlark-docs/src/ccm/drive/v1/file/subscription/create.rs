@@ -218,3 +218,65 @@ mod tests {
         assert!(request3.file_type.is_empty());
     }
 }
+
+#[cfg(test)]
+mod offline_ninth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_create_file_subscription_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/drive/v1/files/file_token/subscriptions"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": {
+                    "subscription_id": "sub_1",
+                    "subscription_type": "comment_update",
+                    "is_subcribe": true,
+                    "file_type": "docx"
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let created = create_file_subscription(
+            CreateFileSubscriptionRequest::new("file_token", "comment_update", "docx")
+                .subscription_id("sub_1")
+                .is_subcribe(true),
+            &config,
+            None,
+        )
+        .await
+        .expect("create");
+        assert_eq!(created.subscription_id.as_deref(), Some("sub_1"));
+        create_file_subscription(
+            CreateFileSubscriptionRequest::new("file_token", "comment_update", "doc"),
+            &config,
+            Some(openlark_core::req_option::RequestOption::default()),
+        )
+        .await
+        .expect("create options");
+        let blank = Config::builder().app_id("a").app_secret("b").build();
+        for request in [
+            CreateFileSubscriptionRequest::new(" ", "comment_update", "docx"),
+            CreateFileSubscriptionRequest::new("tok", " ", "docx"),
+            CreateFileSubscriptionRequest::new("tok", "other", "docx"),
+            CreateFileSubscriptionRequest::new("tok", "comment_update", " "),
+            CreateFileSubscriptionRequest::new("tok", "comment_update", "sheet"),
+        ] {
+            assert!(
+                create_file_subscription(request, &blank, None)
+                    .await
+                    .is_err()
+            );
+        }
+    }
+}

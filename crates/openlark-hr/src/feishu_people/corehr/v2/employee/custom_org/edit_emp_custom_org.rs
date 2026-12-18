@@ -53,3 +53,39 @@ mod tests {
         let _request = EmployeeCustomOrgEditEmpCustomOrgRequest::new(config);
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_custom_org_edit() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v2/custom_org/edit_emp_custom_org"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "ok": true }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let body = serde_json::json!({ "employment_id": "e1" });
+        EmployeeCustomOrgEditEmpCustomOrgRequest::new(config.clone())
+            .execute(body.clone())
+            .await
+            .expect("edit");
+        EmployeeCustomOrgEditEmpCustomOrgRequest::new(config)
+            .execute_with_options(body, RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

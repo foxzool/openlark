@@ -43,3 +43,45 @@ impl ListSparkAppsRequest {
         Transport::request_typed(req, &self.config, Some(option), "批量获取妙搭应用").await
     }
 }
+
+#[cfg(test)]
+mod offline_forty_first_unit {
+    use super::*;
+    use std::sync::Arc;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_arc_mock(base: String) -> Arc<Config> {
+        Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(base)
+                .enable_token_cache(false)
+                .build(),
+        )
+    }
+
+    #[tokio::test]
+    async fn offline_spark_list() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/spark/v1/apps"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "ok": true }
+            })))
+            .mount(&server)
+            .await;
+
+        ListSparkAppsRequest::new(offline_arc_mock(server.uri()))
+            .query_param("page_size", "10")
+            .execute()
+            .await
+            .expect("list");
+        ListSparkAppsRequest::new(offline_arc_mock(server.uri()))
+            .query_param("page_token", "tok")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

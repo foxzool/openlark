@@ -132,3 +132,66 @@ mod tests {
         assert_eq!(json["resource_id"], "tasklist_123");
     }
 }
+
+#[cfg(test)]
+mod offline_seventeenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_section_create_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/task/v2/sections"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": {
+                    "section_guid": "sec",
+                    "summary": "分组",
+                    "created_at": "1",
+                    "updated_at": "1"
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        CreateSectionRequest::new(config.clone())
+            .name("分组")
+            .resource_type("tasklist")
+            .resource_id("tl")
+            .insert_before("prev")
+            .execute()
+            .await
+            .expect("create");
+        CreateSectionRequest::new(config)
+            .name("分组")
+            .insert_after("next")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("create options");
+        let blank = Arc::new(Config::builder().app_id("a").app_secret("b").build());
+        assert!(
+            CreateSectionRequest::new(blank.clone())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            CreateSectionRequest::new(blank)
+                .name("分组")
+                .resource_type(" ")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert_eq!(CreateSectionResponse::data_format(), ResponseFormat::Data);
+    }
+}

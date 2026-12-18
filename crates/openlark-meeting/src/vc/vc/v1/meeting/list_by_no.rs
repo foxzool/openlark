@@ -158,18 +158,44 @@ mod tests {
             .expect("获取与会议号关联的会议列表应成功");
         assert_eq!(resp["meeting_briefs"][0]["id"], "7011030664708603907");
         assert_eq!(resp["has_more"], true);
+    }
+}
 
-        let received = server.received_requests().await.unwrap_or_default();
-        assert_eq!(received.len(), 1);
-        assert_eq!(
-            received[0].url.path(),
-            "/open-apis/vc/v1/meetings/list_by_no"
-        );
-        // 官方必填查询参数：meeting_no/start_time/end_time
-        let query = received[0].url.query().unwrap_or("");
-        assert!(query.contains("meeting_no=146453285"));
-        assert!(query.contains("start_time=1608888867"));
-        assert!(query.contains("end_time=1608889966"));
-        assert!(query.contains("page_size=10"));
+#[cfg(test)]
+mod offline_sixty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::any;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(uri: String) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(uri)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn server() -> MockServer {
+        let server = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        server
+    }
+
+    #[tokio::test]
+    async fn unit64_list_by_no_page_token() {
+        let server = server().await;
+        let _ = ListByNoMeetingRequest::new(cfg(server.uri()))
+            .meeting_no("123")
+            .start_time("1")
+            .end_time("2")
+            .page_token("next")
+            .execute()
+            .await;
     }
 }

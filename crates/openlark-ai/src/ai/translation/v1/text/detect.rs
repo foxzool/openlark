@@ -205,3 +205,65 @@ mod tests {
         assert_eq!(body.text, "你好世界");
     }
 }
+
+#[cfg(test)]
+mod offline_fifteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn body() -> TextDetectBody {
+        TextDetectBody {
+            text: "Hello".into(),
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_text_detect_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/translation/v1/text/detect"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "data": { "language": "en", "confidence": 0.9 } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        TextDetectRequest::new(config.clone())
+            .execute(body())
+            .await
+            .expect("execute");
+        TextDetectRequest::new(config.clone())
+            .execute_with_options(body(), RequestOption::default())
+            .await
+            .expect("options");
+        TextDetectRequestBuilder::new(config.clone())
+            .text("Hello")
+            .execute()
+            .await
+            .expect("builder");
+        TextDetectRequestBuilder::new(config.clone())
+            .text("Hello")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("builder options");
+        text_detect(&config, body()).await.expect("helper");
+        text_detect_with_options(&config, body(), RequestOption::default())
+            .await
+            .expect("helper options");
+        assert!(
+            TextDetectRequest::new(config)
+                .execute(TextDetectBody {
+                    text: String::new(),
+                })
+                .await
+                .is_err()
+        );
+    }
+}

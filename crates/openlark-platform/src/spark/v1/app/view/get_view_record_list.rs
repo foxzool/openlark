@@ -66,3 +66,56 @@ mod tests {
         let _request = AppViewGetViewRecordListRequest::new(config);
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_view_record_list() {
+        let config = Arc::new(Config::builder().app_id("ci").app_secret("ci").build());
+        assert!(
+            AppViewGetViewRecordListRequest::new(config.clone())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            AppViewGetViewRecordListRequest::new(config)
+                .app_id("app1")
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/spark/v1/apps/app1/views/v1/records"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        AppViewGetViewRecordListRequest::new(config.clone())
+            .app_id("app1")
+            .view_name("v1")
+            .execute()
+            .await
+            .expect("list");
+        AppViewGetViewRecordListRequest::new(config)
+            .app_id("app1")
+            .view_name("v1")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

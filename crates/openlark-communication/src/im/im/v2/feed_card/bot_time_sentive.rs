@@ -115,3 +115,61 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn body(user_ids: Vec<&str>) -> FeedCardTimeSensitiveBody {
+        serde_json::from_value(serde_json::json!({
+            "time_sensitive": true,
+            "user_ids": user_ids
+        }))
+        .expect("body")
+    }
+
+    #[tokio::test]
+    async fn offline_bot_time_sensitive_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/im/v2/feed_cards/bot_time_sentive"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+
+        assert!(
+            BotTimeSentiveRequest::new(offline_mock_config(server.uri()))
+                .user_id_type(UserIdType::OpenId)
+                .execute(body(vec![]))
+                .await
+                .is_err()
+        );
+        assert!(
+            BotTimeSentiveRequest::new(offline_mock_config(server.uri()))
+                .execute(body(vec!["ou_45"]))
+                .await
+                .is_err()
+        );
+        BotTimeSentiveRequest::new(offline_mock_config(server.uri()))
+            .user_id_type(UserIdType::OpenId)
+            .execute_with_options(
+                body(vec!["ou_45"]),
+                openlark_core::req_option::RequestOption::default(),
+            )
+            .await
+            .expect("options");
+    }
+}

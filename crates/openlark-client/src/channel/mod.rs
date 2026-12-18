@@ -749,29 +749,26 @@ impl LarkChannel {
     }
 
     async fn open_once(&self) -> Result<(), WsClientError> {
-        let handler = match self.make_dispatcher() {
-            Ok(handler) => handler,
-            Err(err) => {
-                tracing::error!(error = %err, "注册分发器失败");
-                return Err(WsClientError::UnexpectedResponse);
-            }
-        };
+        // register 键为常量且每种事件至多注册一次，失败只可能是实现错误。
+        let handler = self.make_dispatcher();
         LarkWsClient::open(Arc::clone(&self.inner.config), handler).await
     }
 
-    fn make_dispatcher(&self) -> Result<EventDispatcherHandler, String> {
+    fn make_dispatcher(&self) -> EventDispatcherHandler {
         let mut dispatcher = EventDispatcherHandler::builder();
         if self.inner.on_message.is_some() || self.inner.on_reject.is_some() {
             let channel = self.clone();
-            dispatcher =
-                dispatcher.register_im_message_receive_v1(move |event| channel.on_im(event))?;
+            dispatcher = dispatcher
+                .register_im_message_receive_v1(move |event| channel.on_im(event))
+                .expect("im.message.receive_v1 register");
         }
         if self.inner.on_card.is_some() {
             let channel = self.clone();
-            dispatcher =
-                dispatcher.register_card_action_trigger(move |event| channel.on_card(event))?;
+            dispatcher = dispatcher
+                .register_card_action_trigger(move |event| channel.on_card(event))
+                .expect("card.action.trigger register");
         }
-        Ok(dispatcher.build())
+        dispatcher.build()
     }
 
     fn on_im(

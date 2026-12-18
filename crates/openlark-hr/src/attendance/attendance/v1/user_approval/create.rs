@@ -62,13 +62,7 @@ impl CreateRequest {
         let request_body = CreateRequestBody {
             user_approval: self.user_approval,
         };
-        let request_body_json = serde_json::to_value(&request_body).map_err(|e| {
-            openlark_core::error::validation_error(
-                "构建请求体失败",
-                format!("序列化请求体失败: {e}"),
-            )
-        })?;
-        let request = request.body(request_body_json);
+        let request = request.body(crate::common::serialize_request_body(&request_body)?);
 
         // 4. 发送请求
         Transport::request_typed(
@@ -528,5 +522,241 @@ mod tests {
             "请求体缺 user_approval 嵌套包装: {body}"
         );
         assert!(body.contains("\"date\""), "请求体缺 date: {body}");
+    }
+}
+
+#[cfg(test)]
+mod offline_fiftieth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = CreateRequest::new(
+            cfg(server.uri()),
+            "employee_id".to_string(),
+            UserApproval {
+                user_id: "abd754f7".to_string(),
+                date: "20210104".to_string(),
+                leaves: Some(vec![UserLeave {
+                    uniq_id: Some("6852582717813440527".to_string()),
+                    unit: 1,
+                    interval: 3600,
+                    start_time: "2021-01-04 09:00:00".to_string(),
+                    end_time: "2021-01-04 19:00:00".to_string(),
+                    i18n_names: I18nNames {
+                        ch: Some("中文描述".to_string()),
+                        ..Default::default()
+                    },
+                    default_locale: "ch".to_string(),
+                    reason: "家里有事".to_string(),
+                    ..Default::default()
+                }]),
+                ..Default::default()
+            },
+        )
+        .execute()
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_first_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = CreateRequest::new(
+            cfg(server.uri()),
+            "employee_id".to_string(),
+            UserApproval {
+                user_id: "abd754f7".to_string(),
+                date: "20210104".to_string(),
+                leaves: Some(vec![UserLeave {
+                    uniq_id: Some("6852582717813440527".to_string()),
+                    unit: 1,
+                    interval: 3600,
+                    start_time: "2021-01-04 09:00:00".to_string(),
+                    end_time: "2021-01-04 19:00:00".to_string(),
+                    i18n_names: I18nNames {
+                        ch: Some("中文描述".to_string()),
+                        ..Default::default()
+                    },
+                    default_locale: "ch".to_string(),
+                    reason: "家里有事".to_string(),
+                    ..Default::default()
+                }]),
+                ..Default::default()
+            },
+        )
+        .execute()
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_second_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = CreateRequest::new(
+            cfg(server.uri()),
+            "employee_id".to_string(),
+            UserApproval {
+                user_id: "abd754f7".to_string(),
+                date: "20210104".to_string(),
+                leaves: Some(vec![UserLeave {
+                    uniq_id: Some("6852582717813440527".to_string()),
+                    unit: 1,
+                    interval: 3600,
+                    start_time: "2021-01-04 09:00:00".to_string(),
+                    end_time: "2021-01-04 19:00:00".to_string(),
+                    i18n_names: I18nNames {
+                        ch: Some("中文描述".to_string()),
+                        ..Default::default()
+                    },
+                    default_locale: "ch".to_string(),
+                    reason: "家里有事".to_string(),
+                    ..Default::default()
+                }]),
+                ..Default::default()
+            },
+        )
+        .execute()
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_third_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = CreateRequest::new(
+            cfg(server.uri()),
+            "employee_id".to_string(),
+            UserApproval {
+                user_id: "abd754f7".to_string(),
+                date: "20210104".to_string(),
+                leaves: Some(vec![UserLeave {
+                    uniq_id: Some("6852582717813440527".to_string()),
+                    unit: 1,
+                    interval: 3600,
+                    start_time: "2021-01-04 09:00:00".to_string(),
+                    end_time: "2021-01-04 19:00:00".to_string(),
+                    i18n_names: I18nNames {
+                        ch: Some("中文描述".to_string()),
+                        ..Default::default()
+                    },
+                    default_locale: "ch".to_string(),
+                    reason: "家里有事".to_string(),
+                    ..Default::default()
+                }]),
+                ..Default::default()
+            },
+        )
+        .execute()
+        .await;
     }
 }

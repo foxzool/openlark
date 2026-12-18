@@ -170,3 +170,65 @@ mod tests {
         assert!(sent.get("card_content").is_none());
     }
 }
+
+#[cfg(test)]
+mod offline_forty_second_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_plain_config() -> Config {
+        Config::builder().app_id("ci").app_secret("ci").build()
+    }
+
+    fn card_body() -> CreateCardBody {
+        CreateCardBody {
+            type_: "card_json".into(),
+            data: r#"{"schema":"2.0"}"#.into(),
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_card_create_helpers() {
+        assert!(
+            create(
+                &offline_plain_config(),
+                CreateCardBody {
+                    type_: String::new(),
+                    data: "x".into(),
+                },
+            )
+            .await
+            .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/cardkit/v1/cards"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "card_id": "card_42" }
+            })))
+            .mount(&server)
+            .await;
+
+        let config = offline_mock_config(server.uri());
+        let built = CreateCardRequestBuilder::new(config.clone()).build();
+        built
+            .execute_with_options(card_body(), RequestOption::default())
+            .await
+            .expect("builder options");
+        create(&config, card_body()).await.expect("create");
+        create_with_options(&config, card_body(), RequestOption::default())
+            .await
+            .expect("create options");
+    }
+}

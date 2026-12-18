@@ -613,3 +613,60 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_third_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_job_change_search_setters_and_validation() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(SearchRequest::new(config.clone()).execute().await.is_err());
+        assert!(
+            SearchRequest::new(config)
+                .page_size(0)
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"^/open-apis/corehr/v2/job_changes/search"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "items": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        SearchRequest::new(config.clone())
+            .body(SearchBody::default())
+            .job_change_ids(vec!["jc1".into()])
+            .effective_date_start("2022-01-01")
+            .effective_date_end("2022-12-31")
+            .page_size(10)
+            .page_token("tok")
+            .user_id_type("open_id")
+            .department_id_type("department_id")
+            .execute()
+            .await
+            .expect("search");
+        SearchRequest::new(config)
+            .page_size(10)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("search options");
+        assert_eq!(SearchResponse::data_format(), ResponseFormat::Data);
+    }
+}

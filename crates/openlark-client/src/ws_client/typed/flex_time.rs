@@ -297,3 +297,234 @@ mod tests {
         assert_eq!(missing.value, None);
     }
 }
+
+#[cfg(test)]
+mod offline_seventh_unit {
+    use serde::de::Visitor;
+
+    use super::{OptI64Visitor, OptStringVisitor, StringVisitor};
+
+    #[test]
+    fn offline_flex_time_visitor_arms() {
+        assert_eq!(
+            StringVisitor
+                .visit_string::<serde::de::value::Error>("12".into())
+                .unwrap(),
+            "12"
+        );
+        assert_eq!(
+            StringVisitor
+                .visit_u64::<serde::de::value::Error>(7)
+                .unwrap(),
+            "7"
+        );
+        assert_eq!(
+            StringVisitor
+                .visit_f64::<serde::de::value::Error>(8.0)
+                .unwrap(),
+            "8"
+        );
+        assert!(
+            StringVisitor
+                .visit_f64::<serde::de::value::Error>(1.5)
+                .is_err()
+        );
+        assert!(
+            StringVisitor
+                .visit_unit::<serde::de::value::Error>()
+                .is_err()
+        );
+        assert_eq!(
+            OptStringVisitor
+                .visit_none::<serde::de::value::Error>()
+                .unwrap(),
+            None
+        );
+        assert_eq!(
+            OptStringVisitor
+                .visit_string::<serde::de::value::Error>("9".into())
+                .unwrap()
+                .as_deref(),
+            Some("9")
+        );
+        assert_eq!(
+            OptStringVisitor
+                .visit_u64::<serde::de::value::Error>(3)
+                .unwrap()
+                .as_deref(),
+            Some("3")
+        );
+        assert_eq!(
+            OptStringVisitor
+                .visit_f64::<serde::de::value::Error>(4.0)
+                .unwrap()
+                .as_deref(),
+            Some("4")
+        );
+        assert_eq!(
+            OptI64Visitor
+                .visit_none::<serde::de::value::Error>()
+                .unwrap(),
+            None
+        );
+        assert_eq!(
+            OptI64Visitor
+                .visit_string::<serde::de::value::Error>(" 15 ".into())
+                .unwrap(),
+            Some(15)
+        );
+        assert_eq!(
+            OptI64Visitor
+                .visit_u64::<serde::de::value::Error>(16)
+                .unwrap(),
+            Some(16)
+        );
+        assert!(
+            OptI64Visitor
+                .visit_u64::<serde::de::value::Error>(u64::MAX)
+                .is_err()
+        );
+        assert_eq!(
+            OptI64Visitor
+                .visit_f64::<serde::de::value::Error>(17.0)
+                .unwrap(),
+            Some(17)
+        );
+        assert!(
+            OptI64Visitor
+                .visit_f64::<serde::de::value::Error>(f64::NAN)
+                .is_err()
+        );
+    }
+}
+
+#[cfg(test)]
+mod offline_eighth_unit {
+    use std::fmt::{self, Display};
+
+    use serde::de::Visitor;
+
+    use super::{OptI64Visitor, OptStringVisitor, StringVisitor};
+
+    struct ShowExpecting<F>(F);
+
+    impl<F> Display for ShowExpecting<F>
+    where
+        F: Fn(&mut fmt::Formatter<'_>) -> fmt::Result,
+    {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            (self.0)(f)
+        }
+    }
+
+    #[test]
+    fn offline_flex_time_remaining_visitor_arms() {
+        assert!(
+            format!(
+                "{}",
+                ShowExpecting(|f: &mut fmt::Formatter<'_>| StringVisitor.expecting(f))
+            )
+            .contains("时间戳")
+        );
+        assert!(
+            format!(
+                "{}",
+                ShowExpecting(|f: &mut fmt::Formatter<'_>| OptStringVisitor.expecting(f))
+            )
+            .contains("时间戳")
+        );
+        assert!(
+            format!(
+                "{}",
+                ShowExpecting(|f: &mut fmt::Formatter<'_>| OptI64Visitor.expecting(f))
+            )
+            .contains("时间戳")
+        );
+        assert_eq!(
+            StringVisitor
+                .visit_str::<serde::de::value::Error>("21")
+                .unwrap(),
+            "21"
+        );
+        assert_eq!(
+            StringVisitor
+                .visit_i64::<serde::de::value::Error>(-3)
+                .unwrap(),
+            "-3"
+        );
+        assert!(
+            StringVisitor
+                .visit_f64::<serde::de::value::Error>(1e20)
+                .is_err()
+        );
+        assert_eq!(
+            OptStringVisitor
+                .visit_unit::<serde::de::value::Error>()
+                .unwrap(),
+            None
+        );
+        assert_eq!(
+            OptStringVisitor
+                .visit_str::<serde::de::value::Error>("22")
+                .unwrap()
+                .as_deref(),
+            Some("22")
+        );
+        assert_eq!(
+            OptStringVisitor
+                .visit_i64::<serde::de::value::Error>(23)
+                .unwrap()
+                .as_deref(),
+            Some("23")
+        );
+        assert!(
+            OptStringVisitor
+                .visit_f64::<serde::de::value::Error>(f64::INFINITY)
+                .is_err()
+        );
+        let mut some_string = serde_json::Deserializer::from_str("\"24\"");
+        assert_eq!(
+            OptStringVisitor
+                .visit_some(&mut some_string)
+                .unwrap()
+                .as_deref(),
+            Some("24")
+        );
+        assert_eq!(
+            OptI64Visitor
+                .visit_unit::<serde::de::value::Error>()
+                .unwrap(),
+            None
+        );
+        assert_eq!(
+            OptI64Visitor
+                .visit_str::<serde::de::value::Error>(" 25 ")
+                .unwrap(),
+            Some(25)
+        );
+        assert_eq!(
+            OptI64Visitor
+                .visit_str::<serde::de::value::Error>("  ")
+                .unwrap(),
+            None
+        );
+        assert!(
+            OptI64Visitor
+                .visit_str::<serde::de::value::Error>("nope")
+                .is_err()
+        );
+        assert_eq!(
+            OptI64Visitor
+                .visit_i64::<serde::de::value::Error>(-4)
+                .unwrap(),
+            Some(-4)
+        );
+        assert!(
+            OptI64Visitor
+                .visit_f64::<serde::de::value::Error>(1e20)
+                .is_err()
+        );
+        let mut some_i64 = serde_json::Deserializer::from_str("26");
+        assert_eq!(OptI64Visitor.visit_some(&mut some_i64).unwrap(), Some(26));
+    }
+}

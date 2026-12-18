@@ -115,3 +115,42 @@ mod tests {
         assert_eq!(members[0].role.as_deref(), Some("editor"));
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_ninth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_tasklist_create() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/task/v2/tasklists"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "tasklist": {} }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let local = Arc::new(Config::builder().app_id("ci").app_secret("ci").build());
+        assert!(CreateTasklistRequest::new(local).execute().await.is_err());
+        CreateTasklistRequest::new(config.clone())
+            .name("清单")
+            .execute()
+            .await
+            .expect("create");
+        CreateTasklistRequest::new(config)
+            .name("清单")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

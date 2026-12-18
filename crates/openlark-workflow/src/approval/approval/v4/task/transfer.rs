@@ -11,8 +11,6 @@ use openlark_core::{
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-use crate::common::api_utils::request_serialization_error;
-
 /// 转交审批任务请求体（v4）
 #[derive(Debug, Clone, Serialize, Default)]
 pub struct TransferTaskBodyV4 {
@@ -121,8 +119,7 @@ impl TransferTaskRequestV4 {
             request = request.query("user_id_type", user_id_type);
         }
 
-        let body_json = serde_json::to_value(&self.body)
-            .map_err(|e| request_serialization_error("转交审批任务", e))?;
+        let body_json = crate::common::serialize_request_body_as("转交审批任务", &self.body)?;
 
         request = request.body(body_json);
 
@@ -186,5 +183,90 @@ mod tests {
         assert_eq!(request.body.comment.as_deref(), Some("OK"));
         assert_eq!(request.body.transfer_user_id, "f4ip317q");
         assert_eq!(request.body.task_id, "12345");
+    }
+}
+
+#[cfg(test)]
+mod offline_fifteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn ready(config: Arc<Config>) -> TransferTaskRequestV4 {
+        TransferTaskRequestV4::new(config)
+            .approval_code("appr")
+            .instance_code("ins")
+            .user_id("ou")
+            .comment("OK")
+            .transfer_user_id("ou2")
+            .task_id("task")
+            .user_id_type("open_id")
+    }
+
+    #[tokio::test]
+    async fn offline_transfer_task_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/approval/v4/tasks/transfer"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        ready(config.clone()).execute().await.expect("transfer");
+        ready(config)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("transfer options");
+        assert!(
+            TransferTaskRequestV4::new(Arc::new(
+                Config::builder().app_id("a").app_secret("b").build()
+            ))
+            .execute()
+            .await
+            .is_err()
+        );
+        assert!(TransferTaskResponseV4::empty_success().is_some());
+        assert_eq!(TransferTaskResponseV4::data_format(), ResponseFormat::Data);
+    }
+
+    #[tokio::test]
+    async fn unit87_transfer_without_user_id_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/approval/v4/tasks/transfer"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let response = TransferTaskRequestV4::new(config)
+            .approval_code("appr")
+            .instance_code("ins")
+            .user_id("ou")
+            .comment("OK")
+            .transfer_user_id("ou2")
+            .task_id("task")
+            .execute()
+            .await
+            .expect("transfer without user id type");
+        let _ = response;
+        assert!(TransferTaskResponseV4::empty_success().is_some());
     }
 }
