@@ -1193,10 +1193,9 @@ mod offline_unit97 {
     #[tokio::test]
     async fn unit97_handler_outcome_from_join_maps_cancelled_task() {
         let (started_tx, started_rx) = tokio::sync::oneshot::channel();
-        let handle = tokio::spawn(async move {
-            let _ = started_tx.send(());
-            std::future::pending::<()>().await
-        });
+        // 一行写完：取消发生在 pending 上时，独立的闭合括号不会成为未覆盖行。
+        #[rustfmt::skip]
+        let handle = tokio::spawn(async move { let _ = started_tx.send(()); std::future::pending::<()>().await });
         started_rx
             .await
             .expect("spawned task entered the handler future");
