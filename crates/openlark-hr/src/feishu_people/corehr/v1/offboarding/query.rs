@@ -39,9 +39,8 @@ impl QueryRequest {
         if !self.body.is_object() {
             self.body = Value::Object(serde_json::Map::new());
         }
-        if let Some(body) = self.body.as_object_mut() {
-            body.insert(key.into(), value);
-        }
+        // IndexMut 写入，避免 as_object_mut 的 None 死分支。
+        self.body[key.into()] = value;
         self
     }
 

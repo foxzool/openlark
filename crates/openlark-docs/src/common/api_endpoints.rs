@@ -56,7 +56,7 @@ pub trait CatalogEndpoint {
     /// 使用调用方补充了动态 query 的 URL 构建请求，同时保留 catalog 的 method/auth 语义。
     fn to_request_with_url<R>(&self, url: impl Into<String>) -> ApiRequest<R> {
         let url = url.into();
-        let mut req = match self.method() {
+        let req = match self.method() {
             HttpMethod::Get => ApiRequest::get(url),
             HttpMethod::Post => ApiRequest::post(url),
             HttpMethod::Put => ApiRequest::put(url),
@@ -66,10 +66,10 @@ pub trait CatalogEndpoint {
                 "CatalogEndpoint encountered unknown HttpMethod variant — this should never happen"
             ),
         };
-        if let Some(tokens) = self.supported_access_token_types() {
-            req = req.with_supported_access_token_types(tokens);
+        match self.supported_access_token_types() {
+            Some(tokens) => req.with_supported_access_token_types(tokens),
+            None => req,
         }
-        req
     }
 }
 
