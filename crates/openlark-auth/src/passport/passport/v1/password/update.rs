@@ -210,3 +210,48 @@ mod offline_unit118_password_validate {
         assert!(err.to_string().contains("user_id"), "{err}");
     }
 }
+
+#[cfg(test)]
+mod offline_unit120_password_user_id_type {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit120_password_with_user_id_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path("/open-apis/passport/v1/password"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        UpdatePasswordRequest::new(config)
+            .user_id_type(PassportUserIdType::OpenId)
+            .execute_with_options(
+                UpdatePasswordBody {
+                    user_id: "ou_unit120".into(),
+                    password: Some("Abcd1234!".into()),
+                    require_reset: None,
+                },
+                RequestOption::builder()
+                    .tenant_access_token("tenant-token")
+                    .build(),
+            )
+            .await
+            .expect("password with user_id_type");
+        let received = server.received_requests().await.unwrap_or_default();
+        assert_eq!(received.len(), 1);
+        let query = received[0].url.query().unwrap_or("");
+        assert!(query.contains("user_id_type=open_id"), "{query}");
+    }
+}
