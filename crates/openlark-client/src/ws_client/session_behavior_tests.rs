@@ -1111,6 +1111,9 @@ async fn unit72_binary_while_closing_is_rejected() {
             ))
             .await
             .expect("late binary");
+            // 先让 session 在 handler 仍 in-flight 时吃到 late binary，避免 llvm-cov
+            // 下 gate 释放后 idle-close 抢在 stream 之前（ConnectionClosed 假失败）。
+            tokio::time::sleep(Duration::from_millis(100)).await;
             gate_tx.send(()).expect("release gate");
             while let Some(Ok(_)) = peer.next().await {}
         },

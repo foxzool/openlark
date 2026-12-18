@@ -2729,3 +2729,72 @@ async fn unit83_connect_open_once_local_ws_then_shutdown() {
         "expected Ok after shutdown on ConnectionClosed, got {result:?}"
     );
 }
+
+/// `connect` → reconnect_loop：对端正常关闭后先进入 sleep 闭包，再 shutdown 打断。
+#[tokio::test(flavor = "current_thread")]
+async fn unit125_connect_sleeps_after_connection_closed_then_stop() {
+    use futures_util::StreamExt;
+    use tokio::net::TcpListener;
+    use tokio_tungstenite::accept_async;
+    use tokio_tungstenite::tungstenite::protocol::{CloseFrame, frame::coding::CloseCode};
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind local ws");
+    let ws_addr = listener.local_addr().expect("addr");
+    let ws_url = format!("ws://{ws_addr}/?service_id=42&device_id=unit125");
+
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/callback/ws/endpoint"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "code": 0,
+            "msg": "success",
+            "data": {
+                "URL": ws_url,
+                "ClientConfig": { "PingInterval": 3600 }
+            }
+        })))
+        .mount(&server)
+        .await;
+
+    let channel = LarkChannel::builder(offline_ws_config(&server.uri()))
+        .with_outbound(FakeOutbound::recording())
+        .on_message(|_message, _channel| async { Ok(()) })
+        .build()
+        .expect("channel");
+
+    let running = channel.clone();
+    let connect_task = tokio::spawn(async move { running.connect().await });
+
+    let (stream, _) = tokio::time::timeout(Duration::from_secs(5), listener.accept())
+        .await
+        .expect("accept timeout")
+        .expect("accept");
+    let mut peer = accept_async(stream).await.expect("ws handshake");
+    let _ = tokio::time::timeout(Duration::from_millis(200), peer.next()).await;
+
+    // 先关对端、不 shutdown：reconnect_loop 进入 sleep 闭包（覆盖 connect 的 delay 臂）。
+    peer.close(Some(CloseFrame {
+        code: CloseCode::Normal,
+        reason: "unit125 offline".into(),
+    }))
+    .await
+    .ok();
+    while let Some(Ok(_)) = peer.next().await {}
+
+    // 给 open_once 返回 ConnectionClosed 并进入 interruptible_sleep 一点时间。
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    channel.shutdown();
+
+    let result = tokio::time::timeout(Duration::from_secs(5), connect_task)
+        .await
+        .expect("connect join timeout")
+        .expect("join");
+    assert!(
+        result.is_ok(),
+        "expected Ok after sleep+shutdown, got {result:?}"
+    );
+}

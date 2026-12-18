@@ -232,16 +232,10 @@ where
             && self.inflight_handlers == 0
             && self.pending_outbox.is_empty()
         {
-            let reason = match closing_reason_or_restore(std::mem::replace(
-                &mut self.state,
-                SessionState::Closed,
-            )) {
-                Ok(reason) => reason,
-                Err(other) => {
-                    self.state = other;
-                    return None;
-                }
-            };
+            // matches!(Closing) 已成立；replace 后非 Closing 只可能是实现错误。
+            let reason =
+                closing_reason_or_restore(std::mem::replace(&mut self.state, SessionState::Closed))
+                    .expect("idle-closed state was Closing");
             return Some(Err(WsClientError::ConnectionClosed { reason }));
         }
         None
