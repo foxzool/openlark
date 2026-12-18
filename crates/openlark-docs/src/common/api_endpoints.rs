@@ -789,4 +789,37 @@ mod offline_seventy_eighth_unit {
         assert_eq!(req.method(), &HttpMethod::Options);
         assert_eq!(req.api_path(), "/open-apis/unit128/options");
     }
+
+    /// llvm-cov 按实例合并时取 covered 最大值，单个实例必须走到全部 method 臂。
+    struct MultiMethodEndpoint {
+        method: HttpMethod,
+    }
+
+    impl CatalogEndpoint for MultiMethodEndpoint {
+        fn to_url(&self) -> String {
+            "/open-apis/unit129/multi".to_string()
+        }
+
+        fn method(&self) -> HttpMethod {
+            self.method
+        }
+    }
+
+    #[test]
+    fn unit129_catalog_one_instantiation_covers_every_method() {
+        for method in [
+            HttpMethod::Get,
+            HttpMethod::Post,
+            HttpMethod::Put,
+            HttpMethod::Delete,
+            HttpMethod::Patch,
+            HttpMethod::Head,
+            HttpMethod::Options,
+        ] {
+            let endpoint = MultiMethodEndpoint { method };
+            let req: ApiRequest<()> = endpoint.to_request();
+            assert_eq!(req.method(), &method);
+            assert_eq!(req.api_path(), "/open-apis/unit129/multi");
+        }
+    }
 }

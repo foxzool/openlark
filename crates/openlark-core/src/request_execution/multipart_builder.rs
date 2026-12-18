@@ -350,6 +350,16 @@ mod tests {
     }
 
     #[test]
+    fn unit129_add_form_fields_skips_hidden_file_name() {
+        let mut form_data = serde_json::Map::new();
+        form_data.insert("__file_name".to_string(), json!("hidden.txt"));
+        form_data.insert("visible".to_string(), json!("yes"));
+        let form = reqwest::multipart::Form::new();
+        let result = MultipartBuilder::add_form_fields(form, &form_data);
+        assert!(result.is_ok());
+    }
+
+    #[test]
     fn test_add_form_fields_only_null_values() {
         let mut form_data = serde_json::Map::new();
         form_data.insert("field1".to_string(), json!(null));

@@ -903,7 +903,8 @@ impl DocsClient {
             current_node = Some(node);
         }
 
-        current_node.ok_or_else(|| business_error(format!("未找到 Wiki 路径: {path}")))
+        // WikiNodePath::parse 至少返回一个片段，循环结束后 current_node 必为 Some。
+        Ok(current_node.expect("WikiNodePath::parse 至少返回一个路径片段"))
     }
 
     /// 根据工作表标题查找工作表。

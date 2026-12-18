@@ -1192,7 +1192,14 @@ mod offline_unit97 {
 
     #[tokio::test]
     async fn unit97_handler_outcome_from_join_maps_cancelled_task() {
-        let handle = tokio::spawn(async { std::future::pending::<()>().await });
+        let (started_tx, started_rx) = tokio::sync::oneshot::channel();
+        let handle = tokio::spawn(async move {
+            let _ = started_tx.send(());
+            std::future::pending::<()>().await
+        });
+        started_rx
+            .await
+            .expect("spawned task entered the handler future");
         handle.abort();
         let join_err = handle.await.expect_err("join should report cancellation");
         let outcome = handler_outcome_from_join(Err(join_err));
