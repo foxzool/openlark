@@ -99,10 +99,8 @@ fn endpoint_from_explicit(raw: &str) -> SDKResult<OauthEndpoint> {
         Some(port) => format!("{host}:{port}"),
         None => host.to_string(),
     };
+    // http/https + host 时 origin 不会序列化为 "null"（已在上方拒绝无 host / 非 http(s)）。
     let origin = url.origin().ascii_serialization();
-    if origin == "null" {
-        return Err(invalid_oauth_base());
-    }
     Ok(OauthEndpoint {
         token_url: format!("{origin}{OAUTH_TOKEN_PATH}"),
         aud,

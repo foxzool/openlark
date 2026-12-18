@@ -92,13 +92,9 @@ impl CreateImageRequest {
         });
 
         if let Some(file_name) = self.file_name {
-            // 仅用于 multipart 文件名，不作为字段发送
-            if let Some(obj) = body.as_object_mut() {
-                obj.insert(
-                    "__file_name".to_string(),
-                    serde_json::Value::String(file_name),
-                );
-            }
+            // 仅用于 multipart 文件名，不作为字段发送。
+            // IndexMut 写入，避免 as_object_mut 的 None 死分支。
+            body["__file_name"] = serde_json::Value::String(file_name);
         }
 
         // url: POST:/open-apis/im/v1/images

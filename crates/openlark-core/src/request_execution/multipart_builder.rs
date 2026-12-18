@@ -81,8 +81,8 @@ impl MultipartBuilder {
         form_obj: &serde_json::Map<String, Value>,
     ) -> Result<multipart::Form, CoreError> {
         for (key, value) in form_obj.iter() {
-            // 跳过 __file_name 字段和 null 值
-            if key == "__file_name" || value == &Value::Null {
+            // 跳过 __file_name（仅 multipart 文件名）；null 在 match 中 continue。
+            if key == "__file_name" {
                 continue;
             }
 

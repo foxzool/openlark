@@ -70,19 +70,24 @@ impl UploadFileRequest {
             ));
         }
         // 文档：图片格式仅支持 icon、bmp、gif、png、jpeg、webp
-        if let Some(ext) = self.name.rsplit('.').next() {
-            let ext = ext.to_ascii_lowercase();
-            let allowed = ["icon", "ico", "bmp", "gif", "png", "jpeg", "jpg", "webp"];
-            if !allowed.contains(&ext.as_str()) {
-                return Err(openlark_core::error::validation_error(
-                    "name",
-                    "文件格式仅支持 icon/bmp/gif/png/jpeg/webp",
-                ));
-            }
-        } else {
+        // `rsplit('.').next()` 对无点文件名仍返回 Some(整串)，须先显式检查扩展名分隔符。
+        if !self.name.contains('.') {
             return Err(openlark_core::error::validation_error(
                 "name",
                 "name 必须包含文件扩展名",
+            ));
+        }
+        let ext = self
+            .name
+            .rsplit('.')
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let allowed = ["icon", "ico", "bmp", "gif", "png", "jpeg", "jpg", "webp"];
+        if !allowed.contains(&ext.as_str()) {
+            return Err(openlark_core::error::validation_error(
+                "name",
+                "文件格式仅支持 icon/bmp/gif/png/jpeg/webp",
             ));
         }
         // 文档：大小在 3KB-10MB
@@ -217,6 +222,13 @@ mod offline_thirteenth_unit {
                 .execute()
                 .await
                 .is_err()
+        );
+        assert!(
+            UploadFileRequest::new(blank.clone(), "noext", vec![1u8; 4 * 1024])
+                .execute()
+                .await
+                .is_err(),
+            "name without extension must fail"
         );
         assert!(
             UploadFileRequest::new(blank.clone(), "icon.png", vec![1u8; 1024])

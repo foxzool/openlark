@@ -116,13 +116,8 @@ impl SearchDepartmentsRequest {
         option: openlark_core::req_option::RequestOption,
     ) -> SDKResult<DepartmentListResponse> {
         // === 必填字段验证 ===
+        // validate_required! 已做 trim 空串拒绝；勿再重复 trim 分支（否则永不覆盖）。
         validate_required!(body.query, "query 不能为空");
-        if body.query.trim().is_empty() {
-            return Err(error::validation_error(
-                "query 不能为空".to_string(),
-                "搜索关键词不可为空字符串".to_string(),
-            ));
-        }
         if let Some(page_size) = self.page_size
             && !(1..=50).contains(&page_size)
         {
