@@ -220,3 +220,50 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_fourteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn body() -> PatchAgentBody {
+        PatchAgentBody { status: Some(1) }
+    }
+
+    #[tokio::test]
+    async fn offline_patch_agent_builders_and_helpers() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/helpdesk/v1/agents/ag_001"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "agent_id": "ag_001", "status": 1 }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let builder = PatchAgentRequestBuilder::new(config.clone(), "ag_001".into()).status(1);
+        assert_eq!(builder.body().status, Some(1));
+        builder.execute().await.expect("builder");
+        builder
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("builder options");
+        PatchAgentRequest::new(config.clone(), "ag_001".into())
+            .execute_with_options(body(), RequestOption::default())
+            .await
+            .expect("request options");
+        patch_agent(&config, "ag_001".into(), body())
+            .await
+            .expect("helper");
+        patch_agent_with_options(&config, "ag_001".into(), body(), RequestOption::default())
+            .await
+            .expect("helper options");
+    }
+}

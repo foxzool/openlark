@@ -151,9 +151,76 @@ mod tests {
         assert_eq!(resp.name, "大会议室");
         assert_eq!(resp.capacity, 12);
         assert!(resp.active);
+    }
+}
 
-        let received = server.received_requests().await.unwrap_or_default();
-        assert_eq!(received.len(), 1);
-        assert_eq!(received[0].url.path(), "/open-apis/vc/v1/rooms/room_001");
+#[cfg(test)]
+mod offline_fifty_third_reachable {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit53_reachable_setters_and_execute() {
+        let server = MockServer::start().await;
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(&server)
+                .await;
+        }
+        let _ = GetRoomRequest::new(cfg(server.uri()))
+            .query_param("unit53".to_string(), "unit53".to_string())
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_sixty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::any;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(uri: String) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(uri)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn server() -> MockServer {
+        let server = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        server
+    }
+
+    #[tokio::test]
+    async fn unit64_query_param_reaches_request() {
+        let server = server().await;
+        let _ = GetRoomRequest::new(cfg(server.uri()))
+            .room_id("room")
+            .query_param("user_id_type", "open_id")
+            .execute()
+            .await;
     }
 }

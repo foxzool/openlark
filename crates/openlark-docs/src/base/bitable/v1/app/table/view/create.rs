@@ -337,3 +337,89 @@ mod tests {
         assert!(err.to_string().contains("[") || err.to_string().contains("]"));
     }
 }
+
+#[cfg(test)]
+mod offline_seventeenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_view_create_execute_and_helpers() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/bitable/v1/apps/app/tables/tbl/views"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "view": { "view_id": "vew", "view_name": "表格", "view_type": "grid" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let _ = CreateViewData::new("表格");
+        let _ = CreateViewData::kanban_view("看板");
+        let _ = CreateViewData::gallery_view("画册");
+        let _ = CreateViewData::gantt_view("甘特").with_view_type("gantt");
+        CreateViewRequest::new(config.clone())
+            .app_token("app".to_string())
+            .table_id("tbl".to_string())
+            .view(CreateViewData::grid_view("表格"))
+            .execute()
+            .await
+            .expect("create view");
+        CreateViewRequest::new(config)
+            .app_token("app".to_string())
+            .table_id("tbl".to_string())
+            .view(CreateViewData::grid_view("表格"))
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("create view options");
+        assert_eq!(CreateViewResponse::data_format(), ResponseFormat::Data);
+    }
+}
+
+#[cfg(test)]
+mod unit85_view_create_without_view_type {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit85_view_create_without_view_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/bitable/v1/apps/app085/tables/tbl085/views"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "view": { "view_id": "vew085", "view_name": "表格", "view_type": "grid" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = CreateViewRequest::new(config)
+            .app_token("app085".to_string())
+            .table_id("tbl085".to_string())
+            .view(CreateViewData::new("表格"))
+            .execute()
+            .await
+            .expect("view create without view_type");
+        assert_eq!(resp.view.view_id, "vew085");
+        assert_eq!(resp.view.view_name, "表格");
+        let received = server.received_requests().await.unwrap_or_default();
+        let sent: serde_json::Value =
+            serde_json::from_slice(&received[0].body).expect("request body");
+        assert_eq!(sent["view_name"], "表格");
+        assert!(sent.get("view_type").is_none(), "{sent}");
+    }
+}

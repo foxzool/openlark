@@ -309,3 +309,58 @@ mod tests {
         assert_eq!(received[0].url.path(), "/open-apis/compensation/v1/plans");
     }
 }
+
+#[cfg(test)]
+mod offline_seventy_seventh_unit {
+    use super::*;
+    use openlark_core::config::Config;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit77_plan_list_sends_page_filters() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/compensation/v1/plans"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "items": [{
+                        "id": "plan77",
+                        "name": "基本月薪方案",
+                        "effective_date": "2022-10-20"
+                    }],
+                    "page_token": "next77",
+                    "has_more": false
+                }
+            })))
+            .mount(&server)
+            .await;
+
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let data = ListRequest::new(config)
+            .page_size(10)
+            .page_token("tok77".to_string())
+            .execute()
+            .await
+            .expect("plan list");
+        assert!(!data.has_more);
+        assert_eq!(data.items[0].id, "plan77");
+        assert_eq!(data.items[0].name, "基本月薪方案");
+        assert_eq!(data.page_token.as_deref(), Some("next77"));
+
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received
+            .first()
+            .and_then(|request| request.url.query())
+            .unwrap_or("");
+        assert!(query.contains("page_size=10"), "{query}");
+        assert!(query.contains("page_token=tok77"), "{query}");
+    }
+}

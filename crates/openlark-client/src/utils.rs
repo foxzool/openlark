@@ -147,11 +147,8 @@ pub fn get_enabled_features() -> Vec<&'static str> {
     features
 }
 
-/// 🔍 验证功能依赖关系
-///
-/// 检查启用的功能是否满足依赖关系要求
-pub fn validate_feature_dependencies() -> Result<Vec<String>> {
-    let enabled_features = get_enabled_features();
+/// 🔍 验证功能依赖关系（可注入 feature 列表，便于离线覆盖缺 `auth` 等臂）
+pub(crate) fn validate_feature_dependencies_for(enabled_features: &[&str]) -> Result<Vec<String>> {
     let mut issues = Vec::new();
 
     // 检查核心依赖
@@ -198,6 +195,30 @@ pub fn validate_feature_dependencies() -> Result<Vec<String>> {
     }
 }
 
+/// 🔍 验证功能依赖关系
+///
+/// 检查启用的功能是否满足依赖关系要求
+pub fn validate_feature_dependencies() -> Result<Vec<String>> {
+    validate_feature_dependencies_for(&get_enabled_features())
+}
+
+/// 将功能依赖检查结果写入诊断（可注入 feature 列表，便于离线覆盖 Err 臂）
+pub(crate) fn record_feature_deps_status(
+    diagnostics: &mut SystemDiagnostics,
+    enabled_features: &[&str],
+) {
+    match validate_feature_dependencies_for(enabled_features) {
+        Ok(_) => {
+            diagnostics.feature_deps_status = "✅ 正常".to_string();
+        }
+        Err(error) => {
+            diagnostics.feature_deps_status =
+                format!("❌ {}", error.user_message().unwrap_or("未知错误"));
+            diagnostics.add_issue("功能依赖", error.user_message().unwrap_or("未知错误"));
+        }
+    }
+}
+
 /// 🏥 诊断系统配置
 ///
 /// 执行全面的系统配置检查，包括环境变量、功能依赖等
@@ -217,16 +238,7 @@ pub fn diagnose_system() -> SystemDiagnostics {
     }
 
     // 检查功能依赖
-    match validate_feature_dependencies() {
-        Ok(_) => {
-            diagnostics.feature_deps_status = "✅ 正常".to_string();
-        }
-        Err(error) => {
-            diagnostics.feature_deps_status =
-                format!("❌ {}", error.user_message().unwrap_or("未知错误"));
-            diagnostics.add_issue("功能依赖", error.user_message().unwrap_or("未知错误"));
-        }
-    }
+    record_feature_deps_status(&mut diagnostics, &get_enabled_features());
 
     // 列出启用的功能
     diagnostics.enabled_features = get_enabled_features()
@@ -300,4 +312,64 @@ pub struct DiagnosticIssue {
     pub category: String,
     /// 📝 问题描述
     pub description: String,
+}
+
+#[cfg(test)]
+mod offline_unit100 {
+    use super::*;
+
+    #[test]
+    fn validate_feature_dependencies_for_reports_missing_auth_and_hr() {
+        // `get_enabled_features` 始终含 auth，缺依赖臂在正式构建下不可达；
+        // 注入合成 feature 集覆盖 communication/docs/hr/ai/calendar/approval/admin 检查。
+        let err = validate_feature_dependencies_for(&[
+            "communication",
+            "docs",
+            "hr",
+            "ai",
+            "calendar",
+            "admin",
+            "approval",
+        ])
+        .expect_err("missing auth (and admin→hr) should fail");
+        let msg = err.user_message().unwrap_or_default();
+        assert!(
+            msg.contains("功能依赖问题") || msg.contains("通讯服务"),
+            "{msg}"
+        );
+        assert!(msg.contains("通讯"), "{msg}");
+        // admin 在无 hr 时才报警；此处含 hr，改用无 hr 用例覆盖 admin 臂
+        let admin_err = validate_feature_dependencies_for(&["admin"])
+            .expect_err("admin without hr should fail");
+        let admin_msg = admin_err.user_message().unwrap_or_default();
+        assert!(
+            admin_msg.contains("管理") || admin_msg.contains("admin"),
+            "{admin_msg}"
+        );
+    }
+
+    #[test]
+    fn record_feature_deps_status_records_err_arm() {
+        let mut diagnostics = SystemDiagnostics::new();
+        record_feature_deps_status(&mut diagnostics, &["docs", "approval"]);
+        assert!(
+            diagnostics.feature_deps_status.contains("❌"),
+            "{}",
+            diagnostics.feature_deps_status
+        );
+        assert!(
+            diagnostics
+                .issues
+                .iter()
+                .any(|issue| issue.category.contains("功能依赖"))
+        );
+        assert!(diagnostics.has_critical_issues());
+    }
+
+    #[test]
+    fn validate_feature_dependencies_for_ok_when_auth_present() {
+        let ok = validate_feature_dependencies_for(&["auth", "communication", "docs", "hr"])
+            .expect("auth present should pass");
+        assert!(ok.is_empty());
+    }
 }

@@ -129,3 +129,54 @@ mod tests {
         assert!(endpoint.to_url().contains("group_123"));
     }
 }
+
+#[cfg(test)]
+mod offline_nineteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_mailgroup_create_execute_and_validation() {
+        let config = Arc::new(
+            openlark_core::config::Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        assert!(CreateMailGroupRequest::new(config).execute().await.is_err());
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/mail/v1/mailgroups"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "mail_group_id": "team@example.com", "created_at": "1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            openlark_core::config::Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        CreateMailGroupRequest::new(config.clone())
+            .mail_group_id("team@example.com")
+            .description("d")
+            .owner("ou_1")
+            .members(vec!["a@b.com".to_string()])
+            .only_admins_send(true)
+            .execute()
+            .await
+            .expect("create");
+        CreateMailGroupRequest::new(config)
+            .mail_group_id("team@example.com")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("create options");
+        assert_eq!(CreateMailGroupResponse::data_format(), ResponseFormat::Data);
+    }
+}

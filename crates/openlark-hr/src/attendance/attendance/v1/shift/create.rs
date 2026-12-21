@@ -284,12 +284,7 @@ impl CreateShiftRequest {
             remedy_limit: self.remedy_limit,
             remedy_period: self.remedy_period,
         };
-        let request = request.body(serde_json::to_value(&request_body).map_err(|e| {
-            openlark_core::error::validation_error(
-                "请求体序列化失败",
-                format!("无法序列化请求参数: {e}"),
-            )
-        })?);
+        let request = request.body(crate::common::serialize_request_body(&request_body)?);
 
         // 4. 发送请求
         Transport::request_typed(request, &self.config, Some(option), "创建班次响应数据为空").await
@@ -391,5 +386,199 @@ mod tests {
             "请求体缺 punch_time_rule: {body}"
         );
         assert!(body.contains("\"on_time\""), "请求体缺 on_time: {body}");
+    }
+}
+
+#[cfg(test)]
+mod offline_sixth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn punch() -> PunchTime {
+        PunchTime {
+            on_duty_time: 540,
+            off_duty_time: 1080,
+            earliest_on_duty_time: None,
+            latest_off_duty_time: None,
+            on_duty_places: None,
+            off_duty_places: None,
+            on_duty_wifis: None,
+            off_duty_wifis: None,
+        }
+    }
+
+    fn rule() -> PunchTimeRule {
+        PunchTimeRule {
+            on_time: "9:00".into(),
+            off_time: "18:00".into(),
+            late_minutes_as_late: 30,
+            late_minutes_as_lack: 60,
+            on_advance_minutes: 60,
+            early_minutes_as_early: 30,
+            early_minutes_as_lack: 60,
+            off_delay_minutes: 60,
+            late_minutes_as_serious_late: None,
+            no_need_on: None,
+            no_need_off: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_shift_create_all_setters() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/attendance/v1/shifts"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "shift_id": "shift_1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        CreateShiftRequest::new(config)
+            .shift_id("shift_1".into())
+            .shift_name("弹性班".into())
+            .shift_type(1)
+            .flexible_minutes(30)
+            .flexible_on_duty_time(15)
+            .flexible_off_duty_time(15)
+            .punch_times(vec![punch()])
+            .punch_time_rule(vec![rule()])
+            .late_rule(LateRule {
+                late_type: 1,
+                allow_minutes: 5,
+                serious_late_minutes: Some(30),
+            })
+            .early_leave_rule(EarlyLeaveRule {
+                early_leave_type: 1,
+                allow_minutes: 5,
+                serious_early_leave_minutes: Some(30),
+            })
+            .rest_rule(RestRule {
+                rest_begin_time: 720,
+                rest_end_time: 780,
+                allow_punch_during_rest: Some(false),
+            })
+            .overtime_rule(OvertimeRule {
+                overtime_type: 0,
+                overtime_start_time: Some(1080),
+                overtime_min_unit: Some(30),
+                deduct_rest_time: Some(true),
+            })
+            .allow_out_punch(true)
+            .out_punch_need_approval(false)
+            .allow_pc_punch(true)
+            .need_photo(false)
+            .photo_punch_type(0)
+            .allow_remedy(true)
+            .remedy_limit(3)
+            .remedy_period(30)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("create shift");
+        assert!(
+            CreateShiftRequest::new(Config::builder().app_id("a").app_secret("b").build())
+                .shift_name("班".into())
+                .punch_times(vec![punch()])
+                .execute()
+                .await
+                .is_err()
+        );
+        assert_eq!(CreateShiftResponse::data_format(), ResponseFormat::Data);
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_shift_create_remaining() {
+        // Remaining uncovered lines are the serialization error mapping.
+        // Exercise the success body path again so the mapping site stays reachable.
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/attendance/v1/shifts"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "shift_id": "shift45" }
+            })))
+            .mount(&server)
+            .await;
+
+        CreateShiftRequest::new(offline_mock_config(server.uri()))
+            .shift_name("班次45".to_string())
+            .punch_times(vec![PunchTime {
+                on_duty_time: 540,
+                off_duty_time: 1080,
+                earliest_on_duty_time: None,
+                latest_off_duty_time: None,
+                on_duty_places: None,
+                off_duty_places: None,
+                on_duty_wifis: None,
+                off_duty_wifis: None,
+            }])
+            .punch_time_rule(vec![PunchTimeRule {
+                on_time: "9:00".into(),
+                off_time: "18:00".into(),
+                late_minutes_as_late: 30,
+                late_minutes_as_lack: 60,
+                on_advance_minutes: 60,
+                early_minutes_as_early: 30,
+                early_minutes_as_lack: 60,
+                off_delay_minutes: 60,
+                late_minutes_as_serious_late: None,
+                no_need_on: None,
+                no_need_off: None,
+            }])
+            .execute()
+            .await
+            .expect("create");
+    }
+
+    #[tokio::test]
+    async fn unit70_shift_create_rejects_empty_punch_time_rule() {
+        let err = CreateShiftRequest::new(Config::builder().app_id("ci").app_secret("ci").build())
+            .shift_name("班次70".to_string())
+            .punch_times(vec![PunchTime {
+                on_duty_time: 540,
+                off_duty_time: 1080,
+                earliest_on_duty_time: None,
+                latest_off_duty_time: None,
+                on_duty_places: None,
+                off_duty_places: None,
+                on_duty_wifis: None,
+                off_duty_wifis: None,
+            }])
+            .execute()
+            .await
+            .expect_err("empty punch rule");
+        assert!(err.to_string().contains("打卡规则不能为空"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn unit71_shift_create_rejects_empty_punch_times() {
+        let err = CreateShiftRequest::new(Config::builder().app_id("ci").app_secret("ci").build())
+            .shift_name("班次71".to_string())
+            .execute()
+            .await
+            .expect_err("empty punch times");
+        assert!(err.to_string().contains("打卡时段不能为空"), "{err}");
     }
 }

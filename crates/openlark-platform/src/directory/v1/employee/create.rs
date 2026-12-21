@@ -519,3 +519,115 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_all_setters_and_options() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/directory/v1/employees"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "employee_id": "emp_1", "name": "alice", "mobile": "13011111111", "created_at": 1 }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let mut i18n = HashMap::new();
+        i18n.insert("zh_cn".into(), "爱丽丝".into());
+        EmployeeCreateRequestBuilder::new(config, "alice", "13011111111")
+            .name_i18n(i18n)
+            .another_name("ali")
+            .custom_employee_id("E1")
+            .avatar_key("img")
+            .email("a@example.com")
+            .enterprise_email("a@corp.example.com")
+            .gender(1)
+            .employee_order_in_departments(vec![UserDepartmentSortInfo {
+                department_id: "d1".into(),
+                order_weight_in_deparment: Some("1".into()),
+                order_weight_among_deparments: Some("1".into()),
+                is_main_department: Some(true),
+            }])
+            .leader_id("leader")
+            .dotted_line_leader_ids(["dot"])
+            .work_country_or_region("CN")
+            .work_place_id("place")
+            .work_station("A1")
+            .job_number("J1")
+            .extension_number("8001")
+            .join_date("2024-01-01")
+            .employment_type(1)
+            .job_title_id("title")
+            .geo_name("cn")
+            .subscription_ids(["seat"])
+            .employee_id_type("open_id")
+            .department_id_type("department_id")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("create employee");
+        EmployeeCreateRequestBuilder::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+            "alice",
+            "13011111111",
+        )
+        .execute()
+        .await
+        .expect("create execute");
+        assert!(
+            EmployeeCreateRequestBuilder::new(
+                Config::builder().app_id("a").app_secret("b").build(),
+                " ",
+                "13011111111",
+            )
+            .execute()
+            .await
+            .is_err()
+        );
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn unit94_name_helpers_skip_when_name_parts_missing() {
+    let config = Config::builder().app_id("a").app_secret("b").build();
+    let mut without_i18n_name =
+        EmployeeCreateRequestBuilder::new(config.clone(), "alice", "13011111111");
+    without_i18n_name
+        .employee
+        .name
+        .as_mut()
+        .expect("name present after builder::new")
+        .name = None;
+    let mut i18n = HashMap::new();
+    i18n.insert("zh_cn".into(), "爱丽丝".into());
+    let skipped_i18n = without_i18n_name.name_i18n(i18n);
+    assert!(
+        skipped_i18n
+            .employee
+            .name
+            .as_ref()
+            .and_then(|n| n.name.as_ref())
+            .is_none()
+    );
+
+    let mut without_name = EmployeeCreateRequestBuilder::new(config, "alice", "13011111111");
+    without_name.employee.name = None;
+    let skipped_alias = without_name.another_name("ali");
+    assert!(skipped_alias.employee.name.is_none());
+}

@@ -132,9 +132,9 @@ mod tests {
         let resp = GetChatAnnouncementBlocksRequest::new(config)
             .execute(GetChatAnnouncementBlocksParams {
                 chat_id: "chat001".into(),
-                page_size: None,
-                page_token: None,
-                revision_id: None,
+                page_size: Some(20),
+                page_token: Some("next".into()),
+                revision_id: Some(1),
             })
             .await
             .expect("获取群公告所有块应成功");
@@ -147,5 +147,48 @@ mod tests {
             received[0].url.path(),
             "/open-apis/docx/v1/chats/chat001/announcement/blocks"
         );
+    }
+}
+
+#[cfg(test)]
+mod unit82_announcement_blocks_without_optional_query {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit82_announcement_blocks_without_optional_query() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/docx/v1/chats/chat082/announcement/blocks"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "items": [{ "block_id": "blk082", "block_type": 1 }], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = GetChatAnnouncementBlocksRequest::new(config)
+            .execute(GetChatAnnouncementBlocksParams {
+                chat_id: "chat082".into(),
+                page_size: None,
+                page_token: None,
+                revision_id: None,
+            })
+            .await
+            .expect("announcement blocks without optional query");
+        assert_eq!(resp.items[0].block_id, "blk082");
+        assert_eq!(resp.has_more, Some(false));
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("page_size="), "{query}");
+        assert!(!query.contains("page_token="), "{query}");
+        assert!(!query.contains("revision_id="), "{query}");
     }
 }

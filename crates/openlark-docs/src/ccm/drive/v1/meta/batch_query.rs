@@ -282,3 +282,100 @@ mod tests {
         assert!(body.get("with_url").is_none());
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_third_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_drive_meta_batch_query_validation() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(
+            batch_query(BatchQueryMetaRequest::new(vec![]), &config, None)
+                .await
+                .is_err()
+        );
+        assert!(
+            batch_query(
+                BatchQueryMetaRequest::new(vec![RequestDoc {
+                    doc_token: "".into(),
+                    doc_type: "doc".into(),
+                }]),
+                &config,
+                None,
+            )
+            .await
+            .is_err()
+        );
+        assert!(
+            batch_query(
+                BatchQueryMetaRequest::new(vec![RequestDoc {
+                    doc_token: "t".into(),
+                    doc_type: "".into(),
+                }]),
+                &config,
+                None,
+            )
+            .await
+            .is_err()
+        );
+        assert!(
+            batch_query(
+                BatchQueryMetaRequest::new(vec![RequestDoc {
+                    doc_token: "t".into(),
+                    doc_type: "unknown".into(),
+                }]),
+                &config,
+                None,
+            )
+            .await
+            .is_err()
+        );
+        assert!(
+            batch_query(
+                BatchQueryMetaRequest::new(vec![RequestDoc {
+                    doc_token: "t".into(),
+                    doc_type: "doc".into(),
+                }])
+                .user_id_type("bad"),
+                &config,
+                None,
+            )
+            .await
+            .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"^/open-apis/drive/v1/metas/batch_query"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "metas": [], "failed_list": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        batch_query(
+            BatchQueryMetaRequest::new(vec![RequestDoc {
+                doc_token: "ftk001".into(),
+                doc_type: "docx".into(),
+            }])
+            .user_id_type("open_id")
+            .with_url(true),
+            &config,
+            Some(openlark_core::req_option::RequestOption::default()),
+        )
+        .await
+        .expect("query");
+        assert_eq!(BatchQueryMetaResponse::data_format(), ResponseFormat::Data);
+    }
+}

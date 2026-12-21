@@ -105,3 +105,46 @@ mod tests {
         assert!(!json.contains("verification_time"));
     }
 }
+
+#[cfg(test)]
+mod offline_forty_first_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_plain_config() -> Config {
+        Config::builder().app_id("ci").app_secret("ci").build()
+    }
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_verification_get() {
+        let _ = VerificationGetRequestBuilder::new(offline_plain_config());
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/verification/v1/verification"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "verification": { "name": "公司", "has_verification": true } }
+            })))
+            .mount(&server)
+            .await;
+
+        VerificationGetRequestBuilder::new(offline_mock_config(server.uri()))
+            .execute()
+            .await
+            .expect("get");
+        VerificationGetRequestBuilder::new(offline_mock_config(server.uri()))
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

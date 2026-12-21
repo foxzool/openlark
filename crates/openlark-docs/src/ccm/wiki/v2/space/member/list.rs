@@ -149,3 +149,80 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_third_reachable {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit53_list_members_page_params() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": { "members": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let _ = ListWikiSpaceMembersRequest::new(config)
+            .space_id("sp53")
+            .execute(Some(ListWikiSpaceMembersParams {
+                page_size: Some(20),
+                page_token: Some("tok53".to_string()),
+            }))
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod unit82_wiki_members_without_page_filters {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit82_wiki_members_without_page_filters() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/wiki/v2/spaces/sp082/members"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "members": [{ "member_id": "ou_082", "member_role": "admin" }],
+                    "has_more": false
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = ListWikiSpaceMembersRequest::new(config)
+            .space_id("sp082")
+            .execute(Some(ListWikiSpaceMembersParams {
+                page_size: None,
+                page_token: None,
+            }))
+            .await
+            .expect("wiki members without page filters");
+        assert_eq!(resp.members[0].member_id.as_deref(), Some("ou_082"));
+        assert_eq!(resp.members[0].member_role.as_deref(), Some("admin"));
+        assert_eq!(resp.has_more, Some(false));
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("page_size="), "{query}");
+        assert!(!query.contains("page_token="), "{query}");
+    }
+}

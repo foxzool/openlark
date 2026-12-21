@@ -240,3 +240,52 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_arc_mock(base: String) -> std::sync::Arc<Config> {
+        std::sync::Arc::new(offline_mock_config(base))
+    }
+
+    #[tokio::test]
+    async fn offline_data_source_create_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/search/v2/data_sources"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "data_source": { "id": "ds_44", "name": "源", "state": 0, "is_exceed_quota": false } }
+            })))
+            .mount(&server)
+            .await;
+
+        CreateDataSourceRequest::new(offline_arc_mock(server.uri()))
+            .name("源")
+            .searchable_fields(vec!["title".into()])
+            .i18n_name(serde_json::json!({ "zh_cn": "源" }))
+            .i18n_description(serde_json::json!({ "zh_cn": "说明" }))
+            .execute()
+            .await
+            .expect("create");
+        CreateDataSourceRequest::new(offline_arc_mock(server.uri()))
+            .name("源")
+            .searchable_fields(vec!["title".into()])
+            .i18n_name(serde_json::json!({ "en_us": "source" }))
+            .i18n_description(serde_json::json!({ "en_us": "desc" }))
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

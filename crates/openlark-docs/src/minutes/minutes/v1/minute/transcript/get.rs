@@ -205,3 +205,65 @@ mod tests {
         assert!(request.file_format.is_some());
     }
 }
+
+#[cfg(test)]
+mod offline_eighteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    const TOKEN: &str = "123456789012345678901234";
+
+    #[tokio::test]
+    async fn offline_transcript_get_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path(format!(
+                "/open-apis/minutes/v1/minutes/{TOKEN}/transcript"
+            )))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(b"transcript".as_slice()))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        GetMinuteTranscriptRequest::new(config.clone())
+            .minute_token(TOKEN)
+            .need_speaker(true)
+            .need_timestamp(false)
+            .file_format("srt")
+            .execute()
+            .await
+            .expect("transcript");
+        GetMinuteTranscriptRequest::new(config)
+            .minute_token(TOKEN)
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("transcript options");
+        let blank = Config::builder().app_id("a").app_secret("b").build();
+        assert!(
+            GetMinuteTranscriptRequest::new(blank.clone())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            GetMinuteTranscriptRequest::new(blank.clone())
+                .minute_token("short")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            GetMinuteTranscriptRequest::new(blank)
+                .minute_token(TOKEN)
+                .file_format("pdf")
+                .execute()
+                .await
+                .is_err()
+        );
+    }
+}

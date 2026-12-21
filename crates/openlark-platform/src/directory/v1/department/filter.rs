@@ -314,3 +314,43 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_department_filter() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"^/open-apis/directory/v1/departments/filter"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "items": [], "has_more": false, "page": 1, "page_size": 20 }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        DepartmentFilterRequestBuilder::new(config)
+            .conditions(vec![FilterCondition {
+                field: "parent_department_id".to_string(),
+                operator: "eq".to_string(),
+                value: "\"0\"".to_string(),
+            }])
+            .required_fields(["name"])
+            .page_token("tok")
+            .employee_id_type("open_id")
+            .department_id_type("department_id")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("filter");
+    }
+}

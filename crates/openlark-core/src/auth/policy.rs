@@ -491,6 +491,22 @@ mod tests {
         // This works because cache-disabled path returns None without accessing types[0]
         let token_type = determine_token_type(&types, &option, false);
         assert_eq!(token_type, AccessTokenType::None);
+
+        let mut user = RequestOption::default();
+        user.user_access_token = Some("user_token".to_string());
+        assert_eq!(
+            determine_token_type(&[], &user, false),
+            AccessTokenType::User
+        );
+        let mut tenant = RequestOption::default();
+        tenant.tenant_access_token = Some("tenant_token".to_string());
+        assert_eq!(
+            determine_token_type(&[], &tenant, false),
+            AccessTokenType::Tenant
+        );
+        let mut app = RequestOption::default();
+        app.app_access_token = Some("app_token".to_string());
+        assert_eq!(determine_token_type(&[], &app, false), AccessTokenType::App);
     }
 
     #[test]
@@ -520,5 +536,47 @@ mod tests {
 
         let result = validate_token_type(&types, &option);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn unit50_empty_token_types_follow_explicit_tokens() {
+        let types: Vec<AccessTokenType> = vec![];
+        let user = RequestOption {
+            user_access_token: Some("user".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            determine_token_type(&types, &user, true),
+            AccessTokenType::User
+        );
+        let tenant = RequestOption {
+            tenant_access_token: Some("tenant".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            determine_token_type(&types, &tenant, true),
+            AccessTokenType::Tenant
+        );
+        let app = RequestOption {
+            app_access_token: Some("app".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            determine_token_type(&types, &app, true),
+            AccessTokenType::App
+        );
+
+        let cache_off_user = RequestOption {
+            user_access_token: Some("user".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            determine_token_type(&[AccessTokenType::User], &cache_off_user, false),
+            AccessTokenType::User
+        );
+
+        let token_type =
+            determine_token_type(&[AccessTokenType::App], &RequestOption::default(), false);
+        assert_eq!(token_type, AccessTokenType::None);
     }
 }

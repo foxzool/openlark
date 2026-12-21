@@ -112,3 +112,19 @@ pub mod v1;
 
 // v2 模块
 pub mod v2;
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+
+    #[test]
+    fn compliance_accessors() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let project = SecurityAndComplianceProject::new(config);
+        assert_eq!(project.config().app_id(), "ci_app_id");
+        let _ = project.v2().device_apply_records();
+    }
+}

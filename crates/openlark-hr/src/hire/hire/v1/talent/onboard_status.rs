@@ -113,3 +113,47 @@ mod tests {
         let _ = request;
     }
 }
+
+#[cfg(test)]
+mod offline_nineteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_talent_onboard_status_execute_and_validation() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(OnboardStatusRequest::new(config).execute().await.is_err());
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/hire/v1/talents/tal_1/onboard_status"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "talent_id": "tal_1", "onboard_status": 1, "success": true }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        OnboardStatusRequest::new(config.clone())
+            .talent_id("tal_1")
+            .request_body(serde_json::json!({ "onboard_status": 1 }))
+            .execute()
+            .await
+            .expect("onboard");
+        OnboardStatusRequest::new(config)
+            .talent_id("tal_1")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("onboard options");
+        assert_eq!(OnboardStatusResponse::data_format(), ResponseFormat::Data);
+    }
+}

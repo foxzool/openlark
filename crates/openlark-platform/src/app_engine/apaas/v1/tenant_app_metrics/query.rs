@@ -61,3 +61,44 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_tenant_app_metrics_query() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            TenantAppMetricsQueryRequest::new(config)
+                .execute(serde_json::Value::Null)
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/apaas/v1/tenant_app_metrics/query"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let body = serde_json::json!({ "app_ids": ["app1"] });
+        TenantAppMetricsQueryRequest::new(config.clone())
+            .execute(body.clone())
+            .await
+            .expect("query");
+        TenantAppMetricsQueryRequest::new(config)
+            .execute_with_options(body, RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

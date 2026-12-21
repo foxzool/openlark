@@ -331,3 +331,91 @@ mod tests {
         assert!(result.is_err());
     }
 }
+
+#[cfg(test)]
+mod offline_thirtieth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_payment_activity_detail_remaining() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            ListRequest::new(config.clone())
+                .page_index(0)
+                .page_size(20)
+                .activity_id("a1".into())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ListRequest::new(config.clone())
+                .page_index(1)
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ListRequest::new(config.clone())
+                .page_index(1)
+                .page_size(0)
+                .activity_id("a1".into())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ListRequest::new(config.clone())
+                .page_index(1)
+                .page_size(20)
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ListRequest::new(config)
+                .page_index(1)
+                .page_size(20)
+                .activity_id("a1".into())
+                .acct_item_ids(vec!["x".into(); 101])
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(
+                r"^/open-apis/payroll/v1/payment_activity_details",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "payment_activity_details": [], "total": 0 }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ListRequest::new(config.clone())
+            .page_index(1)
+            .page_size(10)
+            .activity_id("a1".into())
+            .include_segment_data(true)
+            .acct_item_ids(vec!["item1".into()])
+            .execute()
+            .await
+            .expect("list");
+        ListRequest::new(config)
+            .page_index(1)
+            .page_size(10)
+            .activity_id("a1".into())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

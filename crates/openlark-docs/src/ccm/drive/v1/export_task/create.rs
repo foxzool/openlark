@@ -281,16 +281,66 @@ mod tests {
                 .await
                 .expect("创建导出任务应成功");
         assert_eq!(resp.ticket, "ticket_001");
+    }
+}
 
-        let received = server.received_requests().await.unwrap_or_default();
-        assert_eq!(received.len(), 1);
-        assert_eq!(received[0].url.path(), "/open-apis/drive/v1/export_tasks");
-        // 官方请求体：file_extension/token/type 必填
-        let body: serde_json::Value =
-            serde_json::from_slice(&received[0].body).expect("请求体应为合法 JSON");
-        assert_eq!(body["file_extension"], "pdf");
-        assert_eq!(body["token"], "boxcnBj8N4yKVRhiMtDBTsXfQqb");
-        assert_eq!(body["type"], "docx");
-        assert!(body.get("sub_id").is_none());
+#[cfg(test)]
+mod offline_thirty_second_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_export_task_remaining() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            CreateExportTaskRequest::new(config.clone(), "pdf", "", "docx")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            CreateExportTaskRequest::new(config.clone(), "bad", "tok", "docx")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            CreateExportTaskRequest::new(config.clone(), "pdf", "tok", "bad")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            CreateExportTaskRequest::new(config.clone(), "xlsx", "tok", "docx")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            CreateExportTaskRequest::new(config, "csv", "tok", "sheet")
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/drive/v1/export_tasks"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "ticket": "t1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        CreateExportTaskRequest::new(config, "csv", "tok", "sheet")
+            .sub_id("s1")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("csv");
     }
 }

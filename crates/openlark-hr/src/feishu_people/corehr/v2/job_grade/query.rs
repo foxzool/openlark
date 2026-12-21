@@ -248,3 +248,59 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_job_grade_query_remaining() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(QueryRequest::new(config.clone()).execute().await.is_err());
+        assert!(
+            QueryRequest::new(config)
+                .page_size(0)
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v2/job_grades/query"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+
+        QueryRequest::new(offline_mock_config(server.uri()))
+            .body(QueryBody {
+                ids: Some(vec!["jg45".into()]),
+                codes: Some(vec!["A45".into()]),
+                active: Some(true),
+            })
+            .page_size(10)
+            .page_token("page45")
+            .execute()
+            .await
+            .expect("query");
+        QueryRequest::new(offline_mock_config(server.uri()))
+            .page_size(10)
+            .page_token("page45")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

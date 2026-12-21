@@ -80,3 +80,40 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_sixth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_approval_get() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/approval/v4/approvals/ap1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "approval_code": "ap1", "name": "请假" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let resp = GetApprovalRequestV4::new(config.clone(), "ap1")
+            .execute()
+            .await
+            .expect("get");
+        assert_eq!(resp.approval_code, "ap1");
+        GetApprovalRequestV4::new(config, "ap1")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

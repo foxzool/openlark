@@ -144,12 +144,7 @@ impl QueryRequest {
             reviewee_user_id_list: self.reviewee_user_id_list,
             updated_later_than: self.updated_later_than,
         };
-        let request_body_json = serde_json::to_value(&request_body).map_err(|e| {
-            openlark_core::error::validation_error(
-                "请求体序列化失败",
-                format!("无法序列化请求参数: {e}"),
-            )
-        })?;
+        let request_body_json = crate::common::serialize_request_body(&request_body)?;
         let request = request.body(request_body_json);
 
         Transport::request_typed(
@@ -571,5 +566,304 @@ mod tests {
             received[0].url.path(),
             "/open-apis/performance/v1/review_datas/query"
         );
+    }
+}
+
+#[cfg(test)]
+mod offline_twenty_seventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn ready(config: Config) -> QueryRequest {
+        QueryRequest::new(config)
+            .start_time("1".into())
+            .end_time("2".into())
+            .stage_types(vec!["leader_review".into()])
+            .stage_progress(vec![1])
+            .semester_id_list(vec!["s1".into()])
+            .reviewee_user_id_list(vec!["u1".into()])
+            .updated_later_than("1".into())
+            .user_id_type("open_id".into())
+    }
+
+    #[tokio::test]
+    async fn offline_review_data_query() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(QueryRequest::new(config).execute().await.is_err());
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"^/open-apis/performance/v1/review_datas/query"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ready(config.clone()).execute().await.expect("query");
+        ready(config)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn performance_v1_review_data_rejects_empty_users() {
+        let err = QueryRequest::new(Config::default())
+            .start_time("1".into())
+            .end_time("2".into())
+            .stage_types(vec!["leader_review".into()])
+            .execute()
+            .await
+            .expect_err("empty users");
+        assert!(err.to_string().contains("reviewee_user_id_list"));
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_ninth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit49_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = QueryRequest::new(cfg(server.uri()))
+            .start_time("1".into())
+            .end_time("2".into())
+            .stage_types(vec!["leader_review".into()])
+            .reviewee_user_id_list(vec!["ou_49".into()])
+            .user_id_type("open_id".into())
+            .execute()
+            .await;
+    }
+}
+#[cfg(test)]
+mod offline_fiftieth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = QueryRequest::new(cfg(server.uri()))
+            .start_time("1".into())
+            .end_time("2".into())
+            .stage_types(vec!["leader_review".into()])
+            .reviewee_user_id_list(vec!["ou_50".into()])
+            .user_id_type("open_id".into())
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_first_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = QueryRequest::new(cfg(server.uri()))
+            .start_time("1".into())
+            .end_time("2".into())
+            .stage_types(vec!["leader_review".into()])
+            .reviewee_user_id_list(vec!["ou_50".into()])
+            .user_id_type("open_id".into())
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_second_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = QueryRequest::new(cfg(server.uri()))
+            .start_time("1".into())
+            .end_time("2".into())
+            .stage_types(vec!["leader_review".into()])
+            .reviewee_user_id_list(vec!["ou_50".into()])
+            .user_id_type("open_id".into())
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_third_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = QueryRequest::new(cfg(server.uri()))
+            .start_time("1".into())
+            .end_time("2".into())
+            .stage_types(vec!["leader_review".into()])
+            .reviewee_user_id_list(vec!["ou_50".into()])
+            .user_id_type("open_id".into())
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_fourth_unit {
+    use super::*;
+
+    fn cfg() -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url("http://127.0.0.1:9")
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit54_validation_branches() {
+        let blank = QueryRequest::new(cfg())
+            .execute()
+            .await
+            .expect_err("blank time");
+        assert!(!blank.to_string().is_empty());
+        let empty = QueryRequest::new(cfg())
+            .start_time("1".to_string())
+            .end_time("2".to_string())
+            .execute()
+            .await
+            .expect_err("empty stages");
+        let empty_mentions_field = empty.to_string().contains("stage_types");
+        let empty_mentions_blank = empty.to_string().contains("不能为空");
+        assert!(empty_mentions_field || empty_mentions_blank);
+        let users = QueryRequest::new(cfg())
+            .start_time("1".to_string())
+            .end_time("2".to_string())
+            .stage_types(vec!["leader".to_string()])
+            .execute()
+            .await
+            .expect_err("empty users");
+        let users_mention_field = users.to_string().contains("reviewee_user_id_list");
+        let users_mention_blank = users.to_string().contains("不能为空");
+        assert!(users_mention_field || users_mention_blank);
+    }
+
+    #[tokio::test]
+    async fn unit62_over_limit_list_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = QueryRequest::new(config)
+            .start_time("1".to_string())
+            .end_time("2".to_string())
+            .stage_types(vec!["leader".to_string()])
+            .reviewee_user_id_list((0..51).map(|i| format!("ou_{i}")).collect())
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("reviewee_user_id_list"), "{err}");
     }
 }

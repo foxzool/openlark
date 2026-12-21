@@ -211,3 +211,35 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_first_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_apaas_record_batch_update_options() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path(
+                "/open-apis/apaas/v1/applications/ns/objects/obj/records/batch_update",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        RecordBatchUpdateRequestBuilder::new(config, "ns", "obj")
+            .records([("r1", serde_json::json!({"name": "n"}))])
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

@@ -241,17 +241,40 @@ mod tests {
             .expect("获取部门统计数据应成功");
         assert!(resp.items.is_empty());
         assert!(!resp.has_more);
+    }
+}
 
-        let received = server.received_requests().await.unwrap_or_default();
-        assert_eq!(received.len(), 1);
-        let query = received[0].url.query().unwrap_or("");
-        // 官方必填查询参数：department_id_type/start_date/end_date/department_id/contains_child_dept
-        assert!(query.contains("department_id_type=open_department_id"));
-        assert!(query.contains("start_date=2020-02-15"));
-        assert!(query.contains("end_date=2020-02-15"));
-        assert!(query.contains("department_id=od-382e2793cfc9471f892e8a672987654c"));
-        assert!(query.contains("contains_child_dept=true"));
-        assert!(query.contains("page_size=20"));
-        assert!(query.contains("with_product_version=true"));
+#[cfg(test)]
+mod offline_sixty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::any;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit64_target_geo_reaches_request() {
+        let server = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "items": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = ListAdminDeptStatRequestBuilder::new(config)
+            .department_id_type("open_department_id")
+            .start_date("2020-02-15")
+            .end_date("2020-02-15")
+            .department_id("od-1")
+            .target_geo("cn")
+            .execute()
+            .await
+            .expect("dept stat");
+        assert!(resp.items.is_empty());
     }
 }

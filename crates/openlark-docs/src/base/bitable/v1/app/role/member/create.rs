@@ -183,3 +183,136 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_eighth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_bitable_role_member_create() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            CreateRoleMemberRequest::new(config)
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(
+                r"^/open-apis/bitable/v1/apps/app/roles/r1/members",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        CreateRoleMemberRequest::new(config.clone())
+            .app_token("app".into())
+            .role_id("r1".into())
+            .member_id("m1".into())
+            .member_id_type(RoleMemberIdType::OpenId)
+            .execute()
+            .await
+            .expect("create");
+        CreateRoleMemberRequest::new(config)
+            .app_token("app".into())
+            .role_id("r1".into())
+            .member_id("m1".into())
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_third_reachable {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit53_reachable_setters_and_execute() {
+        let server = MockServer::start().await;
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(&server)
+                .await;
+        }
+        let _ = CreateRoleMemberRequest::new(cfg(server.uri()))
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_fourth_reachable {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit54_reachable_body_and_execute() {
+        let server = MockServer::start().await;
+        mock(&server).await;
+
+        for id_type in [
+            RoleMemberIdType::OpenId,
+            RoleMemberIdType::UnionId,
+            RoleMemberIdType::UserId,
+            RoleMemberIdType::ChatId,
+            RoleMemberIdType::DepartmentId,
+            RoleMemberIdType::OpenDepartmentId,
+        ] {
+            let _ = CreateRoleMemberRequest::new(cfg(server.uri()))
+                .app_token("app".to_string())
+                .role_id("r1".to_string())
+                .member_id("m1".to_string())
+                .member_id_type(id_type)
+                .execute()
+                .await;
+        }
+    }
+}

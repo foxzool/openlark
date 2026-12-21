@@ -787,3 +787,128 @@ fn assertion_provider_relaxes_secret_and_rejects_marketplace() {
         .expect_err("app_id 仍必填");
     assert!(missing_id.to_string().contains("app_id 不能为空"));
 }
+
+#[test]
+fn offline_seventeenth_unit_config_helpers() {
+    let config = Config::builder()
+        .app_id("ci_app_id")
+        .app_secret("ci_app_secret")
+        .user_refresh_token(" refresh ")
+        .http_client(reqwest::Client::new())
+        .production_http_client()
+        .expect("production client")
+        .high_throughput_http_client()
+        .expect("high throughput client")
+        .low_latency_http_client()
+        .expect("low latency client")
+        .build();
+    let _ = config.http_client();
+    assert_eq!(config.user_refresh_token(), Some(" refresh "));
+    assert!(config.client_assertion_provider().is_none());
+    assert!(!config.summary().friendly_description().is_empty());
+
+    let empty = Config::builder()
+        .app_id("ci_app_id")
+        .app_secret("ci_app_secret")
+        .base_url("")
+        .user_refresh_token("   ")
+        .build();
+    assert!(empty.user_refresh_token().is_none());
+    assert!(empty.validate().is_err());
+    let bad_scheme = Config::builder()
+        .app_id("ci_app_id")
+        .app_secret("ci_app_secret")
+        .base_url("ftp://example.com")
+        .build();
+    assert!(bad_scheme.validate().is_err());
+
+    let mut inner = Config::default().inner.as_ref().clone();
+    Config::apply_env_var(&mut inner, "OPENLARK_APP_TYPE", "self");
+    assert_eq!(inner.app_type, AppType::SelfBuild);
+    Config::apply_env_var(&mut inner, "OPENLARK_APP_TYPE", "marketplace");
+    assert_eq!(inner.app_type, AppType::Marketplace);
+
+    let cache_before = inner.enable_token_cache;
+    Config::apply_env_var(&mut inner, "OPENLARK_ENABLE_TOKEN_CACHE", "not-a-bool");
+    assert_eq!(inner.enable_token_cache, cache_before);
+    let size_before = inner.max_response_size;
+    Config::apply_env_var(&mut inner, "OPENLARK_MAX_RESPONSE_SIZE", "not-a-size");
+    assert_eq!(inner.max_response_size, size_before);
+
+    let cache_before = inner.enable_token_cache;
+    Config::apply_env_var(&mut inner, "OPENLARK_ENABLE_TOKEN_CACHE", "   ");
+    assert_eq!(inner.enable_token_cache, cache_before);
+}
+
+#[tracing_test::traced_test]
+#[test]
+fn unit64_unknown_base_url_warn_names_the_url() {
+    let config = Config::builder()
+        .app_id("app")
+        .app_secret("secret")
+        .base_url("https://evil.example")
+        .build();
+    let err = config.validate().expect_err("unknown host");
+    assert!(format!("{err}").contains("allow_custom_base_url"));
+    assert!(logs_contain("evil.example"));
+}
+
+#[test]
+fn unit67_leaky_assertion_debug_and_retrieve_stay_offline() {
+    assert_eq!(format!("{LeakyAssertion:?}"), "ASSERTION_LEAK_sentinel");
+    let value = crate::auth::ClientAssertionProvider::retrieve_assertion(&LeakyAssertion, "aud");
+    let token = futures_executor_block(value).expect("assertion");
+    assert_eq!(token, "assertion-secret-value");
+}
+
+fn futures_executor_block<F: std::future::Future>(future: F) -> F::Output {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime")
+        .block_on(future)
+}
+
+#[test]
+fn unit67_env_restore_rewrites_previous_value() {
+    unsafe { std::env::set_var("OPENLARK_UNIT67_CORE_RESTORE", "seed") };
+    with_env_vars(&[("OPENLARK_UNIT67_CORE_RESTORE", Some("inner"))], || {
+        assert_eq!(
+            std::env::var("OPENLARK_UNIT67_CORE_RESTORE").as_deref(),
+            Ok("inner")
+        );
+    });
+    assert_eq!(
+        std::env::var("OPENLARK_UNIT67_CORE_RESTORE").as_deref(),
+        Ok("seed")
+    );
+    unsafe { std::env::remove_var("OPENLARK_UNIT67_CORE_RESTORE") };
+}
+
+#[test]
+fn unit68_env_lock_recovers_after_poison() {
+    let panicked = std::panic::catch_unwind(|| {
+        with_env_vars(&[], || panic!("poison env lock"));
+    });
+    assert!(panicked.is_err());
+    with_env_vars(&[("OPENLARK_UNIT68_POISON", Some("recovered"))], || {
+        assert_eq!(
+            std::env::var("OPENLARK_UNIT68_POISON").as_deref(),
+            Ok("recovered")
+        );
+    });
+    unsafe { std::env::remove_var("OPENLARK_UNIT68_POISON") };
+}
+
+#[test]
+fn unit72_oauth_base_url_keeps_non_blank_origin() {
+    let config = Config::builder()
+        .app_id("cli_demo")
+        .app_secret("secret")
+        .oauth_base_url("https://accounts.example.test")
+        .build();
+    assert_eq!(
+        config.oauth_base_url(),
+        Some("https://accounts.example.test")
+    );
+}

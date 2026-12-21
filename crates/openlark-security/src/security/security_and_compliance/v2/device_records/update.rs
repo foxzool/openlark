@@ -6,8 +6,8 @@
 //! 查询参数 `version` 必填（版本号）；body 字段（设备归属/可信状态/公共设备）均为可选。
 
 use openlark_core::{
-    SDKResult, api::ApiRequest, config::Config, constants::AccessTokenType,
-    error::validation_error, http::Transport, req_option::RequestOption, validate_required,
+    SDKResult, api::ApiRequest, config::Config, constants::AccessTokenType, http::Transport,
+    req_option::RequestOption, validate_required,
 };
 use serde::{Deserialize, Serialize};
 
@@ -87,10 +87,10 @@ impl UpdateDeviceRecordRequest {
         );
         let req: ApiRequest<serde_json::Value> = ApiRequest::put(&path)
             .query("version", &self.version)
-            .body(
-                serde_json::to_value(self.body)
-                    .map_err(|e| validation_error("更新设备信息", format!("序列化失败: {e}")))?,
-            )
+            .body(crate::common::serialize_request_body(
+                "更新设备信息",
+                &self.body,
+            )?)
             .with_supported_access_token_types(vec![AccessTokenType::Tenant]);
 
         Transport::request_typed(req, &self.config, Some(option), "更新设备信息").await

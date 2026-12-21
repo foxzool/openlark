@@ -390,3 +390,49 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod unit85_task_query_without_page_size {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit85_task_query_without_page_size() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/approval/v4/tasks/query"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "tasks": [{ "task_id": "task085", "status": "Todo" }],
+                    "has_more": false
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let resp = QueryTaskRequestV4::new(config)
+            .user_id("ou085")
+            .topic("1")
+            .execute()
+            .await
+            .expect("task query without page_size");
+        assert_eq!(resp.tasks[0].task_id.as_deref(), Some("task085"));
+        assert_eq!(resp.tasks[0].status, "Todo");
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(query.contains("user_id=ou085"), "{query}");
+        assert!(!query.contains("page_size="), "{query}");
+        assert!(!query.contains("user_id_type="), "{query}");
+        assert!(!query.contains("page_token="), "{query}");
+    }
+}

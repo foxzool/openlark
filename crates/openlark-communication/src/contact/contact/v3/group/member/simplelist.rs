@@ -184,3 +184,57 @@ mod tests {
         assert_eq!(request.member_type, Some("user".to_string()));
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_fifth_unit {
+    use super::*;
+    use openlark_core::api::ApiResponseTrait;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_group_member_simplelist() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            SimpleListGroupMembersRequest::new(config)
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(
+                r"^/open-apis/contact/v3/group/g1/member/simplelist",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "memberlist": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        SimpleListGroupMembersRequest::new(config.clone())
+            .group_id("g1")
+            .page_size(10)
+            .page_token("tok")
+            .member_id_type("open_id")
+            .member_type("user")
+            .execute()
+            .await
+            .expect("list");
+        SimpleListGroupMembersRequest::new(config)
+            .group_id("g1")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("list options");
+        assert_eq!(
+            SimpleListGroupMembersResponse::data_format(),
+            openlark_core::api::ResponseFormat::Data
+        );
+    }
+}

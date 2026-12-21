@@ -762,10 +762,7 @@ pub mod block_update {
         fn test_raw_passthrough_roundtrip() {
             let raw = serde_json::json!({"some_future_op": {"x": 1}});
             let op: BlockUpdateOperation = serde_json::from_value(raw.clone()).unwrap();
-            match op {
-                BlockUpdateOperation::Raw(v) => assert_eq!(v, raw),
-                other => panic!("expected Raw, got {other:?}"),
-            }
+            assert!(matches!(op, BlockUpdateOperation::Raw(ref v) if v == &raw));
         }
     }
 }
@@ -1082,5 +1079,157 @@ pub mod models_docx {
         fn data_format() -> ResponseFormat {
             ResponseFormat::Data
         }
+    }
+}
+
+#[cfg(test)]
+mod offline_fifth_unit {
+    use super::*;
+    use crate::ccm::docx::models::models_docx::{
+        BatchDeleteBlocksResponse, BatchUpdateBlocksResponse, CreateBlockResponse,
+        CreateDocumentRequest, CreateDocumentResponse, DeleteBlockResponse, GetBlockResponse,
+        GetDocumentRequest, GetDocumentResponse, GetRawContentResponse, ListBlocksResponse,
+        UpdateBlockResponse,
+    };
+
+    #[test]
+    fn offline_docx_model_helpers() {
+        assert_eq!(SearchDocsResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(GetDocMetaResponse::data_format(), ResponseFormat::Data);
+        let search =
+            |key: &str, page_size: Option<i32>, doc_types: Option<Vec<String>>| SearchDocsRequest {
+                search_key: key.into(),
+                doc_types,
+                search_scope: None,
+                sort: None,
+                page_token: None,
+                page_size,
+            };
+        assert!(
+            search("文档", Some(20), Some(vec!["doc".into(), "docx".into()]))
+                .validate()
+                .is_ok()
+        );
+        assert!(search("", None, None).validate().is_err());
+        assert!(search(&"a".repeat(1001), None, None).validate().is_err());
+        assert!(search("q", Some(0), None).validate().is_err());
+        assert!(search("q", Some(101), None).validate().is_err());
+        assert!(search("q", Some(1), None).validate().is_ok());
+        assert!(
+            search(
+                "q",
+                None,
+                Some((0..11).map(|i| format!("doc{i}")).collect()),
+            )
+            .validate()
+            .is_err()
+        );
+        for doc_type in [
+            "doc", "sheet", "slide", "mindnote", "docx", "bitable", "file",
+        ] {
+            assert!(
+                search("q", None, Some(vec![doc_type.into()]))
+                    .validate()
+                    .is_ok()
+            );
+        }
+        assert!(
+            search("q", None, Some(vec!["wiki".into()]))
+                .validate()
+                .is_err()
+        );
+        assert!(
+            GetDocMetaRequest {
+                tokens: vec![],
+                extra_fields: None,
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            GetDocMetaRequest {
+                tokens: (0..101).map(|i| format!("t{i}")).collect(),
+                extra_fields: None,
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            GetDocMetaRequest {
+                tokens: vec![" ".into()],
+                extra_fields: None,
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            GetDocMetaRequest {
+                tokens: vec!["doc_token".into()],
+                extra_fields: Some(vec!["title".into()]),
+            }
+            .validate()
+            .is_ok()
+        );
+
+        assert!(
+            CreateDocumentRequest {
+                title: String::new(),
+                folder_token: None,
+                parent_type: None,
+                cover_key: None,
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            CreateDocumentRequest {
+                title: "a".repeat(101),
+                folder_token: None,
+                parent_type: None,
+                cover_key: None,
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            CreateDocumentRequest {
+                title: "标题".into(),
+                folder_token: Some("fld".into()),
+                parent_type: None,
+                cover_key: None,
+            }
+            .validate()
+            .is_ok()
+        );
+        assert!(
+            GetDocumentRequest {
+                document_token: String::new(),
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            GetDocumentRequest {
+                document_token: "doc".into(),
+            }
+            .validate()
+            .is_ok()
+        );
+        assert_eq!(CreateDocumentResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(GetDocumentResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(GetRawContentResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(CreateBlockResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(GetBlockResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(ListBlocksResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(UpdateBlockResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(
+            BatchUpdateBlocksResponse::data_format(),
+            ResponseFormat::Data
+        );
+        assert_eq!(DeleteBlockResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(
+            BatchDeleteBlocksResponse::data_format(),
+            ResponseFormat::Data
+        );
     }
 }

@@ -268,3 +268,49 @@ mod tests {
         assert_eq!(body["visible"], json!(true));
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_second_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_customized_field_list_builder_and_helper() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(
+                r"^/open-apis/helpdesk/v1/ticket_customized_fields",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "has_more": false, "items": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        ListTicketCustomizedFieldRequest::new(config.clone())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("list options");
+        let builder = ListTicketCustomizedFieldRequestBuilder::new(config.clone())
+            .page_token("tok")
+            .page_size(10)
+            .visible(false);
+        builder.execute().await.expect("builder");
+        list_ticket_customized_fields(&config)
+            .await
+            .expect("helper");
+        assert_eq!(
+            ListTicketCustomizedFieldResponse::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

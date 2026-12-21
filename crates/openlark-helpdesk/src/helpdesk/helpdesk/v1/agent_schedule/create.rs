@@ -298,3 +298,127 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_seventeenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn schedule() -> AgentSchedule {
+        AgentSchedule {
+            agent_id: "ag_001".to_string(),
+            schedule: Some(vec![WeekdaySchedule {
+                start_time: "00:00".to_string(),
+                end_time: "24:00".to_string(),
+                weekday: 9,
+            }]),
+            agent_skill_ids: None,
+        }
+    }
+
+    fn body() -> CreateAgentScheduleBody {
+        CreateAgentScheduleBody {
+            agent_schedules: vec![schedule()],
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_agent_schedule_create_builders_and_helpers() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/helpdesk/v1/agent_schedules"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "agent_schedules": [{ "agent_id": "ag_001" }] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        CreateAgentScheduleRequest::new(config.clone())
+            .execute_with_options(body(), RequestOption::default())
+            .await
+            .expect("request options");
+        CreateAgentScheduleRequestBuilder::new(config.clone())
+            .agent_schedule(schedule())
+            .agent_schedules(vec![schedule()])
+            .execute()
+            .await
+            .expect("builder");
+        create_agent_schedule(&config, body())
+            .await
+            .expect("helper");
+        create_agent_schedule_with_options(&config, body(), RequestOption::default())
+            .await
+            .expect("helper options");
+        let blank = CreateAgentScheduleBody {
+            agent_schedules: vec![AgentSchedule {
+                agent_id: "ag_001".to_string(),
+                schedule: Some(vec![WeekdaySchedule {
+                    start_time: String::new(),
+                    end_time: String::new(),
+                    weekday: 1,
+                }]),
+                agent_skill_ids: None,
+            }],
+        };
+        assert!(blank.validate().is_err());
+    }
+}
+
+#[cfg(test)]
+mod unit85_agent_schedule_without_schedule {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit85_agent_schedule_without_schedule() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/helpdesk/v1/agent_schedules"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "agent_schedules": [{ "agent_id": "ag085" }] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = CreateAgentScheduleRequest::new(config)
+            .execute(CreateAgentScheduleBody {
+                agent_schedules: vec![AgentSchedule {
+                    agent_id: "ag085".to_string(),
+                    schedule: None,
+                    agent_skill_ids: None,
+                }],
+            })
+            .await
+            .expect("agent schedule without schedule");
+        assert_eq!(
+            resp.agent_schedules
+                .as_ref()
+                .and_then(|items| items.first())
+                .map(|item| item.agent_id.as_str()),
+            Some("ag085")
+        );
+        let received = server.received_requests().await.unwrap_or_default();
+        let sent: serde_json::Value =
+            serde_json::from_slice(&received[0].body).expect("request body");
+        assert_eq!(sent["agent_schedules"][0]["agent_id"], "ag085");
+        assert!(
+            sent["agent_schedules"][0].get("schedule").is_none(),
+            "{sent}"
+        );
+    }
+}

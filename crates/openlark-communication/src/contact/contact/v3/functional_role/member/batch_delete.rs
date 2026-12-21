@@ -173,3 +173,49 @@ mod tests {
         assert_eq!(request.user_id_type, None);
     }
 }
+
+#[cfg(test)]
+mod offline_thirtieth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_functional_role_member_batch_delete() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            BatchDeleteRoleMembersRequest::new(config)
+                .execute(BatchDeleteMembersBody::new().member("u1"))
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path_regex(
+                r"^/open-apis/contact/v3/functional_roles/r1/members/batch_delete",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "result": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let body = BatchDeleteMembersBody::new().member("u1");
+        BatchDeleteRoleMembersRequest::new(config.clone())
+            .role_id("r1")
+            .user_id_type(UserIdType::OpenId)
+            .execute(body.clone())
+            .await
+            .expect("delete");
+        BatchDeleteRoleMembersRequest::new(config)
+            .role_id("r1")
+            .execute_with_options(body, openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

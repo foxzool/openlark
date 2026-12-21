@@ -126,3 +126,56 @@ mod tests {
         assert_eq!(d.success_count, Some(2));
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_seventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_recall_detail() {
+        let config = Arc::new(Config::builder().app_id("ci").app_secret("ci").build());
+        assert!(
+            GetRecallDetailRequest::new(config.clone(), "", "msg1")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            GetRecallDetailRequest::new(config, "umb1", "")
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path(
+                "/open-apis/mail/v1/user_mailboxes/umb1/messages/msg1/recall",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "code": 0, "msg": "success", "data": { "recall_status": "done" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        GetRecallDetailRequest::new(config.clone(), "umb1", "msg1")
+            .execute()
+            .await
+            .expect("detail");
+        GetRecallDetailRequest::new(config, "umb1", "msg1")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+        assert_eq!(GetRecallDetailResponse::data_format(), ResponseFormat::Data);
+    }
+}

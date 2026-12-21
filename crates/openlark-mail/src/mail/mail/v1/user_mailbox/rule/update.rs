@@ -157,9 +157,7 @@ impl UpdateMailboxRuleRequest {
             "/open-apis/mail/v1/user_mailboxes/{}/rules/{}",
             self.user_mailbox_id, self.rule_id
         );
-        let body = serde_json::to_value(&self.body).map_err(|e| {
-            openlark_core::error::validation_error("更新收信规则", format!("请求体序列化失败: {e}"))
-        })?;
+        let body = crate::common::serialize_request_body("更新收信规则", &self.body)?;
         let req: ApiRequest<UpdateMailboxRuleResponse> = ApiRequest::put(&path).body(body);
 
         Transport::request_typed(req, &self.config, Some(option), "更新收信规则").await
@@ -271,5 +269,128 @@ mod tests {
             .await
             .expect_err("缺少匹配条件应报错");
         assert!(err.to_string().contains("condition.items"));
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_fourth_reachable {
+    use super::*;
+
+    #[tokio::test]
+    async fn unit54_rule_update_empty_action_items() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .enable_token_cache(false)
+                .build(),
+        );
+        let err = UpdateMailboxRuleRequest::new(config, "umb54", "r54")
+            .name("规则54")
+            .condition(MailboxRuleCondition {
+                match_type: 1,
+                items: vec![MailboxRuleConditionItem {
+                    r#type: 1,
+                    operator: Some(1),
+                    input: Some("a@example.com".to_string()),
+                }],
+            })
+            .action(MailboxRuleAction { items: vec![] })
+            .execute()
+            .await
+            .expect_err("empty action");
+        assert!(err.to_string().contains("action.items"));
+        assert!(err.to_string().contains("不能为空"));
+        let condition = UpdateMailboxRuleRequest::new(
+            Arc::new(
+                Config::builder()
+                    .app_id("ci_app_id")
+                    .app_secret("ci_app_secret")
+                    .enable_token_cache(false)
+                    .build(),
+            ),
+            "umb55",
+            "r55",
+        )
+        .name("规则55")
+        .condition(MailboxRuleCondition {
+            match_type: 1,
+            items: vec![],
+        })
+        .action(MailboxRuleAction {
+            items: vec![MailboxRuleActionItem {
+                r#type: 1,
+                input: None,
+            }],
+        })
+        .execute()
+        .await
+        .expect_err("empty condition");
+        assert!(condition.to_string().contains("condition.items"));
+        assert!(condition.to_string().contains("不能为空"));
+    }
+
+    #[tokio::test]
+    async fn unit63_over_limit_condition_items_are_rejected() {
+        let config = std::sync::Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let items = (0..33)
+            .map(|_| MailboxRuleConditionItem {
+                r#type: 1,
+                operator: Some(1),
+                input: Some("a@example.com".to_string()),
+            })
+            .collect();
+        let err = UpdateMailboxRuleRequest::new(config, "umb_001", "r_001")
+            .name("规则63")
+            .condition(MailboxRuleCondition {
+                match_type: 1,
+                items,
+            })
+            .action(MailboxRuleAction {
+                items: vec![MailboxRuleActionItem {
+                    r#type: 1,
+                    input: None,
+                }],
+            })
+            .execute()
+            .await
+            .expect_err("over limit conditions");
+        assert!(err.to_string().contains("condition.items"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn unit63_over_limit_action_items_are_rejected() {
+        let config = std::sync::Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let items = (0..33)
+            .map(|_| MailboxRuleActionItem {
+                r#type: 1,
+                input: None,
+            })
+            .collect();
+        let err = UpdateMailboxRuleRequest::new(config, "umb_001", "r_001")
+            .name("规则63")
+            .condition(MailboxRuleCondition {
+                match_type: 1,
+                items: vec![MailboxRuleConditionItem {
+                    r#type: 1,
+                    operator: Some(1),
+                    input: Some("a@example.com".to_string()),
+                }],
+            })
+            .action(MailboxRuleAction { items })
+            .execute()
+            .await
+            .expect_err("over limit actions");
+        assert!(err.to_string().contains("action.items"), "{err}");
     }
 }

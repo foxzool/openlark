@@ -39,3 +39,19 @@ impl OidcService {
         OidcRefreshAccessTokenRequestBuilder::new(self.config.clone())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn offline_accessor_coverage() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let api = OidcService::new(config);
+        let _ = api.access_token();
+        let _ = api.refresh_access_token();
+    }
+}

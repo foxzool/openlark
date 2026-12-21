@@ -52,3 +52,23 @@ impl Rule {
     }
 }
 pub mod update;
+
+#[cfg(test)]
+mod offline_forty_first_unit {
+    use super::*;
+    use std::sync::Arc;
+
+    fn offline_arc_config() -> Arc<Config> {
+        Arc::new(Config::builder().app_id("ci").app_secret("ci").build())
+    }
+
+    #[test]
+    fn offline_rule_accessors() {
+        let rule = Rule::new(offline_arc_config(), "mb");
+        let _ = rule.list();
+        let _ = rule.create();
+        let _ = rule.delete("r1");
+        let _ = rule.update("r1");
+        let _ = rule.reorder();
+    }
+}

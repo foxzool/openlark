@@ -176,6 +176,7 @@ mod tests {
 
         let resp = ListByFileIdRequest::new(config)
             .file_id("7149088311624091180")
+            .user_id_type("open_id")
             .execute()
             .await
             .expect("请求应成功");

@@ -131,3 +131,58 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_fourteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_update_comment_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/task/v2/comments/c1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "comment": { "id": "c1", "content": "更新" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        UpdateCommentRequest::new(config.clone(), "c1".into())
+            .content("更新")
+            .update_fields(vec!["content".into()])
+            .user_id_type("open_id")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("update options");
+        UpdateCommentRequest::new(config, "c1".into())
+            .content("更新")
+            .execute()
+            .await
+            .expect("update execute");
+        let blank = Arc::new(Config::builder().app_id("a").app_secret("b").build());
+        assert!(
+            UpdateCommentRequest::new(blank.clone(), " ".into())
+                .content("更新")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            UpdateCommentRequest::new(blank, "c1".into())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert_eq!(UpdateCommentResponse::data_format(), ResponseFormat::Data);
+    }
+}

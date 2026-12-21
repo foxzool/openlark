@@ -142,3 +142,77 @@ mod tests {
         assert_eq!(received[0].url.query(), Some("lang=0"));
     }
 }
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn raw_content_execute_with_lang() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/docx/v1/documents/doc47/raw_content"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": { "content": "hello" }
+            })))
+            .mount(&server)
+            .await;
+        GetDocumentRawContentRequest::new(cfg(server.uri()))
+            .execute(GetDocumentRawContentParams {
+                document_id: "doc47".into(),
+                lang: Some(0),
+            })
+            .await
+            .expect("raw content");
+    }
+}
+
+#[cfg(test)]
+mod unit84_raw_content_without_lang {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit84_raw_content_without_lang() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/docx/v1/documents/doc084/raw_content"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "content": "纯文本" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = GetDocumentRawContentRequest::new(config)
+            .execute(GetDocumentRawContentParams {
+                document_id: "doc084".into(),
+                lang: None,
+            })
+            .await
+            .expect("raw content without lang");
+        assert_eq!(resp.content, "纯文本");
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("lang="), "{query}");
+    }
+}

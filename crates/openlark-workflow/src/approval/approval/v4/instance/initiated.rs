@@ -219,3 +219,48 @@ mod tests {
         assert_eq!(resp.has_more, Some(false));
     }
 }
+
+#[cfg(test)]
+mod offline_eighteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_initiated_list_execute_and_filters() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/approval/v4/instances/initiated"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "instances": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        InitiatedInstanceRequestV4::new(config.clone())
+            .definition_code("def")
+            .user_id_type("open_id")
+            .locale("zh-CN")
+            .page_size(10)
+            .page_token("tok")
+            .execute()
+            .await
+            .expect("initiated");
+        InitiatedInstanceRequestV4::new(config)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("initiated options");
+        assert_eq!(
+            InitiatedInstanceResponseV4::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

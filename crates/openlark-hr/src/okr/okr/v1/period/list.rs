@@ -160,6 +160,8 @@ mod tests {
             .build();
 
         let data = ListRequest::new(config)
+            .page_size(10)
+            .page_token("tok".to_string())
             .execute()
             .await
             .expect("okr_v1_period_list 应成功");
@@ -185,5 +187,51 @@ mod tests {
         let received = server.received_requests().await.unwrap_or_default();
         assert_eq!(received.len(), 1);
         assert_eq!(received[0].url.path(), "/open-apis/okr/v1/periods");
+    }
+}
+
+#[cfg(test)]
+mod unit82_period_list_without_optional_query {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit82_period_list_without_optional_query() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/okr/v1/periods"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "items": [{
+                        "id": "period082",
+                        "zh_name": "无分页周期",
+                        "status": 0
+                    }],
+                    "has_more": false
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = ListRequest::new(config)
+            .execute()
+            .await
+            .expect("period list without optional query");
+        assert_eq!(resp.items[0].id, "period082");
+        assert_eq!(resp.items[0].zh_name.as_deref(), Some("无分页周期"));
+        assert_eq!(resp.items[0].status, Some(0));
+        assert!(!resp.has_more);
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("page_size="), "{query}");
+        assert!(!query.contains("page_token="), "{query}");
     }
 }

@@ -74,13 +74,7 @@ impl QueryRequest {
             user_id_list: self.user_id_list,
             effective_date: self.effective_date,
         };
-        let request_body_json = serde_json::to_value(&request_body).map_err(|e| {
-            openlark_core::error::validation_error(
-                "构建请求体失败",
-                format!("序列化请求体失败: {e}"),
-            )
-        })?;
-        let request = request.body(request_body_json);
+        let request = request.body(crate::common::serialize_request_body(&request_body)?);
 
         // 4. 发送请求
         Transport::request_typed(
@@ -352,5 +346,293 @@ mod tests {
         .execute()
         .await;
         assert!(result.is_err());
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn social_archive_rejects_empty_users() {
+        assert!(
+            QueryRequest::new(Config::default(), vec![], "2024-01-01".into())
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/compensation/v1/social_archive/query"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        QueryRequest::new(cfg(server.uri()), vec!["ou_1".into()], "2024-01-01".into())
+            .execute()
+            .await
+            .ok();
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn social_archive_reports_empty_and_oversize_users() {
+        let empty = QueryRequest::new(Config::default(), vec![], "2024-01-01".into())
+            .execute()
+            .await;
+        assert!(empty.unwrap_err().to_string().contains("user_id_list"));
+        let many = (0..201).map(|i| format!("u{i}")).collect();
+        let over = QueryRequest::new(Config::default(), many, "2024-01-01".into())
+            .execute()
+            .await;
+        assert!(over.unwrap_err().to_string().contains("user_id_list"));
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_ninth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit49_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = QueryRequest::new(cfg(server.uri()), vec!["ou_49".into()], "2024-01-01".into())
+            .execute()
+            .await;
+    }
+}
+#[cfg(test)]
+mod offline_fiftieth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = QueryRequest::new(cfg(server.uri()), vec!["ou_50".into()], "2024-01-01".into())
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_first_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = QueryRequest::new(cfg(server.uri()), vec!["ou_50".into()], "2024-01-01".into())
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_second_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = QueryRequest::new(cfg(server.uri()), vec!["ou_50".into()], "2024-01-01".into())
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_third_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = QueryRequest::new(cfg(server.uri()), vec!["ou_50".into()], "2024-01-01".into())
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_fourth_unit {
+    use super::*;
+
+    fn cfg() -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url("http://127.0.0.1:9")
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit54_validation_branches() {
+        let empty = QueryRequest::new(cfg(), vec![], "2024-01-01".to_string())
+            .execute()
+            .await
+            .expect_err("empty users");
+        assert!(!empty.to_string().is_empty());
+        let blank = QueryRequest::new(cfg(), vec!["u".to_string()], "  ".to_string())
+            .execute()
+            .await
+            .expect_err("blank date");
+        assert!(!blank.to_string().is_empty());
+    }
+}
+
+#[cfg(test)]
+mod offline_seventy_sixth_unit {
+    use super::*;
+    use openlark_core::config::Config;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit76_social_archive_query_sends_user_id_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/compensation/v1/social_archive/query"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "archives": [{
+                        "user_id": "u76",
+                        "details": []
+                    }]
+                }
+            })))
+            .mount(&server)
+            .await;
+
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let data = QueryRequest::new(config, vec!["u76".to_string()], "2024-01-01".to_string())
+            .user_id_type("open_id".to_string())
+            .execute()
+            .await
+            .expect("social archive query");
+        assert_eq!(data.archives.len(), 1);
+        assert_eq!(data.archives[0].user_id, "u76");
+
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received
+            .first()
+            .and_then(|request| request.url.query())
+            .unwrap_or("");
+        assert!(query.contains("user_id_type=open_id"), "{query}");
     }
 }

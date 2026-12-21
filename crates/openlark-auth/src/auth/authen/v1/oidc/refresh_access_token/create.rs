@@ -269,3 +269,18 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_fifth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn unit55_oidc_refresh_default_execute_rejects_empty_token() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        let err = OidcRefreshAccessTokenRequestBuilder::new(config)
+            .execute()
+            .await
+            .expect_err("empty refresh");
+        assert!(err.to_string().contains("刷新令牌"));
+    }
+}

@@ -7,8 +7,8 @@
 //! （为空创建、不为空则更新）、`user_id_type` 可选（默认 `open_id`）。
 
 use openlark_core::{
-    SDKResult, api::ApiRequest, config::Config, constants::AccessTokenType,
-    error::validation_error, http::Transport, req_option::RequestOption,
+    SDKResult, api::ApiRequest, config::Config, constants::AccessTokenType, http::Transport,
+    req_option::RequestOption,
 };
 use serde::{Deserialize, Serialize};
 
@@ -203,9 +203,10 @@ impl CreateRuleExternalRequest {
             ApiRequest::post("/open-apis/acs/v1/rule_external")
                 .query_opt("rule_id", self.rule_id.as_ref())
                 .query_opt("user_id_type", self.user_id_type.as_ref())
-                .body(serde_json::to_value(&self.body).map_err(|e| {
-                    validation_error("创建或更新权限组", format!("序列化失败: {e}"))
-                })?)
+                .body(crate::common::serialize_request_body(
+                    "创建或更新权限组",
+                    &self.body,
+                )?)
                 .with_supported_access_token_types(vec![AccessTokenType::User]);
 
         Transport::request_typed(req, &self.config, Some(option), "创建或更新权限组").await
@@ -344,5 +345,66 @@ mod tests {
         assert_eq!(received.len(), 1);
         let query = received[0].url.query().unwrap_or("");
         assert!(!query.contains("rule_id="));
+    }
+}
+
+#[cfg(test)]
+mod offline_thirty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_rule_external_create() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"^/open-apis/acs/v1/rule_external"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "rule_id": "r1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        CreateRuleExternalRequest::new(config)
+            .name("前台")
+            .devices(vec![RuleExternalDevice {
+                id: Some("d1".to_string()),
+                name: Some("门".to_string()),
+            }])
+            .users(vec![RuleExternalUser {
+                user_type: 1,
+                user_id: Some("u1".to_string()),
+                user_name: Some("张三".to_string()),
+                phone_num: None,
+                department_id: None,
+            }])
+            .visitors(vec![RuleExternalUser {
+                user_type: 11,
+                user_id: Some("v1".to_string()),
+                user_name: Some("访客".to_string()),
+                phone_num: None,
+                department_id: None,
+            }])
+            .opening_time(OpeningTimeExternal {
+                valid_day: Some(OpeningTimeValidDayExternal {
+                    start_day: 1_000_000_000,
+                    end_day: 1_100_000_000,
+                }),
+                weekdays: Some(vec![1]),
+                day_times: Some(vec![OpeningTimePeriodExternal {
+                    start_hhmm: 900,
+                    end_hhmm: 1800,
+                }]),
+            })
+            .rule_id("r1")
+            .user_id_type("open_id")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("create");
     }
 }

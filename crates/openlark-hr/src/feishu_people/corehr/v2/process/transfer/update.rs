@@ -221,3 +221,91 @@ mod tests {
         assert!(err.is_err());
     }
 }
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn process_transfer_body_user_id_type_and_empty_approvers() {
+        assert!(
+            UpdateRequest::new(Config::default())
+                .process_id("proc47")
+                .to_user_id("ou_2")
+                .body(UpdateBody {
+                    to_user_id: "ou_2".into(),
+                    approver_ids: vec![],
+                    operator: None,
+                    remark: None,
+                    system_user: Some(true),
+                })
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path("/open-apis/corehr/v2/processes/proc47/transfer"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        UpdateRequest::new(cfg(server.uri()))
+            .process_id("proc47")
+            .body(UpdateBody {
+                to_user_id: "ou_2".into(),
+                approver_ids: vec!["task47".into()],
+                operator: None,
+                remark: None,
+                system_user: Some(true),
+            })
+            .user_id_type("open_id")
+            .execute()
+            .await
+            .ok();
+    }
+
+    #[tokio::test]
+    async fn unit61_empty_approver_ids_are_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = UpdateRequest::new(config)
+            .process_id("proc1")
+            .to_user_id("ou_1")
+            .execute()
+            .await
+            .expect_err("empty approver_ids");
+        assert!(err.to_string().contains("approver_ids"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn unit62_over_limit_list_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = UpdateRequest::new(config)
+            .process_id("proc1")
+            .to_user_id("ou_1")
+            .approver_ids((0..21).map(|i| format!("task{i}")).collect())
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("approver_ids"), "{err}");
+    }
+}

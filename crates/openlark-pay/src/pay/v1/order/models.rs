@@ -169,6 +169,8 @@ mod tests {
             json!("refund")
         );
         assert_eq!(OrderListStatus::Refunded.as_str(), "refunded");
+        assert_eq!(OrderListStatus::Normal.as_str(), "normal");
+        assert_eq!(OrderListStatus::All.as_str(), "all");
     }
 
     #[test]

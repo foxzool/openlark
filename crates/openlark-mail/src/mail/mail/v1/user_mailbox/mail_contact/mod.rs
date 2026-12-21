@@ -54,3 +54,18 @@ impl MailContact {
         )
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_sixth_unit {
+    use super::*;
+
+    #[test]
+    fn offline_mail_contact_resource() {
+        let config = Arc::new(Config::builder().app_id("ci").app_secret("ci").build());
+        let resource = MailContact::new(config, "umb_001");
+        let _ = resource.list();
+        let _ = resource.create();
+        let _ = resource.patch("mc_001");
+        let _ = resource.delete("mc_001");
+    }
+}

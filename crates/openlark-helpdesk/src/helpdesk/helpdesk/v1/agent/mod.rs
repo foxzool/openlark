@@ -41,3 +41,22 @@ impl Agent {
 
 pub use agent_email::GetAgentEmailRequest;
 pub use patch::{PatchAgentRequest, PatchAgentRequestBuilder};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn offline_accessor_coverage() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let r = Agent::new(config);
+        let _ = r.agent_email();
+        let _ = r.patch("ag_1");
+        let _ = r.schedules("ag_1");
+    }
+}

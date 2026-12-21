@@ -128,3 +128,64 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn body(user_ids: Vec<&str>) -> FeedCardTimeSensitiveBody {
+        serde_json::from_value(serde_json::json!({
+            "time_sensitive": true,
+            "user_ids": user_ids
+        }))
+        .expect("body")
+    }
+
+    #[tokio::test]
+    async fn offline_feed_card_patch_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/im/v2/feed_cards/card45"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+
+        assert!(
+            PatchFeedCardRequest::new(offline_mock_config(server.uri()))
+                .feed_card_id("card45")
+                .user_id_type(UserIdType::OpenId)
+                .execute(body(vec![]))
+                .await
+                .is_err()
+        );
+        assert!(
+            PatchFeedCardRequest::new(offline_mock_config(server.uri()))
+                .feed_card_id("card45")
+                .execute(body(vec!["ou_45"]))
+                .await
+                .is_err()
+        );
+        PatchFeedCardRequest::new(offline_mock_config(server.uri()))
+            .feed_card_id("card45")
+            .user_id_type(UserIdType::UserId)
+            .execute_with_options(
+                body(vec!["ou_45"]),
+                openlark_core::req_option::RequestOption::default(),
+            )
+            .await
+            .expect("options");
+    }
+}

@@ -11,8 +11,6 @@ use openlark_core::{
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-use crate::common::api_utils::request_serialization_error;
-
 /// 审批任务加签请求体（v4）
 #[derive(Debug, Clone, Serialize, Default)]
 pub struct AddSignBodyV4 {
@@ -132,8 +130,7 @@ impl AddSignRequestV4 {
         let api_endpoint = crate::common::api_endpoints::ApprovalApiV4::InstanceAddSign;
         let mut request = ApiRequest::<AddSignResponseV4>::post(api_endpoint.to_url());
 
-        let body_json = serde_json::to_value(&self.body)
-            .map_err(|e| request_serialization_error("审批任务加签", e))?;
+        let body_json = crate::common::serialize_request_body_as("审批任务加签", &self.body)?;
 
         request = request.body(body_json);
 
@@ -201,5 +198,59 @@ mod tests {
         );
         assert_eq!(request.body.add_sign_type, 1);
         assert_eq!(request.body.approval_method, Some(2));
+    }
+}
+
+#[cfg(test)]
+mod offline_seventeenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn ready(config: Arc<Config>) -> AddSignRequestV4 {
+        AddSignRequestV4::new(config)
+            .approval_code("appr")
+            .instance_code("ins")
+            .user_id("ou")
+            .task_id("task")
+            .comment("ok")
+            .add_sign_user_id("ou2")
+            .add_sign_type(1)
+            .approval_method(1)
+    }
+
+    #[tokio::test]
+    async fn offline_instance_add_sign_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/approval/v4/instances/add_sign"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success"
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        ready(config.clone()).execute().await.expect("add sign");
+        ready(config)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("add sign options");
+        assert!(
+            AddSignRequestV4::new(Arc::new(
+                Config::builder().app_id("a").app_secret("b").build()
+            ))
+            .execute()
+            .await
+            .is_err()
+        );
+        assert!(AddSignResponseV4::empty_success().is_some());
+        assert_eq!(AddSignResponseV4::data_format(), ResponseFormat::Data);
     }
 }

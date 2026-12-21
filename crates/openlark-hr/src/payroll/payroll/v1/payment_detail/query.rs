@@ -151,13 +151,7 @@ impl QueryRequest {
             activity_ids: self.activity_ids,
             include_segment_data: self.include_segment_data,
         };
-        let request_body_json = serde_json::to_value(&request_body).map_err(|e| {
-            openlark_core::error::validation_error(
-                "构建请求体失败",
-                format!("序列化请求体失败: {e}"),
-            )
-        })?;
-        let request = request.body(request_body_json);
+        let request = request.body(crate::common::serialize_request_body(&request_body)?);
 
         // 4. 发送请求
         Transport::request_typed(
@@ -377,5 +371,241 @@ mod tests {
             .execute()
             .await;
         assert!(result.is_err());
+    }
+}
+
+#[cfg(test)]
+mod offline_twentieth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn config_only() -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_payment_detail_query_remaining_paths() {
+        assert!(
+            QueryRequest::new(config_only())
+                .page_index(0)
+                .page_size(10)
+                .employee_ids(vec!["e1".to_string()])
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            QueryRequest::new(config_only())
+                .page_index(1)
+                .employee_ids(vec!["e1".to_string()])
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            QueryRequest::new(config_only())
+                .page_index(1)
+                .page_size(0)
+                .employee_ids(vec!["e1".to_string()])
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/payroll/v1/payment_detail/query"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "payment_details": [], "total": 0 }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        QueryRequest::new(config)
+            .page_index(1)
+            .page_size(10)
+            .acct_item_ids(vec!["item".to_string()])
+            .employee_ids(vec!["e1".to_string()])
+            .pay_period_start_date("2022-01-01".to_string())
+            .pay_period_end_date("2022-01-31".to_string())
+            .activity_ids(vec!["act".to_string()])
+            .include_segment_data(true)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("query options");
+    }
+}
+
+#[cfg(test)]
+mod offline_fiftieth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = QueryRequest::new(cfg(server.uri()))
+            .page_index(1)
+            .page_size(10)
+            .employee_ids(vec!["7202076988667019222".to_string()])
+            .activity_ids(vec!["7202076988667019308".to_string()])
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_first_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = QueryRequest::new(cfg(server.uri()))
+            .page_index(1)
+            .page_size(10)
+            .employee_ids(vec!["7202076988667019222".to_string()])
+            .activity_ids(vec!["7202076988667019308".to_string()])
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_second_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = QueryRequest::new(cfg(server.uri()))
+            .page_index(1)
+            .page_size(10)
+            .employee_ids(vec!["7202076988667019222".to_string()])
+            .activity_ids(vec!["7202076988667019308".to_string()])
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_third_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = QueryRequest::new(cfg(server.uri()))
+            .page_index(1)
+            .page_size(10)
+            .employee_ids(vec!["7202076988667019222".to_string()])
+            .activity_ids(vec!["7202076988667019308".to_string()])
+            .execute()
+            .await;
     }
 }

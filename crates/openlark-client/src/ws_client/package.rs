@@ -107,12 +107,39 @@ pub(crate) fn assemble_frame(
         return None;
     }
 
-    // is_complete 已对 entry 判真，remove 必然命中；勿用空 buffer 兜底掩盖逻辑错误
-    let Some(buffer) = buffers.remove(msg_id) else {
-        error!("分包缓存丢失（message_id={msg_id}），放弃本帧");
-        return None;
-    };
-
+    // is_complete 已对 entry 判真，remove 必然命中。
+    let buffer = buffers.remove(msg_id)?;
     frame.payload = Some(buffer.combine());
     Some(frame)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unit64_insert_part_ignores_seq_at_sum() {
+        let mut buffer = FramePackageBuffer::new(1);
+        buffer.insert_part(1, b"late".to_vec());
+        assert!(buffer.parts[0].is_none());
+        assert_eq!(buffer.received, 0);
+    }
+
+    #[test]
+    fn unit73_insert_part_counts_a_new_sequence() {
+        let mut buffer = FramePackageBuffer::new(2);
+        buffer.insert_part(0, b"first".to_vec());
+        assert_eq!(buffer.parts[0].as_deref(), Some(b"first".as_slice()));
+        assert_eq!(buffer.received, 1);
+    }
+
+    #[test]
+    fn unit86_insert_part_keeps_received_on_duplicate_sequence() {
+        let mut buffer = FramePackageBuffer::new(2);
+        buffer.insert_part(0, b"first".to_vec());
+        buffer.insert_part(0, b"again".to_vec());
+        assert_eq!(buffer.parts[0].as_deref(), Some(b"again".as_slice()));
+        assert_eq!(buffer.received, 1);
+        assert!(!buffer.is_complete());
+    }
 }

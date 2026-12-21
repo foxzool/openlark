@@ -294,4 +294,28 @@ mod tests {
             Some("1700000000000000000")
         );
     }
+
+    #[tokio::test]
+    async fn unit63_over_limit_list_is_rejected() {
+        let config = std::sync::Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let body = QueryAnalyticsDataBody {
+            metric_types: (0..21).map(|i| format!("m{i}")).collect(),
+            start_timestamp_ns: "1".to_string(),
+            end_timestamp_ns: "2".to_string(),
+            time_aggregation_unit: SparkTimeAggregationUnit::Day,
+            filter: None,
+            need_pack_lack_point: None,
+            group_by: None,
+        };
+        let err = QuerySparkAppAnalyticsDataRequest::new(config, "cli_x")
+            .execute(body)
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("metric_types"), "{err}");
+    }
 }

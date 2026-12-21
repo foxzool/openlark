@@ -286,3 +286,91 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_fourteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn item() -> CreateRecordItem {
+        CreateRecordItem {
+            fields: serde_json::json!({"name": "test"}),
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_batch_create_records_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/bitable/v1/apps/app/tables/tbl/records/batch_create",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "records": [{ "record_id": "rec", "fields": { "name": "test" } }] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        BatchCreateRecordRequest::new(config.clone())
+            .app_token("app".into())
+            .table_id("tbl".into())
+            .user_id_type("open_id".into())
+            .client_token("tok".into())
+            .ignore_consistency_check(true)
+            .records(vec![item()])
+            .execute()
+            .await
+            .expect("batch create");
+        BatchCreateRecordRequest::new(config)
+            .app_token("app".into())
+            .table_id("tbl".into())
+            .records(vec![item()])
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("batch options");
+        let blank = Config::builder().app_id("a").app_secret("b").build();
+        assert!(
+            BatchCreateRecordRequest::new(blank.clone())
+                .app_token(" ".into())
+                .table_id("tbl".into())
+                .records(vec![item()])
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            BatchCreateRecordRequest::new(blank.clone())
+                .app_token("app".into())
+                .table_id(" ".into())
+                .records(vec![item()])
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            BatchCreateRecordRequest::new(blank.clone())
+                .app_token("app".into())
+                .table_id("tbl".into())
+                .execute()
+                .await
+                .is_err()
+        );
+        let too_many = (0..1001).map(|_| item()).collect();
+        assert!(
+            BatchCreateRecordRequest::new(blank)
+                .app_token("app".into())
+                .table_id("tbl".into())
+                .records(too_many)
+                .execute()
+                .await
+                .is_err()
+        );
+    }
+}

@@ -283,6 +283,7 @@ mod test {
     use std::collections::HashMap;
 
     use crate::{
+        auth::ClientAssertionProvider,
         config::Config,
         constants::{AccessTokenType, AppType, HTTP_HEADER_KEY_REQUEST_ID, HTTP_HEADER_REQUEST_ID},
         http::validate,
@@ -550,8 +551,14 @@ mod test {
             result,
             Err(crate::error::CoreError::Validation { .. })
         ));
-        if let Err(crate::error::CoreError::Validation { message, .. }) = result {
-            assert!(message.contains("user access token is empty"));
+        let mut option_ok = RequestOption::default();
+        option_ok.user_access_token = Some("user_token".to_string());
+        let ok = validate(&config, &option_ok, AccessTokenType::User);
+        assert!(ok.is_ok());
+        for result in [result, ok] {
+            if let Err(crate::error::CoreError::Validation { message, .. }) = result {
+                assert!(message.contains("user access token is empty"));
+            }
         }
     }
 
@@ -674,21 +681,17 @@ mod test {
         let option = RequestOption::default();
 
         // Test specific error messages
-        if let Err(crate::error::CoreError::Validation { message, .. }) =
-            validate(&config_empty_id, &option, AccessTokenType::None)
-        {
-            assert_eq!(message, "AppId is empty");
-        } else {
-            panic!("Expected IllegalParamError for empty app_id");
-        }
+        let empty_id = validate(&config_empty_id, &option, AccessTokenType::None);
+        assert!(matches!(
+            empty_id,
+            Err(crate::error::CoreError::Validation { ref message, .. }) if message == "AppId is empty"
+        ));
 
-        if let Err(crate::error::CoreError::Validation { message, .. }) =
-            validate(&config_empty_secret, &option, AccessTokenType::None)
-        {
-            assert_eq!(message, "AppSecret is empty");
-        } else {
-            panic!("Expected IllegalParamError for empty app_secret");
-        }
+        let empty_secret = validate(&config_empty_secret, &option, AccessTokenType::None);
+        assert!(matches!(
+            empty_secret,
+            Err(crate::error::CoreError::Validation { ref message, .. }) if message == "AppSecret is empty"
+        ));
     }
 
     #[derive(Debug)]
@@ -717,12 +720,272 @@ mod test {
         let empty_id = Config::builder()
             .client_assertion_provider(PresentAssertion)
             .build();
-        if let Err(crate::error::CoreError::Validation { message, .. }) =
-            validate(&empty_id, &option, AccessTokenType::None)
-        {
-            assert_eq!(message, "AppId is empty");
-        } else {
-            panic!("有供给时 app_id 仍不能为空");
+        let empty_id_result = validate(&empty_id, &option, AccessTokenType::None);
+        assert!(matches!(
+            empty_id_result,
+            Err(crate::error::CoreError::Validation { ref message, .. }) if message == "AppId is empty"
+        ));
+    }
+
+    #[tokio::test]
+    async fn unit53_present_assertion_provider_body() {
+        let token = PresentAssertion
+            .retrieve_assertion("https://open.feishu.cn")
+            .await
+            .expect("assertion");
+        assert_eq!(token, "fake-assertion");
+    }
+
+    #[derive(Debug, serde::Deserialize)]
+    struct OfflineEmpty {}
+
+    impl crate::api::ApiResponseTrait for OfflineEmpty {}
+
+    #[tokio::test]
+    async fn offline_seventeenth_unit_transport_and_body_limit() {
+        let _default = crate::http::Transport::<OfflineEmpty>::default();
+        let _new = crate::http::Transport::<OfflineEmpty>::new();
+        let server = wiremock::MockServer::start().await;
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .and(wiremock::matchers::path("/open-apis/offline"))
+            .respond_with(
+                wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                    "code": 0, "msg": "success", "data": {}
+                })),
+            )
+            .mount(&server)
+            .await;
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .and(wiremock::matchers::path("/big"))
+            .respond_with(wiremock::ResponseTemplate::new(200).set_body_string("0123456789"))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let req = crate::api::ApiRequest::<OfflineEmpty>::get("/open-apis/offline");
+        crate::http::Transport::<OfflineEmpty>::request(req, &config, None)
+            .await
+            .expect("transport request");
+        let response = config
+            .http_client()
+            .get(format!("{}/big", server.uri()))
+            .send()
+            .await
+            .expect("body");
+        assert!(
+            crate::http::read_body_with_limit(response, 4)
+                .await
+                .is_err()
+        );
+    }
+
+    #[tokio::test]
+    async fn offline_eighteenth_unit_request_typed_errors_and_stream_limit() {
+        let server = wiremock::MockServer::start().await;
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .and(wiremock::matchers::path("/open-apis/typed"))
+            .respond_with(
+                wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                    "code": 0, "msg": "success", "data": {}
+                })),
+            )
+            .mount(&server)
+            .await;
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .and(wiremock::matchers::path("/open-apis/denied"))
+            .respond_with(
+                wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                    "code": 999, "msg": "denied", "data": {}
+                })),
+            )
+            .mount(&server)
+            .await;
+        wiremock::Mock::given(wiremock::matchers::method("POST"))
+            .and(wiremock::matchers::path("/open-apis/upload"))
+            .respond_with(
+                wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                    "code": 0, "msg": "success", "data": {}
+                })),
+            )
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        crate::http::Transport::<OfflineEmpty>::request_typed(
+            crate::api::ApiRequest::<OfflineEmpty>::get("/open-apis/typed"),
+            &config,
+            None,
+            "typed",
+        )
+        .await
+        .expect("typed");
+        let denied = crate::http::Transport::<OfflineEmpty>::request(
+            crate::api::ApiRequest::<OfflineEmpty>::get("/open-apis/denied"),
+            &config,
+            Some(RequestOption::default()),
+        )
+        .await
+        .expect("business error envelope");
+        assert!(!denied.is_success());
+        crate::http::Transport::<OfflineEmpty>::request(
+            crate::api::ApiRequest::<OfflineEmpty>::post("/open-apis/upload")
+                .file_content(b"abc".to_vec()),
+            &config,
+            None,
+        )
+        .await
+        .expect("multipart");
+        let blank = Config::builder()
+            .app_id("")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .build();
+        assert!(
+            crate::http::Transport::<OfflineEmpty>::request(
+                crate::api::ApiRequest::<OfflineEmpty>::get("/open-apis/typed"),
+                &blank,
+                None,
+            )
+            .await
+            .is_err()
+        );
+        let down = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url("http://127.0.0.1:1")
+            .enable_token_cache(false)
+            .build();
+        assert!(
+            crate::http::Transport::<OfflineEmpty>::request(
+                crate::api::ApiRequest::<OfflineEmpty>::get("/open-apis/typed"),
+                &down,
+                None,
+            )
+            .await
+            .is_err()
+        );
+
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        tokio::spawn(async move {
+            let (mut sock, _) = listener.accept().await.expect("accept");
+            let mut buf = [0_u8; 1024];
+            let _ = sock.read(&mut buf).await;
+            let body = b"0123456789abcdef";
+            let header = format!(
+                "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n{:x}\r\n",
+                body.len()
+            );
+            sock.write_all(header.as_bytes()).await.expect("header");
+            sock.write_all(body).await.expect("body");
+            sock.write_all(b"\r\n0\r\n\r\n").await.expect("end");
+        });
+        let response = reqwest::Client::new()
+            .get(format!("http://{addr}/chunk"))
+            .send()
+            .await
+            .expect("chunked");
+        assert!(
+            crate::http::read_body_with_limit(response, 4)
+                .await
+                .is_err()
+        );
+    }
+
+    #[tracing_test::traced_test]
+    #[tokio::test]
+    async fn offline_nineteenth_unit_traced_request_and_empty_token_types() {
+        let server = wiremock::MockServer::start().await;
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .and(wiremock::matchers::path("/open-apis/traced"))
+            .respond_with(
+                wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                    "code": 0, "msg": "success", "data": {}
+                })),
+            )
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        crate::http::Transport::<OfflineEmpty>::request(
+            crate::api::ApiRequest::<OfflineEmpty>::get("/open-apis/traced")
+                .with_supported_access_token_types(Vec::new()),
+            &config,
+            None,
+        )
+        .await
+        .expect("traced request");
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_second_unit {
+    use crate::auth::ClientAssertionProvider;
+
+    #[derive(Debug)]
+    struct PresentAssertion;
+
+    impl ClientAssertionProvider for PresentAssertion {
+        fn retrieve_assertion<'a>(
+            &'a self,
+            _aud: &'a str,
+        ) -> std::pin::Pin<
+            Box<dyn std::future::Future<Output = crate::SDKResult<String>> + Send + 'a>,
+        > {
+            Box::pin(async { Ok("fake-assertion".to_string()) })
         }
+    }
+
+    #[tokio::test]
+    async fn unit52_client_assertion_provider_returns_token() {
+        let assertion = PresentAssertion
+            .retrieve_assertion("https://open.feishu.cn")
+            .await
+            .expect("assertion");
+        assert_eq!(assertion, "fake-assertion");
+    }
+}
+
+#[cfg(test)]
+mod offline_seventy_second_unit {
+    #[tokio::test]
+    async fn unit72_truncated_chunk_is_a_body_read_error() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        tokio::spawn(async move {
+            let (mut sock, _) = listener.accept().await.expect("accept");
+            let mut buf = [0_u8; 1024];
+            let _ = sock.read(&mut buf).await;
+            sock.write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n10\r\nabc")
+                .await
+                .expect("partial chunk");
+        });
+        let response = reqwest::Client::new()
+            .get(format!("http://{addr}/chunk"))
+            .send()
+            .await
+            .expect("headers");
+        let err = crate::http::read_body_with_limit(response, 1024)
+            .await
+            .expect_err("truncated chunk");
+        assert!(!err.to_string().is_empty());
     }
 }

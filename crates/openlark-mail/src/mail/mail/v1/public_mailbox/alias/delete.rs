@@ -86,3 +86,61 @@ mod tests {
         assert_eq!(request.alias_id, "alias_456");
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_public_mailbox_alias_delete() {
+        let config = Arc::new(Config::builder().app_id("ci").app_secret("ci").build());
+        assert!(
+            DeletePublicMailboxAliasRequest::new(config.clone(), "".into(), "a".into())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            DeletePublicMailboxAliasRequest::new(config, "mb".into(), "".into())
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("DELETE"))
+            .and(path(
+                "/open-apis/mail/v1/public_mailboxes/mailbox_123/aliases/alias_456",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "success": true }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        DeletePublicMailboxAliasRequest::new(
+            config.clone(),
+            "mailbox_123".into(),
+            "alias_456".into(),
+        )
+        .execute()
+        .await
+        .expect("delete");
+        DeletePublicMailboxAliasRequest::new(config, "mailbox_123".into(), "alias_456".into())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("delete options");
+        assert_eq!(
+            DeletePublicMailboxAliasResponse::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

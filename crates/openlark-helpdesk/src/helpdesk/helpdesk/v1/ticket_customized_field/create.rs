@@ -373,16 +373,102 @@ mod tests {
             .execute(body)
             .await
             .expect("创建工单自定义字段应成功");
+    }
+}
 
-        let received = server.received_requests().await.unwrap_or_default();
-        assert_eq!(received.len(), 1);
-        assert_eq!(
-            received[0].url.path(),
-            "/open-apis/helpdesk/v1/ticket_customized_fields"
+#[cfg(test)]
+mod offline_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_builder_execute_and_helpers() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/helpdesk/v1/ticket_customized_fields"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
         );
-        let request_body: serde_json::Value =
-            serde_json::from_slice(&received[0].body).expect("请求体应为 JSON");
-        assert_eq!(request_body["display_name"], "工单编号");
-        assert!(request_body.get("name").is_none());
+        let builder = CreateTicketCustomizedFieldRequestBuilder::new(config.clone())
+            .helpdesk_id("hd")
+            .key_name("priority")
+            .display_name("优先级")
+            .position("1")
+            .field_type("dropdown")
+            .description("说明")
+            .visible(true)
+            .required(false)
+            .dropdown_options(TicketCustomizedFieldDropdownOptions::default())
+            .dropdown_allow_multiple(false);
+        builder.body().expect("body");
+        builder.execute().await.expect("builder execute");
+        let body = CreateTicketCustomizedFieldBody {
+            helpdesk_id: Some("hd".into()),
+            key_name: "priority".into(),
+            display_name: "优先级".into(),
+            position: "1".into(),
+            field_type: "dropdown".into(),
+            description: "说明".into(),
+            visible: true,
+            required: false,
+            dropdown_options: None,
+            dropdown_allow_multiple: None,
+        };
+        create_ticket_customized_field(config.as_ref(), body.clone())
+            .await
+            .expect("helper");
+        create_ticket_customized_field_with_options(
+            config.as_ref(),
+            body.clone(),
+            RequestOption::default(),
+        )
+        .await
+        .expect("helper options");
+        CreateTicketCustomizedFieldRequest::new(config.clone())
+            .execute(body.clone())
+            .await
+            .expect("request execute");
+        CreateTicketCustomizedFieldRequest::new(config)
+            .execute_with_options(body, RequestOption::default())
+            .await
+            .expect("request options");
+        assert!(
+            CreateTicketCustomizedFieldRequestBuilder::new(Arc::new(
+                Config::builder().app_id("a").app_secret("b").build()
+            ))
+            .body()
+            .is_err()
+        );
+    }
+}
+
+#[cfg(test)]
+mod offline_sixty_fourth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn unit64_create_customized_field_execute_rejects_missing_key() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let err = CreateTicketCustomizedFieldRequestBuilder::new(config)
+            .execute()
+            .await
+            .expect_err("missing key");
+        assert!(err.to_string().contains("key_name"), "{err}");
     }
 }

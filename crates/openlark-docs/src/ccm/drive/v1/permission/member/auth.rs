@@ -118,6 +118,16 @@ mod tests {
         assert_eq!(request.action, "view");
     }
 
+    #[tokio::test]
+    async fn unit58_auth_action_rejected() {
+        let err =
+            AuthPermissionMemberRequest::new(Config::default(), "file_token", "docx", "delete")
+                .execute()
+                .await
+                .expect_err("action");
+        assert!(err.to_string().contains("action"));
+    }
+
     /// 测试响应格式
     #[test]
     fn test_response_trait() {

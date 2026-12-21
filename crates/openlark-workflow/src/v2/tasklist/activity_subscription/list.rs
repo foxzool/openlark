@@ -122,3 +122,54 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_activity_subscription_list() {
+        let config = Arc::new(Config::builder().app_id("ci").app_secret("ci").build());
+        assert!(
+            ListActivitySubscriptionsRequest::new(config, "  ")
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(
+                r"^/open-apis/task/v2/tasklists/tl1/activity_subscriptions",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "has_more": false, "items": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        ListActivitySubscriptionsRequest::new(config.clone(), "tl1")
+            .page_size(10)
+            .page_token("tok")
+            .execute()
+            .await
+            .expect("list");
+        ListActivitySubscriptionsRequest::new(config, "tl1")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("list options");
+        assert_eq!(
+            ListActivitySubscriptionsResponse::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

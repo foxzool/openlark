@@ -165,3 +165,57 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_second_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_plain_config() -> Config {
+        Config::builder().app_id("ci").app_secret("ci").build()
+    }
+
+    #[tokio::test]
+    async fn offline_interview_attachment_remaining() {
+        assert!(
+            GetRequest::new(offline_plain_config())
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/hire/v1/interview_records/attachments"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "attachment": { "id": "att_42" } }
+            })))
+            .mount(&server)
+            .await;
+
+        GetRequest::new(offline_mock_config(server.uri()))
+            .application_id("app_42")
+            .interview_record_id("ir_42")
+            .language(1)
+            .execute()
+            .await
+            .expect("get");
+        GetRequest::new(offline_mock_config(server.uri()))
+            .application_id("app_42")
+            .interview_record_id("ir_42")
+            .language(2)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

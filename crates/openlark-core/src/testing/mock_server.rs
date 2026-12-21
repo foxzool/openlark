@@ -126,3 +126,57 @@ mod tests {
             .await;
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_sixth_unit {
+    use super::*;
+    use serde_json::json;
+
+    #[tokio::test]
+    async fn offline_mock_server_method_helpers() {
+        let server = TestServer::new().await;
+        server
+            .mock_with_verification("/verify", json!({"ok": true}), json!({"code": 0}))
+            .await;
+        server.mock_get("/get", json!({"code": 0})).await;
+        server.mock_put("/put", json!({"code": 0})).await;
+        server.mock_delete("/delete", json!({"code": 0})).await;
+
+        let client = reqwest::Client::new();
+        let base = server.uri();
+        let post = client
+            .post(format!("{base}/verify"))
+            .json(&json!({"ok": true}))
+            .send()
+            .await
+            .expect("verify");
+        assert!(post.status().is_success());
+        assert!(
+            client
+                .get(format!("{base}/get"))
+                .send()
+                .await
+                .expect("get")
+                .status()
+                .is_success()
+        );
+        assert!(
+            client
+                .put(format!("{base}/put"))
+                .send()
+                .await
+                .expect("put")
+                .status()
+                .is_success()
+        );
+        assert!(
+            client
+                .delete(format!("{base}/delete"))
+                .send()
+                .await
+                .expect("delete")
+                .status()
+                .is_success()
+        );
+    }
+}

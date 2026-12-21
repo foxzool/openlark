@@ -903,7 +903,8 @@ impl DocsClient {
             current_node = Some(node);
         }
 
-        current_node.ok_or_else(|| business_error(format!("未找到 Wiki 路径: {path}")))
+        // WikiNodePath::parse 至少返回一个片段，循环结束后 current_node 必为 Some。
+        Ok(current_node.expect("WikiNodePath::parse 至少返回一个路径片段"))
     }
 
     /// 根据工作表标题查找工作表。
@@ -1049,6 +1050,20 @@ mod tests {
 
         assert_eq!(full.to_string(), "bytes=0-1023");
         assert_eq!(tail.to_string(), "bytes=2048-");
+        assert_eq!(tail.to_header_value(), "bytes=2048-");
+    }
+
+    #[cfg(feature = "ccm-core")]
+    #[test]
+    fn unit128_sheet_range_expr_without_end_and_empty_part() {
+        let single = SheetRange::from_range_expr("sheet_001", "A1").expect("single cell");
+        assert_eq!(single.range_expr(), "A1");
+        let err = SheetRange::from_range_expr("sheet_001", "  ").expect_err("empty range");
+        assert!(
+            err.to_string().contains("range_expr") || format!("{err:?}").contains("range_expr")
+        );
+        let err = SheetRange::from_range_expr("", "A1").expect_err("empty sheet");
+        let _ = err;
     }
 
     #[cfg(feature = "ccm-core")]
@@ -1076,6 +1091,9 @@ mod tests {
     fn test_wiki_node_path_parses_segments() {
         let path = WikiNodePath::parse("/产品文档/发布计划/周报/").unwrap();
 
+        assert!(WikiNodePath::parse("").is_err());
+        assert!(WikiNodePath::parse("///").is_err());
+        assert!(WikiNodePath::new(vec!["  ".to_string()]).is_err());
         assert_eq!(
             path.segments(),
             &vec![
@@ -1242,5 +1260,750 @@ mod tests {
             .next_page_token("page_2");
 
         assert_eq!(pager.pending_page_token(), Some("page_2"));
+    }
+
+    #[cfg(feature = "ccm-core")]
+    #[test]
+    fn test_typed_page_empty_and_helper_validation() {
+        let empty: TypedPage<i32> = TypedPage::empty();
+        assert!(empty.items.is_empty());
+        assert!(empty.is_last_page());
+
+        let missing_prefix = SheetRange::parse("A1:C5").unwrap_err();
+        assert!(missing_prefix.to_string().contains("a1_notation"));
+        let empty_expr = SheetRange::from_range_expr("sheet_001", "  ").unwrap_err();
+        assert!(empty_expr.to_string().contains("range_expr"));
+        let empty_sheet = SheetRange::from_range_expr("  ", "A1").unwrap_err();
+        assert!(empty_sheet.to_string().contains("sheet_id"));
+        let empty_start = SheetRange::from_range_expr("sheet_001", ":C5").unwrap_err();
+        assert!(empty_start.to_string().contains("start_cell"));
+
+        assert!(WikiNodePath::parse("///").is_err());
+        assert!(WikiNodePath::new(Vec::new()).is_err());
+        assert!(WikiNodePath::new(vec!["  ".to_string()]).is_err());
+
+        let nodes = vec![crate::ccm::wiki::v2::models::WikiSpaceNode {
+            space_id: "space_1".to_string(),
+            node_token: "node_a".to_string(),
+            obj_token: None,
+            obj_type: None,
+            parent_node_token: None,
+            title: Some("周报".to_string()),
+            url: None,
+        }];
+        assert!(find_unique_wiki_node_by_title(&nodes, "  ").is_err());
+        assert!(find_unique_wiki_node_by_title(&nodes, "缺失").is_err());
+        let found = find_unique_wiki_node_by_title(&nodes, "周报").unwrap();
+        assert_eq!(found.node_token, "node_a");
+
+        let upload = DriveUploadFile::new("notes.txt", vec![9]);
+        assert_eq!(upload.size(), 1);
+        let request = upload.into_request(
+            Config::builder()
+                .app_id("test_app")
+                .app_secret("test_secret")
+                .build(),
+            "folder_token",
+        );
+        assert!(request.checksum.is_none());
+
+        let sheets = vec![
+            crate::ccm::sheets_v2::v2::spreadsheet::models::SpreadsheetSheetInfo {
+                sheet_id: "s1".to_string(),
+                title: "汇总".to_string(),
+                sheet_type: "sheet".to_string(),
+                row_count: 10,
+                column_count: 4,
+            },
+        ];
+        assert_eq!(
+            find_sheet_info(&sheets, "汇总").unwrap().sheet_id,
+            "s1".to_string()
+        );
+        assert!(find_sheet_info(&sheets, "缺失").is_none());
+    }
+
+    #[cfg(feature = "bitable")]
+    #[test]
+    fn test_bitable_record_query_without_filters() {
+        let query = BitableRecordQuery::new("app_token", "table_id");
+        let (_, _, field_names, automatic_fields, filter) = query.into_parts();
+        assert!(field_names.is_none());
+        assert!(automatic_fields);
+        assert!(filter.is_none());
+    }
+
+    #[cfg(feature = "ccm-core")]
+    fn mock_config(server: &wiremock::MockServer) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[cfg(feature = "ccm-core")]
+    #[tokio::test]
+    async fn test_docs_client_helpers_use_mock_transport() {
+        use wiremock::matchers::{method, path, query_param};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/drive/v1/files"))
+            .and(query_param("folder_token", "folder_token"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "files": [{
+                        "token": "file_1",
+                        "name": "Alpha",
+                        "type": "folder",
+                        "created_time": "1",
+                        "modified_time": "2"
+                    }],
+                    "has_more": true,
+                    "next_page_token": "page_2"
+                }
+            })))
+            .up_to_n_times(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/drive/v1/files"))
+            .and(query_param("page_token", "page_2"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "files": [{
+                        "token": "file_2",
+                        "name": "Beta",
+                        "type": "docx",
+                        "created_time": "3",
+                        "modified_time": "4"
+                    }],
+                    "has_more": false,
+                    "next_page_token": null
+                }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path(
+                "/open-apis/sheets/v2/spreadsheets/sht_1/values_batch_get",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "spreadsheet_token": "sht_1",
+                    "value_ranges": [{
+                        "spreadsheet_token": "sht_1",
+                        "value_range": "sheet_1!A1:B1",
+                        "major_dimension": "ROWS",
+                        "values": [["a", "b"]]
+                    }]
+                }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/sheets/v2/spreadsheets/sht_1/values_batch_update",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "data": {
+                        "spreadsheet_token": "sht_1",
+                        "updated_ranges": [],
+                        "total_updated_rows": 1,
+                        "total_updated_columns": 1,
+                        "total_updated_cells": 1,
+                        "total_updated_styles": 0
+                    }
+                }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/sheets/v2/spreadsheets/sht_1/values_append",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "data": {
+                        "spreadsheet_token": "sht_1",
+                        "updated_range": "sheet_1!A2:B2",
+                        "updated_rows": 1,
+                        "updated_columns": 2,
+                        "updated_cells": 2
+                    }
+                }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/drive/v1/files/upload_all"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "file_token": "uploaded_1" }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/drive/v1/files/file_1/download"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(b"hello-drive".to_vec()))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/wiki/v2/spaces/space_1/nodes"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "items": [{
+                        "space_id": "space_1",
+                        "node_token": "node_a",
+                        "title": "周报"
+                    }],
+                    "has_more": false,
+                    "page_token": null
+                }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/sheets/v3/spreadsheets/sht_1/sheets/query"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "sheets": [{
+                        "sheet_id": "sheet_1",
+                        "title": "汇总",
+                        "index": 0,
+                        "hidden": false,
+                        "resource_type": "sheet",
+                        "grid_properties": {
+                            "frozen_row_count": 0,
+                            "frozen_column_count": 0,
+                            "row_count": 20,
+                            "column_count": 8
+                        }
+                    }]
+                }
+            })))
+            .mount(&server)
+            .await;
+
+        let client = DocsClient::new(mock_config(&server));
+        let items = client
+            .list_folder_children_all("folder_token", Some("folder"))
+            .await
+            .expect("folder children");
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].title, "Alpha");
+
+        let mut pager = client.folder_children_pager("folder_token");
+        pager.exhausted = true;
+        let empty = pager.fetch_next_page().await.expect("exhausted page");
+        assert!(empty.items.is_empty());
+
+        let ranges = client
+            .read_sheet_ranges(
+                "sht_1",
+                vec![SheetRange::from_range_expr("sheet_1", "A1:B1").unwrap()],
+            )
+            .await
+            .expect("read ranges");
+        assert_eq!(ranges.value_ranges.len(), 1);
+
+        client
+            .write_sheet_ranges(
+                "sht_1",
+                vec![SheetWriteRange::new(
+                    SheetRange::from_range_expr("sheet_1", "A1").unwrap(),
+                    vec![vec![serde_json::json!("a")]],
+                )],
+            )
+            .await
+            .expect("write ranges");
+
+        client
+            .append_sheet_range(
+                "sht_1",
+                SheetRange::from_range_expr("sheet_1", "A2:B2").unwrap(),
+                vec![vec![serde_json::json!("c"), serde_json::json!("d")]],
+            )
+            .await
+            .expect("append range");
+
+        let uploaded = client
+            .upload_drive_file(
+                "folder_token",
+                DriveUploadFile::new("notes.txt", vec![1, 2, 3]),
+            )
+            .await
+            .expect("upload");
+        assert_eq!(uploaded.file_token, "uploaded_1");
+
+        let bytes = client
+            .download_drive_file("file_1")
+            .await
+            .expect("download");
+        assert_eq!(bytes, b"hello-drive");
+        let ranged = client
+            .download_drive_file_range("file_1", DriveDownloadRange::from_start(0).with_end(4))
+            .await
+            .expect("range download");
+        assert_eq!(ranged, b"hello-drive");
+
+        let node = client
+            .find_wiki_node_by_path("space_1", "周报")
+            .await
+            .expect("wiki path");
+        assert_eq!(node.node_token, "node_a");
+
+        let sheet = client
+            .find_sheet_by_title("sht_1", "汇总")
+            .await
+            .expect("sheet title");
+        assert_eq!(sheet.sheet_id, "sheet_1");
+        let resolved = client
+            .resolve_sheet_range_by_title("sht_1", "汇总", "A1:B1")
+            .await
+            .expect("resolve range");
+        assert_eq!(resolved.to_string(), "sheet_1!A1:B1");
+        assert!(client.find_sheet_by_title("sht_1", "缺失").await.is_err());
+    }
+
+    #[cfg(feature = "bitable")]
+    #[tokio::test]
+    async fn test_bitable_record_helpers_paginate_with_mock() {
+        use wiremock::matchers::{method, path, query_param};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/bitable/v1/apps/app_token/tables/table_id/records/search",
+            ))
+            .and(query_param("page_token", "page_2"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "items": [{ "record_id": "rec_2", "fields": { "名称": "B" } }],
+                    "has_more": false,
+                    "total": 2
+                }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/bitable/v1/apps/app_token/tables/table_id/records/search",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "items": [{ "record_id": "rec_1", "fields": { "名称": "A" } }],
+                    "has_more": true,
+                    "page_token": "page_2",
+                    "total": 2
+                }
+            })))
+            .mount(&server)
+            .await;
+
+        let client = DocsClient::new(mock_config(&server));
+        let all = client
+            .search_bitable_records_all("app_token", "table_id")
+            .await
+            .expect("search all");
+        assert_eq!(all.len(), 2);
+
+        let filtered = client
+            .query_bitable_records(
+                BitableRecordQuery::new("app_token", "table_id")
+                    .field_names(vec!["名称".into()])
+                    .automatic_fields(false)
+                    .where_equals("名称", "A"),
+            )
+            .await
+            .expect("query records");
+        assert!(!filtered.is_empty());
+    }
+
+    #[cfg(feature = "ccm-core")]
+    #[tokio::test]
+    async fn unit87_folder_children_without_doc_type() {
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/drive/v1/files"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "files": [{
+                        "token": "file_87",
+                        "name": "Gamma",
+                        "type": "docx",
+                        "created_time": "1",
+                        "modified_time": "2"
+                    }],
+                    "has_more": false
+                }
+            })))
+            .mount(&server)
+            .await;
+        let items = DocsClient::new(mock_config(&server))
+            .list_folder_children_all("folder87", None)
+            .await
+            .expect("folder children without type");
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].title, "Gamma");
+    }
+
+    #[cfg(feature = "bitable")]
+    #[tokio::test]
+    async fn unit87_bitable_query_without_optional_filters() {
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/bitable/v1/apps/app87/tables/tbl87/records/search",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "items": [{ "record_id": "rec_87", "fields": { "名称": "C" } }],
+                    "has_more": false,
+                    "total": 1
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let rows = DocsClient::new(config)
+            .query_bitable_records(BitableRecordQuery::new("app87", "tbl87"))
+            .await
+            .expect("query without optional filters");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].record_id, "rec_87");
+        assert_eq!(
+            rows[0].fields.get("名称").and_then(|value| value.as_str()),
+            Some("C")
+        );
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_fifth_unit {
+    #[cfg(any(feature = "ccm-core", feature = "bitable"))]
+    use super::*;
+
+    #[cfg(feature = "ccm-core")]
+    fn mock_config(server: &wiremock::MockServer) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[cfg(feature = "ccm-core")]
+    #[tokio::test]
+    async fn offline_docs_chain_remaining() {
+        use wiremock::matchers::{method, path, query_param};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let folder = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/drive/v1/files"))
+            .and(query_param("type", "folder"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "files": [], "has_more": false }
+            })))
+            .mount(&folder)
+            .await;
+        DocsClient::new(mock_config(&folder))
+            .list_folder_children_all("folder45", Some("folder"))
+            .await
+            .expect("folder type");
+
+        let missing = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path(
+                "/open-apis/sheets/v2/spreadsheets/sht45/values_batch_get",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&missing)
+            .await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/sheets/v2/spreadsheets/sht45/values_batch_update",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&missing)
+            .await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/sheets/v2/spreadsheets/sht45/values_append",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&missing)
+            .await;
+        let client = DocsClient::new(mock_config(&missing));
+        assert!(
+            client
+                .read_multiple_ranges("sht45", vec!["sheet!A1".into()])
+                .await
+                .is_err()
+        );
+        assert!(client.write_multiple_ranges("sht45", vec![]).await.is_err());
+        assert!(
+            client
+                .append_sheet_range(
+                    "sht45",
+                    SheetRange::from_range_expr("sheet", "A1").expect("range"),
+                    vec![vec![serde_json::json!("a")]],
+                )
+                .await
+                .is_err()
+        );
+
+        let wiki = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/wiki/v2/spaces/space45/nodes"))
+            .and(query_param("page_token", "page2"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": {
+                    "items": [{ "space_id": "space45", "node_token": "n2", "title": "二" }],
+                    "has_more": false
+                }
+            })))
+            .mount(&wiki)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/wiki/v2/spaces/space45/nodes"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": {
+                    "items": [{ "space_id": "space45", "node_token": "n1", "title": "一" }],
+                    "has_more": true,
+                    "page_token": "page2"
+                }
+            })))
+            .mount(&wiki)
+            .await;
+        let nodes = DocsClient::new(mock_config(&wiki))
+            .list_wiki_space_nodes_all("space45", Some("parent45"))
+            .await
+            .expect("wiki pages");
+        assert_eq!(nodes.len(), 2);
+
+        let sheets = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/sheets/v3/spreadsheets/sht45/sheets/query"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "sheets": [] }
+            })))
+            .mount(&sheets)
+            .await;
+        assert!(
+            DocsClient::new(mock_config(&sheets))
+                .list_sheet_infos("sht45")
+                .await
+                .is_err()
+        );
+    }
+
+    #[cfg(feature = "bitable")]
+    #[tokio::test]
+    async fn offline_docs_bitable_query_remaining() {
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/bitable/v1/apps/app45/tables/tbl45/records/search",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "items": [], "has_more": false, "total": 0 }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let rows = DocsClient::new(config)
+            .query_bitable_records(
+                BitableRecordQuery::new("app45", "tbl45")
+                    .field_names(vec!["名称".into()])
+                    .where_equals("名称", "A"),
+            )
+            .await
+            .expect("query");
+        assert!(rows.is_empty());
+    }
+}
+
+#[cfg(all(test, feature = "ccm-core"))]
+mod offline_fifty_fourth_reachable {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn mock_config(server: &MockServer) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit54_write_ranges_missing_data() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/sheets/v2/spreadsheets/sht54/values_batch_update",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success"
+            })))
+            .mount(&server)
+            .await;
+        let err = DocsClient::new(mock_config(&server))
+            .write_sheet_ranges(
+                "sht54",
+                vec![SheetWriteRange::new(
+                    SheetRange::from_range_expr("sheet_1", "A1").expect("range"),
+                    vec![vec![serde_json::json!("a")]],
+                )],
+            )
+            .await;
+        assert!(err.is_err());
+    }
+
+    #[tokio::test]
+    async fn unit55_write_ranges_empty_object_data_is_missing() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/sheets/v2/spreadsheets/sht55/values_batch_update",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let err = DocsClient::new(mock_config(&server))
+            .write_sheet_ranges(
+                "sht55",
+                vec![SheetWriteRange::new(
+                    SheetRange::from_range_expr("sheet_1", "A1").expect("range"),
+                    vec![vec![serde_json::json!("a")]],
+                )],
+            )
+            .await
+            .expect_err("missing batch data");
+        assert!(err.to_string().contains("批量写入多个范围"));
+    }
+
+    #[tokio::test]
+    async fn unit55_list_sheet_infos_logs_sheet_count() {
+        struct InfoLogger;
+        impl log::Log for InfoLogger {
+            fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
+                metadata.level() <= log::Level::Info
+            }
+            fn log(&self, _record: &log::Record<'_>) {}
+            fn flush(&self) {}
+        }
+        static LOGGER: InfoLogger = InfoLogger;
+        let metadata = log::Metadata::builder()
+            .level(log::Level::Info)
+            .target("unit55")
+            .build();
+        assert!(log::Log::enabled(&LOGGER, &metadata));
+        log::Log::log(
+            &LOGGER,
+            &log::Record::builder()
+                .metadata(metadata)
+                .args(format_args!("unit55"))
+                .build(),
+        );
+        log::Log::flush(&LOGGER);
+        let _ = log::set_logger(&LOGGER);
+        log::set_max_level(log::LevelFilter::Info);
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/sheets/v3/spreadsheets/sht55/sheets/query"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "sheets": [{
+                        "sheet_id": "sheet_1",
+                        "title": "Sheet1",
+                        "index": 0,
+                        "hidden": false,
+                        "grid_properties": {
+                            "frozen_row_count": 0,
+                            "frozen_column_count": 0,
+                            "row_count": 10,
+                            "column_count": 5
+                        },
+                        "resource_type": "sheet"
+                    }]
+                }
+            })))
+            .mount(&server)
+            .await;
+        let sheets = DocsClient::new(mock_config(&server))
+            .list_sheet_infos("sht55")
+            .await
+            .expect("sheets");
+        assert_eq!(sheets.len(), 1);
     }
 }

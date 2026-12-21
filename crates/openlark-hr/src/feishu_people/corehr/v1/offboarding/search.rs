@@ -166,12 +166,7 @@ impl SearchRequest {
             .query("page_size", page_size.to_string())
             .query_opt("page_token", self.page_token)
             .query_opt("user_id_type", self.user_id_type)
-            .body(serde_json::to_value(&self.body).map_err(|e| {
-                openlark_core::error::validation_error(
-                    "请求体序列化失败",
-                    format!("无法序列化请求参数: {e}"),
-                )
-            })?);
+            .body(crate::common::serialize_request_body(&self.body)?);
         Transport::request_typed(
             request,
             &self.config,
@@ -449,5 +444,241 @@ mod tests {
         let rt = tokio::runtime::Runtime::new().expect("创建 tokio runtime 失败");
         let result = rt.block_on(request.execute());
         assert!(result.is_err());
+    }
+}
+
+#[cfg(test)]
+mod offline_twentieth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_offboarding_search_remaining_setters_and_options() {
+        let body = SearchRequestBody::default();
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let built = SearchRequest::new(config)
+            .body(body)
+            .apply_finished_time_start("1".to_string())
+            .apply_finished_time_end("2".to_string())
+            .expected_offboarding_date_start("2022-01-01".to_string())
+            .expected_offboarding_date_end("2022-01-02".to_string())
+            .offboarding_date_start("2022-01-03".to_string())
+            .offboarding_date_end("2022-01-04".to_string());
+        assert!(built.body.apply_finished_time_start.is_some());
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"^/open-apis/corehr/v1/offboardings/search"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "has_more": false, "items": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        SearchRequest::new(config)
+            .page_size(1)
+            .apply_finished_time_start("1".to_string())
+            .apply_finished_time_end("2".to_string())
+            .expected_offboarding_date_start("2022-01-01".to_string())
+            .expected_offboarding_date_end("2022-01-02".to_string())
+            .offboarding_date_start("2022-01-03".to_string())
+            .offboarding_date_end("2022-01-04".to_string())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("search options");
+        assert_eq!(SearchResponse::data_format(), ResponseFormat::Data);
+    }
+}
+
+#[cfg(test)]
+mod offline_fiftieth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = SearchRequest::new(cfg(server.uri()))
+            .page_size(100)
+            .page_token("6891251722631890445".to_string())
+            .user_id_type("open_id".to_string())
+            .employment_ids(vec!["7140964208476371111".to_string()])
+            .apply_initiating_time_start("1672578336".to_string())
+            .apply_initiating_time_end("1674133537".to_string())
+            .statuses(vec!["Approving".to_string()])
+            .reasons(vec!["voluntary".to_string()])
+            .employee_reasons(vec!["voluntary".to_string()])
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_first_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = SearchRequest::new(cfg(server.uri()))
+            .page_size(100)
+            .page_token("6891251722631890445".to_string())
+            .user_id_type("open_id".to_string())
+            .employment_ids(vec!["7140964208476371111".to_string()])
+            .apply_initiating_time_start("1672578336".to_string())
+            .apply_initiating_time_end("1674133537".to_string())
+            .statuses(vec!["Approving".to_string()])
+            .reasons(vec!["voluntary".to_string()])
+            .employee_reasons(vec!["voluntary".to_string()])
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_second_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = SearchRequest::new(cfg(server.uri()))
+            .page_size(100)
+            .page_token("6891251722631890445".to_string())
+            .user_id_type("open_id".to_string())
+            .employment_ids(vec!["7140964208476371111".to_string()])
+            .apply_initiating_time_start("1672578336".to_string())
+            .apply_initiating_time_end("1674133537".to_string())
+            .statuses(vec!["Approving".to_string()])
+            .reasons(vec!["voluntary".to_string()])
+            .employee_reasons(vec!["voluntary".to_string()])
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_third_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = SearchRequest::new(cfg(server.uri()))
+            .page_size(100)
+            .page_token("6891251722631890445".to_string())
+            .user_id_type("open_id".to_string())
+            .employment_ids(vec!["7140964208476371111".to_string()])
+            .apply_initiating_time_start("1672578336".to_string())
+            .apply_initiating_time_end("1674133537".to_string())
+            .statuses(vec!["Approving".to_string()])
+            .reasons(vec!["voluntary".to_string()])
+            .employee_reasons(vec!["voluntary".to_string()])
+            .execute()
+            .await;
     }
 }

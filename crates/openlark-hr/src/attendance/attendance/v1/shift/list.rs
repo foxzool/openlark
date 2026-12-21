@@ -121,6 +121,8 @@ mod tests {
             .build();
 
         let data = ListShiftRequest::new(config)
+            .page_size(10)
+            .page_token("tok".to_string())
             .execute()
             .await
             .expect("attendance_v1_shift_list 应成功");

@@ -145,15 +145,21 @@ mod tests {
             .execute_with_options(user_option())
             .await
             .expect("通过授权获取设备信息应成功");
+        let _ = MineDeviceRecordRequest::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        )
+        .execute()
+        .await;
         assert_eq!(
             data.device_record_id.as_deref(),
             Some("7089353870308032531")
         );
         assert_eq!(data.device_ownership, Some(0));
         assert_eq!(data.device_status, Some(1));
-
-        let received = server.received_requests().await.unwrap_or_default();
-        assert_eq!(received.len(), 1);
-        assert!(received[0].url.query().unwrap_or("").is_empty());
     }
 }

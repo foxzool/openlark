@@ -262,3 +262,63 @@ mod tests {
         assert!(parsed.items[0].is_hidden);
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_ninth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_bitable_field_list() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            ListFieldRequest::new(config.clone())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ListFieldRequest::new(config)
+                .app_token("app".into())
+                .table_id("tbl".into())
+                .page_size(0)
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(
+                r"^/open-apis/bitable/v1/apps/app/tables/tbl/fields",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "has_more": false, "total": 0, "items": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ListFieldRequest::new(config.clone())
+            .app_token("app".into())
+            .table_id("tbl".into())
+            .view_id("vew".into())
+            .text_field_as_array(true)
+            .page_token("tok".into())
+            .page_size(10)
+            .execute()
+            .await
+            .expect("list");
+        ListFieldRequest::new(config)
+            .app_token("app".into())
+            .table_id("tbl".into())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

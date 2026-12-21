@@ -197,3 +197,68 @@ mod tests {
         assert_eq!(resp.tasks[0].node_name, "START");
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_third_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_instance_detail_execute_and_validation() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        assert!(
+            DetailInstanceRequestV4::new(config)
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(r"^/open-apis/approval/v4/instances/detail"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": {
+                    "definition_name": "请假",
+                    "start_time": "1",
+                    "end_time": "2",
+                    "user_id": "ou",
+                    "serial_number": "sn",
+                    "status": "PENDING",
+                    "tasks": []
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        DetailInstanceRequestV4::new(config.clone())
+            .instance_code("ins")
+            .user_id_type("open_id")
+            .locale("zh-CN")
+            .execute()
+            .await
+            .expect("detail");
+        DetailInstanceRequestV4::new(config)
+            .instance_code("ins")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("detail options");
+        assert_eq!(
+            DetailInstanceResponseV4::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

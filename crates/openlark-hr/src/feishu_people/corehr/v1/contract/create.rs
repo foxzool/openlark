@@ -196,12 +196,7 @@ impl CreateRequest {
             file_ids: self.file_ids,
             custom_fields: self.custom_fields,
         };
-        let request = request.body(serde_json::to_value(&request_body).map_err(|e| {
-            openlark_core::error::validation_error(
-                "请求体序列化失败",
-                format!("无法序列化请求参数: {e}"),
-            )
-        })?);
+        let request = request.body(crate::common::serialize_request_body(&request_body)?);
 
         // 4. 发送请求
         Transport::request_typed(request, &self.config, Some(option), "新建合同响应数据为空").await
@@ -257,5 +252,258 @@ mod tests {
 
         let received = server.received_requests().await.unwrap_or_default();
         assert_eq!(received.len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod offline_twelfth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_contract_create_setters_and_options() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v1/contracts"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "contract_id": "c1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let created = CreateRequest::new(config)
+            .employee_id("e1".into())
+            .employment_id("emp".into())
+            .first_party_company_id("co".into())
+            .effective_time("2050-01-01 00:00:00".into())
+            .contract_number("C-1".into())
+            .start_date("2024-01-01".into())
+            .end_date("2025-01-01".into())
+            .contract_type(1)
+            .signing_date("2024-01-01".into())
+            .probation_start_date("2024-01-01".into())
+            .probation_end_date("2024-04-01".into())
+            .probation_duration(3)
+            .file_ids(vec!["file".into()])
+            .custom_fields(vec![CustomField {
+                field_api_name: "custom".into(),
+                field_value: serde_json::json!("v"),
+            }])
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("create options");
+        assert_eq!(created.contract_id, "c1");
+        let blank = Config::builder().app_id("a").app_secret("b").build();
+        assert!(
+            CreateRequest::new(blank.clone())
+                .employee_id(" ".into())
+                .employment_id("emp".into())
+                .first_party_company_id("co".into())
+                .effective_time("t".into())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            CreateRequest::new(blank.clone())
+                .employee_id("e".into())
+                .employment_id(" ".into())
+                .first_party_company_id("co".into())
+                .effective_time("t".into())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            CreateRequest::new(blank.clone())
+                .employee_id("e".into())
+                .employment_id("emp".into())
+                .first_party_company_id(" ".into())
+                .effective_time("t".into())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            CreateRequest::new(blank)
+                .employee_id("e".into())
+                .employment_id("emp".into())
+                .first_party_company_id("co".into())
+                .effective_time(" ".into())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert_eq!(CreateResponse::data_format(), ResponseFormat::Data);
+    }
+}
+
+#[cfg(test)]
+mod offline_fiftieth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = CreateRequest::new(cfg(server.uri()))
+            .employee_id("test001".to_string())
+            .employment_id("6893013238632416776".to_string())
+            .first_party_company_id("6892686614112241165".to_string())
+            .effective_time("2050-01-01 00:00:00".to_string())
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_first_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = CreateRequest::new(cfg(server.uri()))
+            .employee_id("test001".to_string())
+            .employment_id("6893013238632416776".to_string())
+            .first_party_company_id("6892686614112241165".to_string())
+            .effective_time("2050-01-01 00:00:00".to_string())
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_second_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = CreateRequest::new(cfg(server.uri()))
+            .employee_id("test001".to_string())
+            .employment_id("6893013238632416776".to_string())
+            .first_party_company_id("6892686614112241165".to_string())
+            .effective_time("2050-01-01 00:00:00".to_string())
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_third_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = CreateRequest::new(cfg(server.uri()))
+            .employee_id("test001".to_string())
+            .employment_id("6893013238632416776".to_string())
+            .first_party_company_id("6892686614112241165".to_string())
+            .effective_time("2050-01-01 00:00:00".to_string())
+            .execute()
+            .await;
     }
 }

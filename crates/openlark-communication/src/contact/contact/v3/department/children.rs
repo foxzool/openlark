@@ -183,3 +183,83 @@ mod tests {
         assert_eq!(request.page_token, Some("token789".to_string()));
     }
 }
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    use crate::contact::contact::v3::user::models::{DepartmentIdType, UserIdType};
+
+    #[tokio::test]
+    async fn children_execute_sends_query_filters() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/contact/v3/departments/dept47/children"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": { "items": [] }
+            })))
+            .mount(&server)
+            .await;
+        ListDepartmentChildrenRequest::new(cfg(server.uri()))
+            .department_id("dept47")
+            .user_id_type(UserIdType::OpenId)
+            .department_id_type(DepartmentIdType::DepartmentId)
+            .page_size(10)
+            .page_token("next")
+            .execute()
+            .await
+            .expect("children");
+    }
+}
+
+#[cfg(test)]
+mod unit81_department_children_without_optional_query {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit81_children_without_optional_query() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/contact/v3/departments/dept081/children"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "items": [{ "name": "子部门", "department_id": "dept_child" }] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = ListDepartmentChildrenRequest::new(config)
+            .department_id("dept081")
+            .execute()
+            .await
+            .expect("children without optional query");
+        assert_eq!(resp.items[0].name.as_deref(), Some("子部门"));
+        assert_eq!(resp.items[0].department_id.as_deref(), Some("dept_child"));
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("user_id_type="), "{query}");
+        assert!(!query.contains("department_id_type="), "{query}");
+        assert!(!query.contains("page_size="), "{query}");
+        assert!(!query.contains("page_token="), "{query}");
+    }
+}

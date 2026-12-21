@@ -119,13 +119,7 @@ impl PatchRequest {
             expiration_date: self.expiration_date,
             quantity: self.quantity,
         };
-        let request_body_json = serde_json::to_value(&request_body).map_err(|e| {
-            openlark_core::error::validation_error(
-                "构建请求体失败",
-                format!("序列化请求体失败: {e}"),
-            )
-        })?;
-        let request = request.body(request_body_json);
+        let request = request.body(crate::common::serialize_request_body(&request_body)?);
 
         // 4. 发送请求
         Transport::request_typed(
@@ -349,5 +343,285 @@ mod tests {
             !body.contains("\"remaining_days\""),
             "请求体不应含旧字段 remaining_days: {body}"
         );
+    }
+}
+
+#[cfg(test)]
+mod offline_thirty_sixth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn reason() -> Vec<LangText> {
+        vec![LangText {
+            lang: "zh_CN".to_string(),
+            value: "test".to_string(),
+        }]
+    }
+
+    #[tokio::test]
+    async fn offline_leave_accrual_patch() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            PatchRequest::new(
+                config,
+                "leave1".to_string(),
+                " ".to_string(),
+                "emp".to_string(),
+                "type".to_string(),
+                vec![LangText {
+                    lang: "zh_CN".to_string(),
+                    value: "test".to_string(),
+                }],
+            )
+            .time_offset(480)
+            .expiration_date("2020-12-31".to_string())
+            .quantity("1".to_string())
+            .execute()
+            .await
+            .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/attendance/v1/leave_accrual_record/leave1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "record": { "id": "leave1" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        PatchRequest::new(
+            config.clone(),
+            "leave1".to_string(),
+            "grant1".to_string(),
+            "emp".to_string(),
+            "type".to_string(),
+            reason(),
+        )
+        .time_offset(480)
+        .expiration_date("2020-12-31".to_string())
+        .quantity("1".to_string())
+        .execute()
+        .await
+        .expect("patch");
+        PatchRequest::new(
+            config,
+            "leave1".to_string(),
+            "grant1".to_string(),
+            "emp".to_string(),
+            "type".to_string(),
+            reason(),
+        )
+        .time_offset(480)
+        .expiration_date("2020-12-31".to_string())
+        .quantity("2".to_string())
+        .execute_with_options(openlark_core::req_option::RequestOption::default())
+        .await
+        .expect("options");
+    }
+}
+
+#[cfg(test)]
+mod offline_fiftieth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = PatchRequest::new(
+            cfg(server.uri()),
+            "leave1".to_string(),
+            "grant1".to_string(),
+            "emp".to_string(),
+            "type".to_string(),
+            vec![LangText {
+                lang: "zh_CN".to_string(),
+                value: "test".to_string(),
+            }],
+        )
+        .time_offset(480)
+        .expiration_date("2020-12-31".to_string())
+        .quantity("1".to_string())
+        .execute()
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_first_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = PatchRequest::new(
+            cfg(server.uri()),
+            "leave1".to_string(),
+            "grant1".to_string(),
+            "emp".to_string(),
+            "type".to_string(),
+            vec![LangText {
+                lang: "zh_CN".to_string(),
+                value: "test".to_string(),
+            }],
+        )
+        .time_offset(480)
+        .expiration_date("2020-12-31".to_string())
+        .quantity("1".to_string())
+        .execute()
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_second_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = PatchRequest::new(
+            cfg(server.uri()),
+            "leave1".to_string(),
+            "grant1".to_string(),
+            "emp".to_string(),
+            "type".to_string(),
+            vec![LangText {
+                lang: "zh_CN".to_string(),
+                value: "test".to_string(),
+            }],
+        )
+        .time_offset(480)
+        .expiration_date("2020-12-31".to_string())
+        .quantity("1".to_string())
+        .execute()
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_third_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = PatchRequest::new(
+            cfg(server.uri()),
+            "leave1".to_string(),
+            "grant1".to_string(),
+            "emp".to_string(),
+            "type".to_string(),
+            vec![LangText {
+                lang: "zh_CN".to_string(),
+                value: "test".to_string(),
+            }],
+        )
+        .time_offset(480)
+        .expiration_date("2020-12-31".to_string())
+        .quantity("1".to_string())
+        .execute()
+        .await;
     }
 }

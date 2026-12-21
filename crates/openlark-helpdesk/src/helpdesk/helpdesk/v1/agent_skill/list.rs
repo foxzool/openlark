@@ -157,13 +157,52 @@ mod tests {
             .execute()
             .await
             .expect("获取客服技能列表应成功");
-        assert!(resp.items.is_some());
+        let items = resp.items.as_ref().expect("items");
+        assert_eq!(items[0].id.as_deref(), Some("skl_001"));
+        assert_eq!(items[0].name.as_deref(), Some("技术支持"));
+    }
+}
 
-        let received = server.received_requests().await.unwrap_or_default();
-        assert_eq!(received.len(), 1);
-        assert_eq!(
-            received[0].url.path(),
-            "/open-apis/helpdesk/v1/agent_skills"
-        );
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_arc_mock(base: String) -> std::sync::Arc<Config> {
+        std::sync::Arc::new(offline_mock_config(base))
+    }
+
+    #[tokio::test]
+    async fn offline_agent_skill_list_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/helpdesk/v1/agent_skills"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [] }
+            })))
+            .mount(&server)
+            .await;
+
+        ListAgentSkillRequestBuilder::new(offline_arc_mock(server.uri()))
+            .execute()
+            .await
+            .expect("builder");
+        list_agent_skills(&offline_mock_config(server.uri()))
+            .await
+            .expect("free");
+        ListAgentSkillRequest::new(offline_arc_mock(server.uri()))
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
     }
 }

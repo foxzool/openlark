@@ -187,3 +187,91 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_eighth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_form_field_list() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path(
+                "/open-apis/bitable/v1/apps/app001/tables/tbl001/forms/form001/fields",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [], "has_more": false, "total": 0 }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ListFormFieldQuestionRequest::new(config.clone())
+            .app_token("app001".to_string())
+            .table_id("tbl001".to_string())
+            .form_id("form001".to_string())
+            .page_size(10)
+            .page_token("tok".to_string())
+            .execute()
+            .await
+            .expect("list");
+        ListFormFieldQuestionRequest::new(config)
+            .app_token("app001".to_string())
+            .table_id("tbl001".to_string())
+            .form_id("form001".to_string())
+            .page_size(10)
+            .page_token("tok".to_string())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}
+
+#[cfg(test)]
+mod unit83_form_fields_without_optional_query {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit83_form_fields_without_optional_query() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path(
+                "/open-apis/bitable/v1/apps/app083/tables/tbl083/forms/form083/fields",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "items": [], "has_more": false, "total": 0 }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = ListFormFieldQuestionRequest::new(config)
+            .app_token("app083".to_string())
+            .table_id("tbl083".to_string())
+            .form_id("form083".to_string())
+            .execute()
+            .await
+            .expect("form fields without optional query");
+        assert!(resp.items.is_empty());
+        assert!(!resp.has_more);
+        assert_eq!(resp.total, 0);
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("page_size="), "{query}");
+        assert!(!query.contains("page_token="), "{query}");
+    }
+}

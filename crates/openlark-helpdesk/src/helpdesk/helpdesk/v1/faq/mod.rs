@@ -78,3 +78,26 @@ pub use image::{GetFaqImageRequest, GetFaqImageRequestBuilder};
 pub use list::{ListFaqRequest, ListFaqRequestBuilder};
 pub use patch::{PatchFaqRequest, PatchFaqRequestBuilder};
 pub use search::{SearchFaqRequest, SearchFaqRequestBuilder};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn faq_accessors_build_child_requests() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let faq = Faq::new(config);
+        let _ = faq.list();
+        let _ = faq.create();
+        let _ = faq.get("faq_1");
+        let _ = faq.patch("faq_1");
+        let _ = faq.delete("faq_1");
+        let _ = faq.search();
+        let _ = faq.image("faq_1", "img_1");
+    }
+}

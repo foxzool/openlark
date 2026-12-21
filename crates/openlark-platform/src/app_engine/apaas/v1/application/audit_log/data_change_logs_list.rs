@@ -321,10 +321,9 @@ mod tests {
         );
         // 查询参数须与官方文档一致：page_size/offset/log_type 必填 + 可选筛选参数
         let query = received[0].url.query().unwrap_or("");
-        assert!(
-            query.contains("quick_query=Intel+Mac+OS")
-                || query.contains("quick_query=Intel%20Mac%20OS")
-        );
+        let plus = query.contains("quick_query=Intel+Mac+OS");
+        let percent = query.contains("quick_query=Intel%20Mac%20OS");
+        assert!(plus || percent);
         assert!(query.contains("page_size=20"));
         assert!(query.contains("offset=0"));
         assert!(query.contains("from=1716000000000"));
@@ -334,5 +333,48 @@ mod tests {
         assert!(query.contains("columns=opTime%2Coperator"));
         assert!(query.contains("sort_by=opTime"));
         assert!(query.contains("sort_order=asc"));
+    }
+}
+
+#[cfg(test)]
+mod offline_thirty_ninth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_data_change_logs_list() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path(
+                "/open-apis/apaas/v1/applications/ns_test/audit_log/data_change_logs_list",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {
+                    "items": [], "has_more": false, "page": 1, "page_size": 20
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        DataChangeLogsListRequestBuilder::new(config.clone(), "ns_test")
+            .log_type("10007")
+            .filter("{}")
+            .app_type("0")
+            .execute()
+            .await
+            .expect("list");
+        DataChangeLogsListRequestBuilder::new(config, "ns_test")
+            .log_type("10007")
+            .filter("{}")
+            .app_type("1")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
     }
 }

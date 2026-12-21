@@ -235,6 +235,21 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn unit66_submit_rejects_missing_reason_after_required_prefix() {
+        let err = SubmitRequest::new(Config::default())
+            .employment_id("emp")
+            .offboarding_date("2026-08-26")
+            .execute()
+            .await
+            .expect_err("missing reason");
+        assert!(
+            err.to_string()
+                .contains("offboarding_reason_unique_identifier"),
+            "{err}"
+        );
+    }
+
+    #[tokio::test]
     async fn submit_posts_tenant_body_and_reads_process() {
         let server = MockServer::start().await;
         Mock::given(method("POST"))
@@ -294,6 +309,67 @@ mod tests {
         assert_eq!(
             response.status.and_then(|status| status.enum_name),
             Some("approving".to_string())
+        );
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn ready(base: String) -> SubmitRequest {
+        SubmitRequest::new(offline_mock_config(base))
+            .employment_id("emp45")
+            .offboarding_date("2026-08-26")
+            .offboarding_reason_unique_identifier("positive")
+            .initiator_id("init45")
+    }
+
+    #[tokio::test]
+    async fn offline_severance_submit_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v2/severance_pays/submit"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "severance_pay_id": "sp45", "employment_id": "emp45" }
+            })))
+            .mount(&server)
+            .await;
+
+        ready(server.uri())
+            .department_id_type("department_id")
+            .custom_fields(vec![ObjectFieldData {
+                field_name: Some("custom".into()),
+                value: Some("v".into()),
+            }])
+            .execute_with_options(
+                RequestOption::builder()
+                    .tenant_access_token("test-tenant-token")
+                    .build(),
+            )
+            .await
+            .expect("submit");
+        assert!(
+            ready(server.uri())
+                .custom_fields(vec![ObjectFieldData::default()])
+                .execute_with_options(
+                    RequestOption::builder()
+                        .tenant_access_token("test-tenant-token")
+                        .build(),
+                )
+                .await
+                .is_err()
         );
     }
 }

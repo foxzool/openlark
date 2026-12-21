@@ -84,3 +84,42 @@ mod tests {
         let _ = request;
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_ninth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_mailgroup_permission_member_list() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/mail/v1/mailgroups/mg1/permission_members"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "data": {} }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        ListMailGroupPermissionMemberRequest::new(config.clone(), "mg1")
+            .execute()
+            .await
+            .expect("list");
+        ListMailGroupPermissionMemberRequest::new(config, "mg1")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+        assert_eq!(
+            ListMailGroupPermissionMemberResponse::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

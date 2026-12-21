@@ -56,3 +56,18 @@ impl Folder {
 }
 /// get 模块。
 pub mod get;
+
+#[cfg(test)]
+mod offline_thirty_sixth_unit {
+    use super::*;
+
+    #[test]
+    fn offline_folder_resource() {
+        let config = Arc::new(Config::builder().app_id("ci").app_secret("ci").build());
+        let resource = Folder::new(config, "umb_001");
+        let _ = resource.list();
+        let _ = resource.create();
+        let _ = resource.patch("fd_001");
+        let _ = resource.delete("fd_001");
+    }
+}

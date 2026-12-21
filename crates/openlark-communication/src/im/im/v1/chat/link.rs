@@ -121,3 +121,42 @@ mod tests {
         assert_eq!(request.validity_period, None);
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_ninth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_chat_link() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(GetChatLinkRequest::new(config).execute().await.is_err());
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/im/v1/chats/oc_1/link"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "share_link": "https://example.test" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        GetChatLinkRequest::new(config.clone())
+            .chat_id("oc_1")
+            .validity_period(ChatLinkValidityPeriod::Week)
+            .execute()
+            .await
+            .expect("link");
+        GetChatLinkRequest::new(config)
+            .chat_id("oc_1")
+            .validity_period(ChatLinkValidityPeriod::Permanently)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

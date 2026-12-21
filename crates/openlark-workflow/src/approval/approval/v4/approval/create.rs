@@ -11,8 +11,6 @@ use openlark_core::{
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-use crate::common::api_utils::request_serialization_error;
-
 use crate::approval::approval::v4::models::{ApprovalCreateViewerV4, I18nResourceV4};
 
 /// 审批定义表单（approval_form）
@@ -266,8 +264,7 @@ impl CreateApprovalRequestV4 {
         let api_endpoint = crate::common::api_endpoints::ApprovalApiV4::ApprovalCreate;
         let mut request = ApiRequest::<CreateApprovalResponseV4>::post(api_endpoint.to_url());
 
-        let body_json = serde_json::to_value(&self.body)
-            .map_err(|e| request_serialization_error("创建审批定义", e))?;
+        let body_json = crate::common::serialize_request_body_as("创建审批定义", &self.body)?;
 
         request = request.body(body_json);
 
@@ -341,6 +338,83 @@ mod tests {
         assert_eq!(
             request.body.process_manager_ids,
             Some(vec!["1c5ea995".to_string()])
+        );
+    }
+}
+
+#[cfg(test)]
+mod offline_fourteenth_unit {
+    use super::*;
+    use crate::approval::approval::v4::models::I18nResourceTextV4;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn ready(config: Arc<Config>) -> CreateApprovalRequestV4 {
+        CreateApprovalRequestV4::new(config)
+            .approval_name("@i18n@approval_name")
+            .approval_code("code")
+            .description("@i18n@description")
+            .viewers(vec![ApprovalCreateViewerV4 {
+                viewer_type: Some("USER".into()),
+                viewer_user_id: Some("ou".into()),
+                viewer_department_id: None,
+            }])
+            .form(ApprovalFormV4 {
+                form_content: "[]".into(),
+            })
+            .node_list(vec![ApprovalNodeV4 {
+                id: "START".into(),
+                ..Default::default()
+            }])
+            .settings(ApprovalSettingV4::default())
+            .config(ApprovalConfigV4::default())
+            .icon(0)
+            .i18n_resources(vec![I18nResourceV4 {
+                locale: "zh-CN".into(),
+                texts: vec![I18nResourceTextV4 {
+                    key: "@i18n@1".into(),
+                    value: "people".into(),
+                }],
+                is_default: true,
+            }])
+            .process_manager_ids(vec!["ou".into()])
+    }
+
+    #[tokio::test]
+    async fn offline_create_approval_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/approval/v4/approvals"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "approval_code": "code", "approval_id": "id" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        ready(config.clone()).execute().await.expect("create");
+        ready(config)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("create options");
+        let blank = Arc::new(Config::builder().app_id("a").app_secret("b").build());
+        assert!(
+            CreateApprovalRequestV4::new(blank.clone())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(ready(blank).viewers(vec![]).execute().await.is_err());
+        assert_eq!(
+            CreateApprovalResponseV4::data_format(),
+            ResponseFormat::Data
         );
     }
 }

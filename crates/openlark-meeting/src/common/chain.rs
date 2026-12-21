@@ -120,3 +120,21 @@ impl VcNoteResourceClient {
         crate::vc::vc::v1::note::unsubscription::UnsubscribeNoteRequest::new(self.config.clone())
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_second_unit {
+    #[cfg(feature = "vc")]
+    use super::*;
+
+    #[cfg(feature = "vc")]
+    #[test]
+    fn unit52_vc_config_accessors() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let client = MeetingClient::new(config);
+        assert_eq!(client.vc.config().app_id(), "ci_app_id");
+        assert_eq!(client.vc.v1.config().app_id(), "ci_app_id");
+    }
+}

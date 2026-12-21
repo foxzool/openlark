@@ -310,17 +310,64 @@ mod tests {
                 Ok(())
             }
         }
-        let err = EventDispatcherHandler::builder()
+        assert!(crate::ws_client::EventHandler::handle(&Noop, b"{}").is_ok());
+        let handler = EventDispatcherHandler::builder()
             .register_task_task_updated_v1(|_event: TaskTaskUpdatedV1| Ok(()))
             .expect("first")
+            .build();
+        handler
+            .do_without_validation(TASK_UPDATED_FIXTURE.as_bytes())
+            .expect("dispatch task");
+        let on_task = |_event: TaskTaskUpdatedV1| Ok(());
+        on_task(serde_json::from_str(TASK_UPDATED_FIXTURE).expect("task")).expect("task closure");
+        let err = EventDispatcherHandler::builder()
+            .register_task_task_updated_v1(on_task)
+            .expect("first again")
             .register_raw("task.task.updated_v1", Noop)
             .expect_err("dup typed-then-raw");
         assert!(err.contains("already registered"));
+        let handler = EventDispatcherHandler::builder()
+            .register_task_task_update_user_access_v2(|_event: TaskTaskUpdateUserAccessV2| Ok(()))
+            .expect("access register")
+            .build();
+        handler
+            .do_without_validation(TASK_UPDATE_USER_ACCESS_FIXTURE.as_bytes())
+            .expect("dispatch access");
         let err = EventDispatcherHandler::builder()
             .register_raw("task.task.update_user_access_v2", Noop)
             .expect("raw first")
-            .register_task_task_update_user_access_v2(|_event: TaskTaskUpdateUserAccessV2| Ok(()))
+            .register_task_task_update_user_access_v2({
+                let on_access = |_event: TaskTaskUpdateUserAccessV2| Ok(());
+                on_access(serde_json::from_str(TASK_UPDATE_USER_ACCESS_FIXTURE).expect("access"))
+                    .expect("access closure");
+                on_access
+            })
             .expect_err("dup raw-then-typed");
         assert!(err.contains("already registered"));
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+    use crate::ws_client::{EventDispatcherHandler, EventHandler};
+
+    struct Noop;
+    impl EventHandler for Noop {
+        fn handle(&self, _payload: &[u8]) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn typed_handler_and_duplicate_closures_run() {
+        assert!(Noop.handle(b"{}").is_ok());
+        let handler = EventDispatcherHandler::builder()
+            .register_task_task_updated_v1(|_event: TaskTaskUpdatedV1| Ok(()))
+            .expect("register")
+            .build();
+        handler
+            .do_without_validation(r#"{"schema":"2.0","header":{"event_id":"tk1","event_type":"task.task.updated_v1","token":"t","app_id":"cli_x","tenant_key":"tk"},"event":{"task_id":"task_1"}}"#.as_bytes())
+            .expect("dispatch");
     }
 }

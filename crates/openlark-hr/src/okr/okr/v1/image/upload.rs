@@ -179,4 +179,23 @@ mod tests {
         assert!(body.contains("name=\"target_type\""));
         assert!(body.contains("7041430377642082323"));
     }
+
+    #[tokio::test]
+    async fn unit60_invalid_target_type_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = UploadRequest::new(
+            config,
+            "7041430377642082323".to_string(),
+            1,
+            "sample.png".to_string(),
+            vec![1u8, 2, 3],
+        )
+        .execute()
+        .await
+        .expect_err("target_type 1");
+        assert!(err.to_string().contains("target_type"), "{err}");
+    }
 }

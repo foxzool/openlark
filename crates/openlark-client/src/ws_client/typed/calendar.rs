@@ -364,19 +364,67 @@ mod tests {
                 Ok(())
             }
         }
-        let err = EventDispatcherHandler::builder()
+        assert!(crate::ws_client::EventHandler::handle(&Noop, b"{}").is_ok());
+        let handler = EventDispatcherHandler::builder()
             .register_calendar_calendar_changed_v4(|_event: CalendarCalendarChangedV4| Ok(()))
             .expect("first")
+            .build();
+        handler
+            .do_without_validation(CALENDAR_CHANGED_FIXTURE.as_bytes())
+            .expect("dispatch calendar");
+        let on_calendar = |_event: CalendarCalendarChangedV4| Ok(());
+        on_calendar(serde_json::from_str(CALENDAR_CHANGED_FIXTURE).expect("calendar"))
+            .expect("calendar closure");
+        let err = EventDispatcherHandler::builder()
+            .register_calendar_calendar_changed_v4(on_calendar)
+            .expect("first again")
             .register_raw("calendar.calendar.changed_v4", Noop)
             .expect_err("dup typed-then-raw");
         assert!(err.contains("already registered"));
-        let err = EventDispatcherHandler::builder()
-            .register_raw("calendar.calendar.event.changed_v4", Noop)
-            .expect("raw first")
+        let handler = EventDispatcherHandler::builder()
             .register_calendar_calendar_event_changed_v4(
                 |_event: CalendarCalendarEventChangedV4| Ok(()),
             )
+            .expect("event register")
+            .build();
+        handler
+            .do_without_validation(CALENDAR_EVENT_CHANGED_FIXTURE.as_bytes())
+            .expect("dispatch event");
+        let err = EventDispatcherHandler::builder()
+            .register_raw("calendar.calendar.event.changed_v4", Noop)
+            .expect("raw first")
+            .register_calendar_calendar_event_changed_v4({
+                let on_event = |_event: CalendarCalendarEventChangedV4| Ok(());
+                on_event(serde_json::from_str(CALENDAR_EVENT_CHANGED_FIXTURE).expect("event"))
+                    .expect("event closure");
+                on_event
+            })
             .expect_err("dup raw-then-typed");
         assert!(err.contains("already registered"));
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+    use crate::ws_client::{EventDispatcherHandler, EventHandler};
+
+    struct Noop;
+    impl EventHandler for Noop {
+        fn handle(&self, _payload: &[u8]) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn typed_handler_and_duplicate_closures_run() {
+        assert!(Noop.handle(b"{}").is_ok());
+        let handler = EventDispatcherHandler::builder()
+            .register_calendar_calendar_changed_v4(|_event: CalendarCalendarChangedV4| Ok(()))
+            .expect("register")
+            .build();
+        handler
+            .do_without_validation(r#"{"schema":"2.0","header":{"event_id":"c1","event_type":"calendar.calendar.changed_v4","token":"t","app_id":"cli_x","tenant_key":"tk"},"event":{"user_id_list":[{"open_id":"on_u1"}]}}"#.as_bytes())
+            .expect("dispatch");
     }
 }

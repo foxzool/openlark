@@ -109,3 +109,23 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_fifth_unit {
+    use super::*;
+    use crate::im::v1::chat::announcement::models::PatchChatAnnouncementBody;
+
+    #[tokio::test]
+    async fn unit55_announcement_rejects_empty_requests() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        let err = PatchChatAnnouncementRequest::new(config)
+            .chat_id("oc_55")
+            .execute(PatchChatAnnouncementBody {
+                revision: "1".to_string(),
+                requests: vec![],
+            })
+            .await
+            .expect_err("empty requests");
+        assert!(err.to_string().contains("requests"));
+    }
+}

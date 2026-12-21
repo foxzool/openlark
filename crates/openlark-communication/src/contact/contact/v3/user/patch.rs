@@ -151,3 +151,48 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_third_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_user_patch() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            PatchUserRequest::new(config)
+                .execute(serde_json::json!({ "name": "n" }))
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path_regex(r"^/open-apis/contact/v3/users/u1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "user": {} }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let body = serde_json::json!({ "name": "n" });
+        PatchUserRequest::new(config.clone())
+            .user_id("u1")
+            .user_id_type(UserIdType::OpenId)
+            .department_id_type(DepartmentIdType::DepartmentId)
+            .execute(body.clone())
+            .await
+            .expect("patch");
+        PatchUserRequest::new(config)
+            .user_id("u1")
+            .execute_with_options(body, openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

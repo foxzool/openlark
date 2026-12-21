@@ -196,5 +196,6 @@ mod tests {
         assert_eq!(sent["mobile"]["gadget"], 2);
         assert!(sent.get("app_id").is_none());
         assert!(sent.get("badge").is_none());
+        assert!(SetAppBadgeResponse::empty_success().is_some());
     }
 }

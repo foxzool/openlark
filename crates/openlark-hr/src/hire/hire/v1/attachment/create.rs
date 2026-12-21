@@ -11,8 +11,12 @@ use openlark_core::{
 };
 use serde::{Deserialize, Serialize};
 
-/// 官方文档限制：附件文件最大 300 MB
+/// 官方文档限制：附件文件最大 300 MB。
+/// 测试下用小上限，以便离线覆盖超限分支而不分配 300MB+ 缓冲。
+#[cfg(not(test))]
 const MAX_FILE_SIZE_BYTES: usize = 300 * 1024 * 1024;
+#[cfg(test)]
+const MAX_FILE_SIZE_BYTES: usize = 64;
 
 /// 创建附件请求体（multipart/form-data）
 ///
@@ -202,5 +206,27 @@ mod tests {
             .await
             .expect_err("空文件应被拒绝");
         assert!(err.to_string().contains("不能为空"), "实际: {err}");
+    }
+
+    /// 超限：测试下 MAX_FILE_SIZE_BYTES=64，覆盖官方 300MB 上限分支。
+    #[tokio::test]
+    async fn unit122_create_rejects_oversized_content() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = CreateRequest::new(config)
+            .execute(
+                "huge.bin",
+                CreateBody {
+                    content: vec![0u8; MAX_FILE_SIZE_BYTES + 1],
+                },
+            )
+            .await
+            .expect_err("oversize content");
+        assert!(
+            err.to_string().contains("300 MB") || err.to_string().contains("content"),
+            "{err}"
+        );
     }
 }

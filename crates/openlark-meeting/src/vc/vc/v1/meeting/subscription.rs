@@ -59,3 +59,44 @@ mod tests {
         assert!(err.to_string().contains("请求体不能为空"));
     }
 }
+
+#[cfg(test)]
+mod offline_sixty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: &str) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit65_meeting_subscription_returns_decoded_body() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/vc/v1/meetings/subscription"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "subscribed": true }
+            })))
+            .mount(&server)
+            .await;
+        let body = serde_json::json!({ "meeting_id": "m1" });
+        let resp = SubscribeMeetingRequest::new(cfg(&server.uri()))
+            .execute(body.clone())
+            .await
+            .expect("subscribe");
+        assert_eq!(resp["subscribed"], serde_json::json!(true));
+        let again = SubscribeMeetingRequest::new(cfg(&server.uri()))
+            .execute_with_options(body, RequestOption::default())
+            .await
+            .expect("subscribe options");
+        assert_eq!(again["subscribed"], serde_json::json!(true));
+    }
+}

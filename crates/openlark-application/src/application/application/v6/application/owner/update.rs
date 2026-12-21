@@ -148,3 +148,63 @@ mod tests {
         assert_eq!(sent["owner_id"], "ou_test_owner");
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_fifth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    async fn server() -> MockServer {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": { "data": {} }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("PUT"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": { "data": { "new_owner": "ou_55" } }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("DELETE"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        server
+    }
+
+    fn cfg(base: impl Into<String>) -> Arc<Config> {
+        Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(base)
+                .enable_token_cache(false)
+                .build(),
+        )
+    }
+
+    #[tokio::test]
+    async fn unit55_owner_user_id_type_execute() {
+        let server = server().await;
+        let resp = UpdateAppOwnerRequest::new(cfg(server.uri()), "cli_test_app")
+            .user_id_type("open_id")
+            .owner_id("ou_55")
+            .execute()
+            .await
+            .expect("owner");
+        assert_eq!(resp.data.unwrap()["new_owner"], "ou_55");
+    }
+}

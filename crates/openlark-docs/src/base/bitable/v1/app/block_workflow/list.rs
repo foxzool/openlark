@@ -95,6 +95,34 @@ mod tests {
         assert!(result.is_err());
     }
 
+    #[tokio::test]
+    async fn list_block_workflows_returns_data_on_success() {
+        use serde_json::json;
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/bitable/v1/apps/app001/block_workflows"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": { "workflows": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = ListBlockWorkflowRequest::new(config)
+            .app_token("app001")
+            .execute()
+            .await
+            .expect("列出工作流应成功");
+        assert!(resp.workflows.is_empty());
+    }
+
     #[test]
     fn test_response_trait() {
         assert_eq!(

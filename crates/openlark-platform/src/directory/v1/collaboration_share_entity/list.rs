@@ -303,3 +303,52 @@ mod tests {
         assert!(result.is_err());
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_collaboration_share_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/directory/v1/share_entities"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+
+        CollaborationShareEntityListRequestBuilder::new(
+            offline_mock_config(server.uri()),
+            "tenant44",
+        )
+        .target_department_id("od44")
+        .target_group_id("g44")
+        .page_token("tok44")
+        .execute()
+        .await
+        .expect("list");
+        CollaborationShareEntityListRequestBuilder::new(
+            offline_mock_config(server.uri()),
+            "tenant44",
+        )
+        .target_department_id("od45")
+        .target_group_id("g45")
+        .page_token("tok45")
+        .execute_with_options(RequestOption::default())
+        .await
+        .expect("options");
+    }
+}

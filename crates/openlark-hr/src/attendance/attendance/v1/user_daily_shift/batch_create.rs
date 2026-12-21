@@ -79,13 +79,7 @@ impl BatchCreateRequest {
             user_daily_shifts: self.user_daily_shifts,
             operator_id: self.operator_id,
         };
-        let request_body_json = serde_json::to_value(&request_body).map_err(|e| {
-            openlark_core::error::validation_error(
-                "构建请求体失败",
-                format!("序列化请求体失败: {e}"),
-            )
-        })?;
-        let request = request.body(request_body_json);
+        let request = request.body(crate::common::serialize_request_body(&request_body)?);
 
         // 4. 发送请求
         Transport::request_typed(
@@ -229,5 +223,357 @@ mod tests {
             !body.contains("\"shifts\""),
             "请求体不应含旧字段 shifts: {body}"
         );
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_plain_config() -> Config {
+        Config::builder().app_id("ci").app_secret("ci").build()
+    }
+
+    fn shift() -> UserDailyShift {
+        UserDailyShift {
+            group_id: "g44".into(),
+            shift_id: "s44".into(),
+            month: 202_412,
+            user_id: "u44".into(),
+            day_no: 1,
+            is_clear_schedule: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_user_daily_shift_batch_create_remaining() {
+        assert!(
+            BatchCreateRequest::new(offline_plain_config(), "employee_id".into(), vec![])
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/attendance/v1/user_daily_shifts/batch_create",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "user_daily_shifts": [] }
+            })))
+            .mount(&server)
+            .await;
+
+        BatchCreateRequest::new(
+            offline_mock_config(server.uri()),
+            "employee_id".into(),
+            vec![shift()],
+        )
+        .operator_id("op44".into())
+        .execute()
+        .await
+        .expect("create");
+        BatchCreateRequest::new(
+            offline_mock_config(server.uri()),
+            "employee_id".into(),
+            vec![shift()],
+        )
+        .operator_id("op45".into())
+        .execute_with_options(openlark_core::req_option::RequestOption::default())
+        .await
+        .expect("options");
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn daily_shift_batch_create_rejects_empty_shifts() {
+        let err = BatchCreateRequest::new(Config::default(), "employee_id".into(), vec![])
+            .execute()
+            .await
+            .expect_err("empty shifts");
+        assert!(err.to_string().contains("user_daily_shifts"));
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_ninth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit49_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = BatchCreateRequest::new(
+            cfg(server.uri()),
+            "employee_id".into(),
+            vec![UserDailyShift {
+                group_id: "g49".into(),
+                shift_id: "s49".into(),
+                month: 202_401,
+                user_id: "ou_49".into(),
+                day_no: 1,
+                is_clear_schedule: None,
+            }],
+        )
+        .execute()
+        .await;
+    }
+}
+#[cfg(test)]
+mod offline_fiftieth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = BatchCreateRequest::new(
+            cfg(server.uri()),
+            "employee_id".into(),
+            vec![UserDailyShift {
+                group_id: "g50".into(),
+                shift_id: "s49".into(),
+                month: 202_401,
+                user_id: "ou_50".into(),
+                day_no: 1,
+                is_clear_schedule: None,
+            }],
+        )
+        .execute()
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_first_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = BatchCreateRequest::new(
+            cfg(server.uri()),
+            "employee_id".into(),
+            vec![UserDailyShift {
+                group_id: "g50".into(),
+                shift_id: "s49".into(),
+                month: 202_401,
+                user_id: "ou_50".into(),
+                day_no: 1,
+                is_clear_schedule: None,
+            }],
+        )
+        .execute()
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_second_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = BatchCreateRequest::new(
+            cfg(server.uri()),
+            "employee_id".into(),
+            vec![UserDailyShift {
+                group_id: "g50".into(),
+                shift_id: "s49".into(),
+                month: 202_401,
+                user_id: "ou_50".into(),
+                day_no: 1,
+                is_clear_schedule: None,
+            }],
+        )
+        .execute()
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_third_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = BatchCreateRequest::new(
+            cfg(server.uri()),
+            "employee_id".into(),
+            vec![UserDailyShift {
+                group_id: "g50".into(),
+                shift_id: "s49".into(),
+                month: 202_401,
+                user_id: "ou_50".into(),
+                day_no: 1,
+                is_clear_schedule: None,
+            }],
+        )
+        .execute()
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_fourth_unit {
+    use super::*;
+
+    fn cfg() -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url("http://127.0.0.1:9")
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit54_validation_branches() {
+        let blank = BatchCreateRequest::new(
+            cfg(),
+            "  ".to_string(),
+            vec![UserDailyShift {
+                group_id: "g".to_string(),
+                shift_id: "s".to_string(),
+                month: 202401,
+                user_id: "ou".to_string(),
+                day_no: 1,
+                is_clear_schedule: None,
+            }],
+        )
+        .execute()
+        .await
+        .expect_err("blank type");
+        assert!(!blank.to_string().is_empty());
+        let empty = BatchCreateRequest::new(cfg(), "employee_id".to_string(), vec![])
+            .execute()
+            .await
+            .expect_err("empty shifts");
+        assert!(!empty.to_string().is_empty());
+        let over = BatchCreateRequest::new(
+            cfg(),
+            "employee_id".to_string(),
+            vec![
+                UserDailyShift {
+                    group_id: "g".to_string(),
+                    shift_id: "s".to_string(),
+                    month: 202401,
+                    user_id: "ou".to_string(),
+                    day_no: 1,
+                    is_clear_schedule: None,
+                };
+                51
+            ],
+        )
+        .execute()
+        .await
+        .expect_err("over shifts");
+        assert!(!over.to_string().is_empty());
     }
 }

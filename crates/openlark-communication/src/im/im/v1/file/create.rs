@@ -171,3 +171,18 @@ mod tests {
         assert_eq!(body.file_name, "new_doc.docx");
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_fifth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn unit55_file_create_rejects_empty_bytes() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        let err = CreateFileRequest::new(config)
+            .execute(CreateFileBody::new("pdf", "a.pdf"), vec![])
+            .await
+            .expect_err("empty file");
+        assert!(err.to_string().contains("空文件"));
+    }
+}

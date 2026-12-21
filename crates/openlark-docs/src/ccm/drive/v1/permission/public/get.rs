@@ -164,3 +164,57 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_sixth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_drive_public_permission_get() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            GetPublicPermissionRequest::new(config.clone(), "", "docx")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            GetPublicPermissionRequest::new(config.clone(), "tok", "")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            GetPublicPermissionRequest::new(config, "tok", "bad")
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(r"^/open-apis/drive/v1/permissions/tok/public"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "permission_public": {} }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        GetPublicPermissionRequest::new(config.clone(), "tok", "docx")
+            .execute()
+            .await
+            .expect("get");
+        GetPublicPermissionRequest::new(config, "tok", "sheet")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

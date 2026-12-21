@@ -93,3 +93,30 @@ impl HelpdeskV1 {
         bot::Bot::new(self.config.clone())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn offline_accessor_coverage() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let api = HelpdeskV1::new(config);
+        let _ = api.ticket();
+        let _ = api.ticket_customized_field();
+        let _ = api.agent();
+        let _ = api.agent_schedule();
+        let _ = api.agent_skill();
+        let _ = api.agent_skill_rule();
+        let _ = api.category();
+        let _ = api.faq();
+        let _ = api.notification();
+        let _ = api.event();
+        let _ = api.bot();
+    }
+}

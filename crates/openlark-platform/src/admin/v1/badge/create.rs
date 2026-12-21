@@ -219,3 +219,85 @@ mod tests {
         assert_eq!(value["i18n_name"]["zh_cn"], "激励勋章");
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_third_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_badge_create_execute_and_validation() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(
+            CreateBadgeRequestBuilder::new(config.clone())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            CreateBadgeRequestBuilder::new(config.clone())
+                .name("勋章")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            CreateBadgeRequestBuilder::new(config)
+                .name("勋章")
+                .detail_image("img")
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/admin/v1/badges"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": {
+                    "badge_id": "b1",
+                    "name": "勋章",
+                    "create_time": "1"
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        CreateBadgeRequestBuilder::new(config.clone())
+            .name("勋章")
+            .explanation("desc")
+            .detail_image("d")
+            .show_image("s")
+            .i18n_name(BadgeI18nText {
+                zh_cn: Some("勋章".into()),
+                en_us: None,
+                ja_jp: None,
+            })
+            .i18n_explanation(BadgeI18nText {
+                zh_cn: Some("desc".into()),
+                en_us: None,
+                ja_jp: None,
+            })
+            .execute()
+            .await
+            .expect("create");
+        CreateBadgeRequestBuilder::new(config)
+            .name("勋章")
+            .detail_image("d")
+            .show_image("s")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("create options");
+        assert_eq!(CreateBadgeResponse::data_format(), ResponseFormat::Data);
+    }
+}

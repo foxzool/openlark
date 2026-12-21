@@ -206,3 +206,46 @@ mod tests {
         assert_eq!(sent["sequence"], 1);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn card_settings_builder_setters() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/cardkit/v1/cards/card48/settings"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let body = UpdateCardSettingsBody {
+            card_id: "old".into(),
+            settings: "{}".into(),
+            uuid: None,
+            sequence: 1,
+        };
+        let _ = UpdateCardSettingsRequestBuilder::new(cfg(server.uri()))
+            .card_id("card48")
+            .settings(r#"{"config":{"streaming_mode":true}}"#)
+            .uuid("a0d69e20-1dd1-458b-k525-dfeca4015204")
+            .sequence(3)
+            .build()
+            .execute(body)
+            .await;
+    }
+}

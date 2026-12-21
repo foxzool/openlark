@@ -185,3 +185,54 @@ mod tests {
         assert_eq!(request.page_token, Some("token789".to_string()));
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_first_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_member_belong_execute_and_validation() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(
+            MemberBelongGroupsRequest::new(config)
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(r"^/open-apis/contact/v3/group/member_belong"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "group_list": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        MemberBelongGroupsRequest::new(config.clone())
+            .member_id("user")
+            .member_id_type(UserIdType::OpenId)
+            .group_type(1)
+            .page_size(10)
+            .page_token("tok")
+            .execute()
+            .await
+            .expect("belong");
+        MemberBelongGroupsRequest::new(config)
+            .member_id("user")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("belong options");
+    }
+}

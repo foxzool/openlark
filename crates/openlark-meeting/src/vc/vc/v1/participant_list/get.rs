@@ -246,3 +246,42 @@ mod tests {
         assert!(query.contains("page_size=20"));
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_participant_list() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(r"^/open-apis/vc/v1/participant_list"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "data": { "participants": [] } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        GetParticipantListRequest::new(config)
+            .meeting_start_time("1")
+            .meeting_end_time("2")
+            .meeting_no("123456789")
+            .user_id("u1")
+            .room_id("room1")
+            .page_token("tok")
+            .webinar_user_role("0")
+            .user_id_type("open_id")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("list");
+    }
+}

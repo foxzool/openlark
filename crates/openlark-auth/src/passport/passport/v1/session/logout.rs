@@ -208,3 +208,46 @@ mod tests {
         assert!(result.is_err());
     }
 }
+
+#[cfg(test)]
+mod offline_fortieth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_passport_logout() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/passport/v1/sessions/logout"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "result": "success" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        LogoutRequest::new(config.clone())
+            .logout_type(2)
+            .idp_credential_id("idp1")
+            .sid("sid1")
+            .terminal_type(vec![1])
+            .logout_reason(1)
+            .execute()
+            .await
+            .expect("logout");
+        LogoutRequest::new(config)
+            .logout_type(3)
+            .idp_credential_id("idp2")
+            .sid("sid2")
+            .terminal_type(vec![2])
+            .logout_reason(2)
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

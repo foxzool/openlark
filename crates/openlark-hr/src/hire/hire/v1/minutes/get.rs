@@ -189,3 +189,52 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_seventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_minutes_get() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            GetRequest::new(config.clone())
+                .interview_id("iv1")
+                .page_size(0)
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(GetRequest::new(config).execute().await.is_err());
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/hire/v1/minutes"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        GetRequest::new(config.clone())
+            .interview_id("iv1")
+            .page_token("tok")
+            .page_size(10)
+            .execute()
+            .await
+            .expect("get");
+        GetRequest::new(config)
+            .interview_id("iv1")
+            .page_token("tok")
+            .page_size(10)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

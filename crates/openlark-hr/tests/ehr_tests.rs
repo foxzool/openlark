@@ -99,10 +99,11 @@ mod validation_tests {
             .err()
             .unwrap()
             .to_string();
+        let mentions_empty = err.contains("批量获取员工花名册响应数据为空");
+        let mentions_missing = err.contains("成功响应缺少必需的 data");
+        let mentions_field = err.contains("api_response_data");
         assert!(
-            err.contains("批量获取员工花名册响应数据为空")
-                || err.contains("成功响应缺少必需的 data")
-                || err.contains("api_response_data"),
+            mentions_empty || mentions_missing || mentions_field,
             "unexpected err: {err}"
         );
     }

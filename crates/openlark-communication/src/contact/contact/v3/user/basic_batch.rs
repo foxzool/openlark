@@ -218,3 +218,78 @@ mod tests {
         assert!(error.contains("10"));
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_eighth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_basic_batch() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/contact/v3/users/basic_batch"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "users": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        BasicBatchUsersRequest::new(config.clone())
+            .push_user_id("ou_1")
+            .user_id_type(UserIdType::OpenId)
+            .execute()
+            .await
+            .expect("batch");
+        BasicBatchUsersRequest::new(config)
+            .user_ids(["ou_1"])
+            .user_id_type(UserIdType::UserId)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+        assert_eq!(BasicBatchUsersResponse::data_format(), ResponseFormat::Data);
+    }
+}
+
+#[cfg(test)]
+mod unit84_basic_batch_without_user_id_type {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit84_basic_batch_without_user_id_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/contact/v3/users/basic_batch"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "users": [{ "user_id": "ou_084", "name": "张三" }] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = BasicBatchUsersRequest::new(config)
+            .push_user_id("ou_084")
+            .execute()
+            .await
+            .expect("basic batch without user_id_type");
+        assert_eq!(resp.users[0].user_id.as_deref(), Some("ou_084"));
+        assert_eq!(resp.users[0].name.as_deref(), Some("张三"));
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("user_id_type="), "{query}");
+    }
+}

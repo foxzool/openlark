@@ -60,3 +60,20 @@ impl DeviceRecordsService {
         delete::DeleteDeviceRecordRequest::new(self.config.clone(), device_record_id)
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_seventh_unit {
+    use super::*;
+
+    #[test]
+    fn offline_device_records_service() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        let service = DeviceRecordsService::new(config);
+        let _ = service.mine();
+        let _ = service.create();
+        let _ = service.list();
+        let _ = service.get("dev1");
+        let _ = service.update("dev1", "1");
+        let _ = service.delete("dev1");
+    }
+}

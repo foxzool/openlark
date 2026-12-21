@@ -211,3 +211,83 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn records_post_records_columns_and_conflict() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/apaas/v1/workspaces/ws47/tables/user/records",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "record_ids": ["r1"] }
+            })))
+            .mount(&server)
+            .await;
+        TableRecordsPostRequestBuilder::new(cfg(server.uri()), "ws47", "user")
+            .records(vec![json!({"name": "n"})])
+            .columns("name")
+            .on_conflict("name")
+            .execute()
+            .await
+            .expect("records post");
+    }
+}
+
+#[cfg(test)]
+mod unit84_records_post_without_optional_query {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit84_records_post_without_optional_query() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/apaas/v1/workspaces/ws084/tables/user/records",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "record_ids": ["rec084"] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = TableRecordsPostRequestBuilder::new(config, "ws084", "user")
+            .record(json!({"name": "王一一"}))
+            .execute()
+            .await
+            .expect("records post without optional query");
+        assert_eq!(resp.record_ids[0], "rec084");
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("columns="), "{query}");
+        assert!(!query.contains("on_conflict="), "{query}");
+    }
+}

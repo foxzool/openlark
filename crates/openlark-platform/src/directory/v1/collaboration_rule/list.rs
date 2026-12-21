@@ -155,6 +155,7 @@ mod tests {
 
         let resp = CollaborationRuleListRequestBuilder::new(config, "test_key")
             .page_size(10)
+            .page_token("next")
             .execute()
             .await
             .expect("查询可搜可见规则应成功");

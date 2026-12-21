@@ -174,30 +174,24 @@ mod tests {
 
     #[test]
     fn test_ensure_macro() {
-        let result = || -> SDKResult<()> {
-            ensure!(true, validation_error("test", "不应该失败"));
-            ensure!(false, validation_error("test", "应该失败"));
+        let check = |cond: bool| -> SDKResult<()> {
+            ensure!(cond, validation_error("test", "应该失败"));
             Ok(())
-        }();
-
+        };
+        assert!(check(true).is_ok());
+        let result = check(false);
         assert!(result.is_err());
         assert!(result.unwrap_err().is_validation_error());
     }
 
     #[test]
     fn test_validate_macro() {
-        let result = || -> SDKResult<()> {
-            validate!("email", "test@example".contains("@"), "邮箱格式不正确");
+        let check = |email: &str| -> SDKResult<()> {
+            validate!("email", email.contains("@"), "邮箱格式不正确");
             Ok(())
-        }();
-
-        assert!(result.is_ok());
-
-        let result = || -> SDKResult<()> {
-            validate!("email", "invalid_email".contains("@"), "邮箱格式不正确");
-            Ok(())
-        }();
-
+        };
+        assert!(check("test@example").is_ok());
+        let result = check("invalid_email");
         assert!(result.is_err());
         assert!(result.unwrap_err().is_validation_error());
     }

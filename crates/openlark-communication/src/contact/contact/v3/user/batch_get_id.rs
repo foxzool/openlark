@@ -218,3 +218,53 @@ mod tests {
         assert_eq!(body.mobiles, Some(vec!["13800138000".to_string()]));
     }
 }
+
+#[cfg(test)]
+mod offline_sixteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn body() -> BatchGetIdBody {
+        BatchGetIdBody {
+            emails: Some(vec!["a@example.com".to_string()]),
+            mobiles: Some(vec!["13800138000".to_string()]),
+            include_resigned: Some(false),
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_batch_get_id_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/contact/v3/users/batch_get_id"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "user_list": [{ "user_id": "ou_1", "email": "a@example.com" }] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        BatchGetIdRequest::new(config.clone())
+            .user_id_type(UserIdType::OpenId)
+            .execute(body())
+            .await
+            .expect("batch get");
+        BatchGetIdRequest::new(config)
+            .execute_with_options(body(), openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("batch get options");
+        assert!(
+            BatchGetIdRequest::new(Config::builder().app_id("a").app_secret("b").build())
+                .execute(BatchGetIdBody::default())
+                .await
+                .is_err()
+        );
+        assert_eq!(BatchGetIdResponse::data_format(), ResponseFormat::Data);
+    }
+}

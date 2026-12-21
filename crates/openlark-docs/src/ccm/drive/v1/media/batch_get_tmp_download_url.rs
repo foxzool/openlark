@@ -257,3 +257,59 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn tmp_download_url_validation_and_extra() {
+        assert!(
+            BatchGetTmpDownloadUrlRequest::new(
+                Config::default(),
+                vec![
+                    "a".into(),
+                    "b".into(),
+                    "c".into(),
+                    "d".into(),
+                    "e".into(),
+                    "f".into()
+                ],
+            )
+            .execute()
+            .await
+            .is_err()
+        );
+        assert!(
+            BatchGetTmpDownloadUrlRequest::new(Config::default(), vec!["".into()])
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        // execute 手拼 query，`?` 被编进 path，path matcher 对不上；只匹配 method。
+        Mock::given(method("GET"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": { "tmp_download_urls": [] }
+            })))
+            .mount(&server)
+            .await;
+        BatchGetTmpDownloadUrlRequest::new(cfg(server.uri()), vec!["tok47".into()])
+            .extra("biz=1")
+            .execute()
+            .await
+            .expect("tmp url");
+    }
+}

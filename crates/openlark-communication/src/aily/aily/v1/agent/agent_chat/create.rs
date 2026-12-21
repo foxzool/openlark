@@ -89,3 +89,55 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_third_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_agent_chat_create() {
+        let config = Arc::new(Config::builder().app_id("ci").app_secret("ci").build());
+        assert!(
+            CreateAgentChatRequest::new(config.clone())
+                .execute(serde_json::json!({}))
+                .await
+                .is_err()
+        );
+        assert!(
+            CreateAgentChatRequest::new(config)
+                .agent_id("a1")
+                .execute(serde_json::Value::Null)
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/aily/v1/agents/a1/chats"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "chat_id": "c1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let body = serde_json::json!({ "query": "hi" });
+        CreateAgentChatRequest::new(config.clone())
+            .agent_id("a1")
+            .execute(body.clone())
+            .await
+            .expect("create");
+        CreateAgentChatRequest::new(config)
+            .agent_id("a1")
+            .execute_with_options(body, RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

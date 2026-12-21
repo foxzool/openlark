@@ -109,3 +109,84 @@ impl QueryFlowDataTemplateRequest {
         Transport::request_typed(request, &self.config, Some(option), "查询流程数据参数模板").await
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn query_flow_data_template_covers_builder_and_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v2/query_flow_data_template"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "field_values": [], "error_info": null }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        assert!(
+            QueryFlowDataTemplateRequest::new(config.clone())
+                .execute()
+                .await
+                .is_err()
+        );
+        let resp = QueryFlowDataTemplateRequest::new(config)
+            .flow_definition_id("flow_1")
+            .variable_api_names(vec!["var_1".into()])
+            .user_id_type("open_id")
+            .body(QueryFlowDataTemplateBody {
+                flow_definition_id: "flow_1".into(),
+                variable_api_names: vec!["var_1".into()],
+            })
+            .execute()
+            .await
+            .expect("query template");
+        assert!(resp.field_values.is_some());
+        assert_eq!(
+            QueryFlowDataTemplateResponse::data_format(),
+            ResponseFormat::Data
+        );
+    }
+
+    #[tokio::test]
+    async fn unit61_empty_variable_names_are_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = QueryFlowDataTemplateRequest::new(std::sync::Arc::new(config))
+            .flow_definition_id("flow_1")
+            .execute()
+            .await
+            .expect_err("empty variable names");
+        assert!(err.to_string().contains("variable_api_names"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn unit62_over_limit_list_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = QueryFlowDataTemplateRequest::new(std::sync::Arc::new(config))
+            .flow_definition_id("flow_1")
+            .variable_api_names((0..1001).map(|i| format!("var{i}")).collect())
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("variable_api_names"), "{err}");
+    }
+}

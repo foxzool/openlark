@@ -318,3 +318,65 @@ mod tests {
         assert_eq!(request.client_token, Some("uuid123".to_string()));
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_third_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_department_create_execute_and_validation() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(
+            CreateDepartmentRequest::new(config.clone())
+                .execute(CreateDepartmentBody::new("", "0"))
+                .await
+                .is_err()
+        );
+        assert!(
+            CreateDepartmentRequest::new(config.clone())
+                .execute(CreateDepartmentBody::new("研发部", ""))
+                .await
+                .is_err()
+        );
+        assert!(
+            CreateDepartmentRequest::new(config)
+                .execute(CreateDepartmentBody::new("研/发", "0"))
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"^/open-apis/contact/v3/departments"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "department": { "name": "研发部" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        CreateDepartmentRequest::new(config.clone())
+            .user_id_type(UserIdType::OpenId)
+            .department_id_type(DepartmentIdType::DepartmentId)
+            .client_token("tok")
+            .execute(CreateDepartmentBody::new("研发部", "0"))
+            .await
+            .expect("create");
+        CreateDepartmentRequest::new(config)
+            .execute_with_options(
+                CreateDepartmentBody::new("研发部", "0"),
+                openlark_core::req_option::RequestOption::default(),
+            )
+            .await
+            .expect("create options");
+    }
+}

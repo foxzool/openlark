@@ -487,4 +487,337 @@ mod tests {
             "root_token"
         );
     }
+
+    fn folder_meta_body() -> serde_json::Value {
+        json!({
+            "code": 0,
+            "msg": "success",
+            "data": {
+                "data": {
+                    "folder_token": "folder_token",
+                    "title": "资料",
+                    "folder_type": "folder",
+                    "create_time": 1,
+                    "update_time": 2,
+                    "owner": null
+                }
+            }
+        })
+    }
+
+    #[tokio::test]
+    async fn explorer_v2_execute_covers_remaining_requests() {
+        let (server, config, option) = tenant_test_transport().await;
+        Mock::given(method("GET"))
+            .and(path(
+                "/open-apis/drive/explorer/v2/folder/folder_token/meta",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(folder_meta_body()))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/drive/explorer/v2/file/folder_token"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "data": { "file_token": "file_1", "title": "doc", "doc_type": "docx", "create_time": 1 } }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/drive/explorer/v2/file/copy/files/file_1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "data": { "file_token": "file_2", "title": "copy" } }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("DELETE"))
+            .and(path("/open-apis/drive/explorer/v2/file/docs/doc_1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": { "data": { "success": true, "error": null } }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("DELETE"))
+            .and(path("/open-apis/drive/explorer/v2/file/spreadsheets/sht_1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": { "data": { "success": true, "error": null } }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/drive/v1/files"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "files": [{ "token": "file_1", "name": "Alpha", "type": "folder", "created_time": "1", "modified_time": "2" }],
+                    "has_more": false,
+                    "next_page_token": null
+                }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/drive/explorer/v2/folder/folder_token"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "data": { "folder_token": "new_folder", "title": "子目录", "create_time": 1 } }
+            })))
+            .mount(&server)
+            .await;
+
+        GetFolderMetaRequest::new(config.clone(), "folder_token")
+            .execute()
+            .await
+            .expect("folder meta");
+        CreateFileRequest::new(
+            config.clone(),
+            "folder_token",
+            CreateFileParams {
+                title: "doc".into(),
+                parent_type: "docx".into(),
+                file_extension: None,
+            },
+        )
+        .execute()
+        .await
+        .expect("create file");
+        CopyFileRequest::new(
+            config.clone(),
+            "file_1",
+            CopyFileParams {
+                folder_token: "folder_token".into(),
+                name: Some("copy".into()),
+            },
+        )
+        .execute()
+        .await
+        .expect("copy");
+        DeleteDocRequest::new(config.clone(), "doc_1")
+            .execute()
+            .await
+            .expect("delete doc");
+        DeleteSheetRequest::new(config.clone(), "sht_1")
+            .execute()
+            .await
+            .expect("delete sheet");
+        GetFolderChildrenRequest::new(
+            config.clone(),
+            "folder_token",
+            Some(GetFolderChildrenParams {
+                page_size: Some(20),
+                page_token: None,
+                doc_type: Some("folder".into()),
+            }),
+        )
+        .execute()
+        .await
+        .expect("children");
+        CreateFolderRequest::new(
+            config,
+            "folder_token",
+            CreateFolderParams {
+                title: "子目录".into(),
+            },
+        )
+        .execute_with_options(option)
+        .await
+        .expect("create folder");
+
+        assert_eq!(FolderMetaResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(CreateFileResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(CopyFileResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(
+            GetFolderChildrenResponse::data_format(),
+            ResponseFormat::Data
+        );
+        assert_eq!(CreateFolderResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(DeleteFileResponse::data_format(), ResponseFormat::Data);
+    }
+
+    #[tokio::test]
+    async fn explorer_v2_rejects_blank_tokens() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(
+            GetFolderMetaRequest::new(config.clone(), "  ")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            CreateFileRequest::new(
+                config.clone(),
+                "folder",
+                CreateFileParams {
+                    title: " ".into(),
+                    parent_type: "docx".into(),
+                    file_extension: None,
+                },
+            )
+            .execute()
+            .await
+            .is_err()
+        );
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_sixth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_explorer_v2_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/drive/explorer/v2/root_folder/meta"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "data": {
+                    "folder_token": "root46",
+                    "title": "我的空间",
+                    "folder_type": "root",
+                    "create_time": 1,
+                    "update_time": 2,
+                    "owner": null
+                }}
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/drive/v1/files"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": {
+                    "files": [{ "token": "file46", "name": "Alpha", "type": "folder", "created_time": "1", "modified_time": "2" }],
+                    "has_more": false
+                }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/drive/explorer/v2/folder/folder46"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "data": { "folder_token": "new46", "title": "子目录", "create_time": 1 } }
+            })))
+            .mount(&server)
+            .await;
+
+        let config = offline_mock_config(server.uri());
+        GetRootFolderMetaRequest::new(config.clone())
+            .execute()
+            .await
+            .expect("root");
+        GetFolderChildrenRequest::new(
+            config.clone(),
+            "folder46",
+            Some(GetFolderChildrenParams {
+                page_size: Some(20),
+                page_token: None,
+                doc_type: Some("folder".into()),
+            }),
+        )
+        .execute()
+        .await
+        .expect("children");
+        CreateFolderRequest::new(
+            config,
+            "folder46",
+            CreateFolderParams {
+                title: "子目录".into(),
+            },
+        )
+        .execute()
+        .await
+        .expect("folder");
+    }
+}
+
+#[cfg(test)]
+mod unit84_folder_children_without_doc_type {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit84_folder_children_without_doc_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/drive/v1/files"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "files": [{
+                        "token": "file084",
+                        "name": "清单",
+                        "type": "docx",
+                        "created_time": "1",
+                        "modified_time": "2"
+                    }],
+                    "has_more": false
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let without_params = GetFolderChildrenRequest::new(config.clone(), "folder084", None)
+            .execute()
+            .await
+            .expect("folder children without params");
+        let items = without_params.data.expect("children data").items;
+        assert_eq!(items[0].file_token, "file084");
+        assert_eq!(items[0].title, "清单");
+        let without_doc_type = GetFolderChildrenRequest::new(
+            config,
+            "folder084",
+            Some(GetFolderChildrenParams {
+                page_size: Some(20),
+                page_token: None,
+                doc_type: None,
+            }),
+        )
+        .execute()
+        .await
+        .expect("folder children without doc type");
+        assert_eq!(
+            without_doc_type.data.expect("children data").items[0].doc_type,
+            "docx"
+        );
+        let received = server.received_requests().await.unwrap_or_default();
+        assert!(
+            received[0]
+                .url
+                .query()
+                .unwrap_or("")
+                .contains("folder_token=folder084")
+        );
+        assert!(!received[0].url.query().unwrap_or("").contains("type="));
+        let second = received[1].url.query().unwrap_or("");
+        assert!(second.contains("page_size=20"), "{second}");
+        assert!(!second.contains("type="), "{second}");
+    }
 }

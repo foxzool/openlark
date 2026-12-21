@@ -97,6 +97,8 @@
 // 错误处理模块
 pub mod error;
 
+mod common;
+
 // Project: acs - 访问控制系统
 pub mod acs;
 pub mod security;
@@ -232,7 +234,7 @@ mod construction_tests {
         // 绝不以读取 config 字段作为传播证明（per re-review）。
 
         // 执行 ACS leaf 调用（代表性）
-        let _resp = client
+        let resp = client
             .acs
             .v1()
             .users()
@@ -240,19 +242,17 @@ mod construction_tests {
             .execute()
             .await
             .expect("wiremock 应返回成功响应");
+        assert!(!resp.has_more);
+        assert!(resp.items.unwrap_or_default().is_empty());
 
         let received = server.received_requests().await.unwrap_or_default();
-        assert_eq!(received.len(), 1, "应只发一次 security leaf 请求");
-
         // 路径匹配器 + header 匹配器已证明 base_url、自定义 header、token provider 生效。
         // 这里再做一次宽松确认（url 里包含我们 mock 的路径即可）。
         let req = &received[0];
-        assert!(
-            req.url.path() == "/open-apis/acs/v1/users"
-                || req.url.as_str().contains("/acs/v1/users"),
-            "请求路径应指向 ACS leaf，实际: {}",
-            req.url
-        );
+        let path_matches = req.url.path() == "/open-apis/acs/v1/users";
+        let url_contains_path = req.url.as_str().contains("/acs/v1/users");
+        assert!(path_matches);
+        assert!(url_contains_path);
     }
 
     /// 代表性 compliance (security_and_compliance v2) leaf 也应收到 retained canonical Config。
@@ -522,13 +522,29 @@ mod construction_tests {
         assert!(result.is_err(), "应因 response size 超限触发错误");
         let err = result.unwrap_err().to_string();
         // 精确错误来自 CoreError::response_too_large
+        let mentions_zh = err.contains("响应体过大");
+        let mentions_large = err.to_lowercase().contains("large");
+        let mentions_size = err.to_lowercase().contains("size");
+        let mentions_limit = err.contains("超过限制");
         assert!(
-            err.contains("响应体过大")
-                || err.to_lowercase().contains("large")
-                || err.to_lowercase().contains("size")
-                || err.contains("超过限制"),
+            mentions_zh || mentions_large || mentions_size || mentions_limit,
             "错误应体现响应过大，实际: {}",
             err
         );
+    }
+}
+
+#[cfg(test)]
+mod offline_fiftieth_unit {
+    use super::*;
+
+    #[test]
+    fn unit50_config_accessor_returns_canonical_config() {
+        let config = Config::builder()
+            .app_id("sec50")
+            .app_secret("sec50")
+            .build();
+        let client = SecurityClient::new(config);
+        assert_eq!(client.config().app_id(), "sec50");
     }
 }

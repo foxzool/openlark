@@ -33,3 +33,21 @@ impl TaskV2Resource {
 
 pub use list_related_task::{ListRelatedTaskRequest, ListRelatedTaskResponse, RelatedTaskItem};
 pub use task_subscription::{TaskSubscriptionRequest, TaskSubscriptionResponse};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn offline_accessor_coverage() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let api = TaskV2Resource::new(config);
+        let _ = api.list_related_task();
+        let _ = api.task_subscription();
+    }
+}

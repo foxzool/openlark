@@ -201,3 +201,62 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_fortieth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_approver_list() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            ListRequest::new(config.clone())
+                .user_id("ou_1")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ListRequest::new(config)
+                .page_size(0)
+                .user_id("ou_1")
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/corehr/v2/approvers"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "approver_list": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ListRequest::new(config.clone())
+            .page_size(20)
+            .page_token("tok")
+            .user_id_type("open_id")
+            .user_id("ou_1")
+            .approver_status(1)
+            .execute()
+            .await
+            .expect("list");
+        ListRequest::new(config)
+            .page_size(20)
+            .page_token("tok")
+            .user_id_type("user_id")
+            .user_id("ou_1")
+            .approver_status(2)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

@@ -62,3 +62,49 @@ mod tests {
         let _request = UserMailboxMessageBatchGetRequest::new(config);
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_user_mailbox_message_batch_get() {
+        let config = Arc::new(Config::builder().app_id("ci").app_secret("ci").build());
+        assert!(
+            UserMailboxMessageBatchGetRequest::new(config)
+                .execute(serde_json::json!({}))
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/mail/v1/user_mailboxes/mb_1/messages/batch_get",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        UserMailboxMessageBatchGetRequest::new(config.clone())
+            .user_mailbox_id("mb_1")
+            .execute(serde_json::json!({ "message_ids": ["m1"] }))
+            .await
+            .expect("batch get");
+        UserMailboxMessageBatchGetRequest::new(config)
+            .user_mailbox_id("mb_1")
+            .execute_with_options(serde_json::json!({}), RequestOption::default())
+            .await
+            .expect("batch get options");
+    }
+}

@@ -167,6 +167,7 @@ mod tests {
         let resp = ListByBizIdRequest::new(config)
             .biz_process_id("129b83f5-c023-4e85-b2c7-80ce777e57fd")
             .biz_type("OpenAPI")
+            .user_id_type("open_id")
             .select_sign_url(true)
             .execute()
             .await

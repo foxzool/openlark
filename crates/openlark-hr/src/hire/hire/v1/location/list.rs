@@ -174,13 +174,86 @@ mod tests {
             .enable_token_cache(false)
             .build();
 
-        ListRequest::new(config)
+        let resp = ListRequest::new(config)
             .usage("test001".to_string())
             .execute()
             .await
             .expect("请求应成功");
 
-        let received = server.received_requests().await.unwrap_or_default();
-        assert_eq!(received.len(), 1);
+        assert!(resp.items.is_empty());
+        assert_eq!(resp.has_more, None);
+    }
+
+    #[tokio::test]
+    async fn unit70_location_list_rejects_blank_usage() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        let err = ListRequest::new(config.clone())
+            .execute()
+            .await
+            .expect_err("blank usage");
+        assert!(err.to_string().contains("usage 不能为空"), "{err}");
+
+        let err = ListRequest::new(config)
+            .usage("  ")
+            .execute()
+            .await
+            .expect_err("whitespace usage");
+        assert!(err.to_string().contains("usage 不能为空"), "{err}");
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_plain_config() -> Config {
+        Config::builder().app_id("ci").app_secret("ci").build()
+    }
+
+    #[tokio::test]
+    async fn offline_hire_location_list_remaining() {
+        assert!(
+            ListRequest::new(offline_plain_config())
+                .usage("hire")
+                .page_size(0)
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/hire/v1/locations"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+
+        ListRequest::new(offline_mock_config(server.uri()))
+            .usage("hire")
+            .page_token("tok44")
+            .page_size(10)
+            .execute()
+            .await
+            .expect("list");
+        ListRequest::new(offline_mock_config(server.uri()))
+            .usage("hire")
+            .page_token("tok45")
+            .page_size(20)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
     }
 }

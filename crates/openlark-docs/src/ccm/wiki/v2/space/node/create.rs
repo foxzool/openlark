@@ -298,3 +298,81 @@ mod tests {
         assert!(params.parent_node_token.is_none());
     }
 }
+
+#[cfg(test)]
+mod offline_nineteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn params() -> CreateWikiSpaceNodeParams {
+        CreateWikiSpaceNodeParams {
+            obj_type: "docx".to_string(),
+            parent_node_token: None,
+            node_type: Some("origin".to_string()),
+            title: Some("节点".to_string()),
+            obj_token: None,
+            origin_node_token: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_wiki_space_node_create_execute_and_validation() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(
+            CreateWikiSpaceNodeRequest::new(config.clone())
+                .execute(params())
+                .await
+                .is_err()
+        );
+        let mut bad_type = params();
+        bad_type.obj_type = "nope".to_string();
+        assert!(
+            CreateWikiSpaceNodeRequest::new(config.clone())
+                .space_id("space_1")
+                .execute(bad_type)
+                .await
+                .is_err()
+        );
+        let mut missing_node = params();
+        missing_node.node_type = None;
+        assert!(
+            CreateWikiSpaceNodeRequest::new(config)
+                .space_id("space_1")
+                .execute(missing_node)
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/wiki/v2/spaces/space_1/nodes"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        CreateWikiSpaceNodeRequest::new(config.clone())
+            .space_id("space_1")
+            .execute(params())
+            .await
+            .expect("create");
+        CreateWikiSpaceNodeRequest::new(config)
+            .space_id("space_1")
+            .execute_with_options(
+                params(),
+                openlark_core::req_option::RequestOption::default(),
+            )
+            .await
+            .expect("create options");
+    }
+}

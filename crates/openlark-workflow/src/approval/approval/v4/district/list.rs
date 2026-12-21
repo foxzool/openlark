@@ -139,3 +139,81 @@ impl ListDistrictsRequest {
         Transport::request_typed(request, &self.config, Some(option), "查询地理库信息").await
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn list_districts_covers_builder_and_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/approval/v4/districts"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "version": "1",
+                    "has_more": false,
+                    "items": [{ "id": "d1", "name": "北京", "level": "province" }]
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let resp = ListDistrictsRequest::new(config)
+            .page_size(10)
+            .page_token("tok")
+            .root_district_id("root")
+            .list_type("all")
+            .locale("zh-CN")
+            .execute()
+            .await
+            .expect("list districts");
+        assert_eq!(resp.items[0].name, "北京");
+        assert_eq!(ListDistrictsResponse::data_format(), ResponseFormat::Data);
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_third_reachable {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit53_reachable_setters_and_execute() {
+        let server = MockServer::start().await;
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(&server)
+                .await;
+        }
+        let _ = ListDistrictsRequest::new(std::sync::Arc::new(cfg(server.uri())))
+            .execute()
+            .await;
+    }
+}

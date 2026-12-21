@@ -216,3 +216,54 @@ mod tests {
         assert!(result.is_err(), "空文件内容应被必填校验拒绝");
     }
 }
+
+#[cfg(test)]
+mod offline_forty_second_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_arc_mock(base: String) -> std::sync::Arc<Config> {
+        std::sync::Arc::new(offline_mock_config(base))
+    }
+
+    #[tokio::test]
+    async fn offline_agent_attachment_remaining() {
+        assert!(
+            CreateAgentAttachmentRequest::new(std::sync::Arc::new(
+                Config::builder().app_id("ci").app_secret("ci").build()
+            ))
+            .agent_id("agent_42")
+            .execute(vec![1])
+            .await
+            .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/aily/v1/agents/agent_42/attachments"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "agent_attachment_id": "att_42" }
+            })))
+            .mount(&server)
+            .await;
+
+        CreateAgentAttachmentRequest::new(offline_arc_mock(server.uri()))
+            .agent_id("agent_42")
+            .attachment_type("feishu_doc")
+            .file_name("doc.txt")
+            .doc_url("https://example.com/doc")
+            .execute_with_options(vec![1, 2, 3], RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

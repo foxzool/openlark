@@ -109,3 +109,29 @@ pub use models::{
 pub use start_service::StartServiceRequest;
 pub use ticket_image::GetTicketImageRequest;
 pub use update::UpdateTicketRequest;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ticket_accessors_build_child_requests() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let ticket = Ticket::new(config);
+        let _ = ticket.create();
+        let _ = ticket.get("t_1");
+        let _ = ticket.update("t_1");
+        let _ = ticket.list();
+        let _ = ticket.start_service();
+        let _ = ticket.answer_user_query("t_1");
+        let _ = ticket.ticket_image("t_1", "om_1");
+        let _ = ticket.customized_fields();
+        let _ = ticket.message().list("t_1");
+        let _ = ticket.message().create("t_1");
+    }
+}

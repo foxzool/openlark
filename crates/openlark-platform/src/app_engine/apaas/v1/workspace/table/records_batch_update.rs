@@ -202,3 +202,56 @@ mod tests {
         assert_eq!(records[0]["age"], 10);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_records_batch_update_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path(
+                "/open-apis/apaas/v1/workspaces/ws45/tables/user/records_batch_update",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "record_ids": ["r1", "r2"] }
+            })))
+            .mount(&server)
+            .await;
+
+        let resp = TableRecordsBatchUpdateRequestBuilder::new(
+            offline_mock_config(server.uri()),
+            "ws45",
+            "user",
+        )
+        .records([
+            ("r1", serde_json::json!({ "age": 1 })),
+            ("r2", serde_json::json!("plain")),
+        ])
+        .execute()
+        .await
+        .expect("batch");
+        assert_eq!(resp.record_ids.len(), 2);
+        TableRecordsBatchUpdateRequestBuilder::new(
+            offline_mock_config(server.uri()),
+            "ws45",
+            "user",
+        )
+        .records([("r1", serde_json::json!({ "age": 2 }))])
+        .execute_with_options(RequestOption::default())
+        .await
+        .expect("options");
+    }
+}

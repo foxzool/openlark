@@ -171,3 +171,46 @@ mod tests {
         assert_eq!(request.page_token, Some("token999".to_string()));
     }
 }
+
+#[cfg(test)]
+mod unit82_chat_search_without_optional_query {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit82_chat_search_without_optional_query() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/im/v1/chats/search"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "items": [{ "chat_id": "oc_082", "name": "无筛选群" }],
+                    "has_more": false
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = SearchChatsRequest::new(config)
+            .execute()
+            .await
+            .expect("chat search without optional query");
+        assert_eq!(resp["items"][0]["chat_id"], "oc_082");
+        assert_eq!(resp["items"][0]["name"], "无筛选群");
+        assert_eq!(resp["has_more"], false);
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("user_id_type="), "{query}");
+        assert!(!query.contains("query="), "{query}");
+        assert!(!query.contains("page_token="), "{query}");
+        assert!(!query.contains("page_size="), "{query}");
+    }
+}

@@ -257,4 +257,34 @@ mod tests {
             .await;
         assert!(result.is_err());
     }
+
+    #[tokio::test]
+    async fn unit63_invalid_match_type_is_rejected() {
+        let config = std::sync::Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let err = CreateMailboxRuleRequest::new(config, "umb_001")
+            .name("规则63")
+            .condition(MailboxRuleCondition {
+                match_type: 0,
+                items: vec![MailboxRuleConditionItem {
+                    condition_type: 1,
+                    operator: Some(1),
+                    input: Some("a@example.com".to_string()),
+                }],
+            })
+            .action(MailboxRuleAction {
+                items: vec![MailboxRuleActionItem {
+                    action_type: 1,
+                    input: None,
+                }],
+            })
+            .execute()
+            .await
+            .expect_err("bad match_type");
+        assert!(err.to_string().contains("match_type"), "{err}");
+    }
 }

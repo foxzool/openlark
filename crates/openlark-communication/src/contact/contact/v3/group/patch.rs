@@ -191,3 +191,48 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_ninth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_group_patch() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            PatchGroupRequest::new(config)
+                .execute(PatchGroupBody::new())
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path_regex(r"^/open-apis/contact/v3/group/g1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let body = PatchGroupBody::new().name("新名称").description("描述");
+        PatchGroupRequest::new(config.clone())
+            .group_id("g1")
+            .user_id_type(UserIdType::OpenId)
+            .department_id_type(DepartmentIdType::OpenDepartmentId)
+            .execute(body.clone())
+            .await
+            .expect("patch");
+        PatchGroupRequest::new(config)
+            .group_id("g1")
+            .execute_with_options(body, openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

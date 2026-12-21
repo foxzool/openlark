@@ -11,6 +11,8 @@
 
 mod service;
 
+mod common;
+
 // bot 模块
 #[cfg(any(feature = "v3", feature = "v4"))]
 /// 机器人 API 模块。

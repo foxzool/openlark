@@ -119,10 +119,10 @@ impl CreateVisitorRequest {
 
         let req: ApiRequest<serde_json::Value> = ApiRequest::post("/open-apis/acs/v1/visitors")
             .query_opt("user_id_type", self.user_id_type.as_ref())
-            .body(
-                serde_json::to_value(&self.body)
-                    .map_err(|e| validation_error("添加访客", format!("序列化失败: {e}")))?,
-            )
+            .body(crate::common::serialize_request_body(
+                "添加访客",
+                &self.body,
+            )?)
             .with_supported_access_token_types(vec![AccessTokenType::User]);
 
         Transport::request_typed(req, &self.config, Some(option), "添加访客").await
@@ -201,5 +201,48 @@ mod tests {
         let sent: serde_json::Value = serde_json::from_slice(&received[0].body).unwrap();
         assert_eq!(sent["user"]["user_type"], 11);
         assert_eq!(sent["user"]["user_name"], "张三");
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_second_reachable {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit52_visitor_department_id() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = CreateVisitorRequest::new(cfg(server.uri()))
+            .user_type(11)
+            .user_id("ou_52")
+            .user_name("访客")
+            .phone_num("13800000000")
+            .department_id("od_52")
+            .user_id_type("open_id")
+            .execute()
+            .await;
     }
 }

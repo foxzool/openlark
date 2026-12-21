@@ -92,9 +92,8 @@ impl MatchEntityRequest {
     pub async fn execute_with_options(self, option: RequestOption) -> SDKResult<MatchEntityResp> {
         validate_required!(self.body.word, "word 不能为空");
 
-        let body = serde_json::to_value(&self.body).map_err(|e| {
-            openlark_core::error::serialization_error("序列化精准搜索词条请求体失败", Some(e))
-        })?;
+        let body =
+            crate::common::serialize_request_body("序列化精准搜索词条请求体失败", &self.body)?;
 
         let mut api_request: ApiRequest<MatchEntityResp> =
             LingoApiV1::EntityMatch.to_request().body(body);
@@ -151,5 +150,41 @@ mod tests {
         assert_eq!(TermType::MainKey as i32, 0);
         assert_eq!(TermType::FullName as i32, 1);
         assert_eq!(TermType::Alias as i32, 2);
+    }
+}
+
+#[cfg(test)]
+mod offline_thirty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_lingo_entity_match() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(MatchEntityRequest::new(config, "").execute().await.is_err());
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"^/open-apis/lingo/v1/entities/match"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "results": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        MatchEntityRequest::new(config.clone(), "词条")
+            .repo_id("repo")
+            .execute()
+            .await
+            .expect("match");
+        MatchEntityRequest::new(config, "词条")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
     }
 }

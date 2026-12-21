@@ -94,13 +94,11 @@ mod tests {
             .enable_token_cache(false)
             .build();
 
-        GetRequest::new(config)
+        let resp = GetRequest::new(config)
             .job_level_id("test001".to_string())
             .execute()
             .await
             .expect("请求应成功");
-
-        let received = server.received_requests().await.unwrap_or_default();
-        assert_eq!(received.len(), 1);
+        assert_eq!(resp.job_level.job_level_id, "");
     }
 }

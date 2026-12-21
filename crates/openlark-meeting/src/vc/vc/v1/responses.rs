@@ -143,3 +143,49 @@ impl ApiResponseTrait for DeleteRoomResponse {
         ResponseFormat::Data
     }
 }
+
+#[cfg(test)]
+mod offline_next_unit {
+    use super::*;
+    use openlark_core::api::{ApiResponseTrait, ResponseFormat};
+
+    #[test]
+    fn offline_model_round_trip() {
+        let created: CreateRoomResponse = serde_json::from_str(r#"{"room_id":"r"}"#).unwrap();
+        assert_eq!(created.room_id, "r");
+        assert_eq!(CreateRoomResponse::data_format(), ResponseFormat::Data);
+        let req: GetRoomRequest =
+            serde_json::from_str(r#"{"user_id_type":"open_id","user_id":"ou"}"#).unwrap();
+        assert_eq!(req.user_id.as_deref(), Some("ou"));
+        let room: GetRoomResponse = serde_json::from_value(serde_json::json!({
+            "room_id":"r","room_name":"会议室","capacity":8,
+            "devices":[{"device_id":"d","device_name":"屏","device_type":"display"}],
+            "floor":"3","description":"说明"
+        }))
+        .unwrap();
+        assert_eq!(room.devices.unwrap()[0].device_name, "屏");
+        assert_eq!(GetRoomResponse::data_format(), ResponseFormat::Data);
+        let list: ListRoomResponse = serde_json::from_value(serde_json::json!({
+            "rooms":[{"room_id":"r","room_name":"会议室","capacity":8,"status":"free"}],
+            "has_more": false, "page_token": null
+        }))
+        .unwrap();
+        assert_eq!(list.rooms[0].status, "free");
+        assert_eq!(ListRoomResponse::data_format(), ResponseFormat::Data);
+        let mget: MgetRoomResponse =
+            serde_json::from_value(serde_json::json!({"rooms":[]})).unwrap();
+        assert!(mget.rooms.is_empty());
+        assert_eq!(MgetRoomResponse::data_format(), ResponseFormat::Data);
+        let patch: PatchRoomResponse = serde_json::from_str(r#"{"room_id":"r"}"#).unwrap();
+        assert_eq!(patch.room_id, "r");
+        assert_eq!(PatchRoomResponse::data_format(), ResponseFormat::Data);
+        let search: SearchRoomResponse = serde_json::from_value(serde_json::json!({
+            "rooms":[], "has_more": false, "page_token": null
+        }))
+        .unwrap();
+        assert_eq!(search.has_more, Some(false));
+        assert_eq!(SearchRoomResponse::data_format(), ResponseFormat::Data);
+        let _: DeleteRoomResponse = serde_json::from_str("{}").unwrap();
+        assert_eq!(DeleteRoomResponse::data_format(), ResponseFormat::Data);
+    }
+}

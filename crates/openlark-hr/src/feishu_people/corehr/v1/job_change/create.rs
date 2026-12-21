@@ -574,3 +574,53 @@ mod tests {
         assert!(err.to_string().contains("transfer_mode"), "实际: {err}");
     }
 }
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn job_change_create_setters_and_missing_type() {
+        assert!(
+            CreateRequest::new(Config::default())
+                .employment_id("emp47".into())
+                .effective_date("2024-01-01".into())
+                .transfer_mode(1)
+                .flow_id("flow47".into())
+                .transfer_key("key47".into())
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v1/job_changes"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        CreateRequest::new(cfg(server.uri()))
+            .employment_id("emp47".into())
+            .transfer_type_unique_identifier("reporting_line_change".into())
+            .effective_date("2024-01-01".into())
+            .transfer_mode(1)
+            .flow_id("flow47".into())
+            .transfer_key("key47".into())
+            .execute()
+            .await
+            .ok();
+    }
+}

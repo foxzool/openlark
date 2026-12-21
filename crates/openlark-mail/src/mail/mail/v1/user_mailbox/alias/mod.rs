@@ -43,3 +43,20 @@ impl Alias {
         )
     }
 }
+
+#[cfg(test)]
+mod offline_forty_third_unit {
+    use super::*;
+    use std::sync::Arc;
+
+    #[test]
+    fn offline_user_mailbox_alias_accessors() {
+        let alias = Alias::new(
+            Arc::new(Config::builder().app_id("ci").app_secret("ci").build()),
+            "mb_43",
+        );
+        let _ = alias.create();
+        let _ = alias.list();
+        let _ = alias.delete("alias_43");
+    }
+}

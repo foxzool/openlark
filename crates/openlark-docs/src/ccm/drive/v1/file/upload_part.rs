@@ -255,3 +255,39 @@ mod tests {
         assert!(err.to_string().contains("一致"));
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_sixth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_upload_part() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/drive/v1/files/upload_part"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let file = vec![1u8; 4];
+        UploadPartRequest::new(config.clone(), "up1", 0, 4, file.clone())
+            .checksum("3248270248")
+            .execute()
+            .await
+            .expect("part");
+        UploadPartRequest::new(config, "up1", 0, 4, file)
+            .checksum("3248270248")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

@@ -259,3 +259,79 @@ mod tests {
         assert!(sent["elements"].as_str().unwrap().contains("markdown"));
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_second_unit {
+    use super::*;
+    use openlark_core::api::{ApiResponseTrait, ResponseFormat};
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn body() -> CreateCardElementBody {
+        CreateCardElementBody {
+            card_id: "card_001".into(),
+            type_: "append".into(),
+            target_element_id: None,
+            uuid: None,
+            sequence: 1,
+            elements: r#"[{"tag":"markdown","id":"md_1","content":"x"}]"#.into(),
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_card_element_create_setters_and_helpers() {
+        let blank = CreateCardElementBody {
+            card_id: "   ".into(),
+            type_: "append".into(),
+            target_element_id: None,
+            uuid: None,
+            sequence: 1,
+            elements: "[]".into(),
+        };
+        assert!(blank.validate().is_err());
+        let mut invalid = body();
+        invalid.sequence = 0;
+        assert!(invalid.validate().is_err());
+        let mut bad_uuid = body();
+        bad_uuid.uuid = Some(String::new());
+        assert!(bad_uuid.validate().is_err());
+        let mut long_uuid = body();
+        long_uuid.uuid = Some("u".repeat(65));
+        assert!(long_uuid.validate().is_err());
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/cardkit/v1/cards/card_001/elements"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let request = CreateCardElementRequestBuilder::new(config.clone())
+            .card_id("card_001")
+            .type_("append")
+            .target_element_id("elem_1")
+            .uuid("uuid-1")
+            .sequence(2)
+            .elements(r#"[{"tag":"markdown","id":"md_1","content":"y"}]"#)
+            .build();
+        request
+            .execute_with_options(body(), RequestOption::default())
+            .await
+            .expect("request options");
+        create(&config, body()).await.expect("helper");
+        create_with_options(&config, body(), RequestOption::default())
+            .await
+            .expect("helper options");
+        assert_eq!(
+            CreateCardElementResponse::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

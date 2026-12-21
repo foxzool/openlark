@@ -122,3 +122,39 @@ mod tests {
         assert_eq!(DeleteTableResponse::data_format(), ResponseFormat::Data);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn table_delete_execute_hits_mock() {
+        let server = MockServer::start().await;
+        Mock::given(method("DELETE"))
+            .and(path("/open-apis/bitable/v1/apps/app47/tables/tbl47"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        DeleteTableRequest::new(cfg(server.uri()))
+            .app_token("app47".into())
+            .table_id("tbl47".into())
+            .execute()
+            .await
+            .expect("table delete");
+        assert_eq!(DeleteTableResponse::data_format(), ResponseFormat::Data);
+    }
+}

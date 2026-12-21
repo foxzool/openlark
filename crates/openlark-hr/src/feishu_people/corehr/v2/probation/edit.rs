@@ -195,3 +195,62 @@ impl EditProbationRequest {
         Transport::request_typed(request, &self.config, Some(option), "编辑试用期").await
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path, query_param};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn edit_probation_covers_builder_and_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v2/probation/edit"))
+            .and(query_param("user_id_type", "people_corehr_id"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+
+        assert!(
+            EditProbationRequest::new(config.clone())
+                .execute()
+                .await
+                .is_err()
+        );
+
+        EditProbationRequest::new(config)
+            .employment_id("emp_1")
+            .probation_start_date("2026-01-01")
+            .probation_expected_end_date("2026-03-01")
+            .probation_outcome("passed")
+            .actual_probation_end_date("2026-03-01")
+            .probation_extend_expected_end_date("2026-04-01")
+            .extended_probation_period_duration(7)
+            .extended_probation_period_unit("day")
+            .notes("ok")
+            .self_review("done")
+            .custom_fields(vec![])
+            .user_id_type("people_corehr_id")
+            .body(EditProbationBody {
+                employment_id: "emp_1".into(),
+                ..EditProbationBody::default()
+            })
+            .execute()
+            .await
+            .expect("edit probation");
+        assert_eq!(EditProbationResponse::data_format(), ResponseFormat::Data);
+    }
+}

@@ -301,3 +301,64 @@ mod tests {
         assert_eq!(received[0].url.path(), "/open-apis/helpdesk/v1/faqs");
     }
 }
+
+#[cfg(test)]
+mod offline_eighth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn body() -> CreateFaqBody {
+        CreateFaqBody {
+            faq: CreateFaq {
+                category_id: Some("cat".into()),
+                question: "如何重置密码？".into(),
+                answer: Some("步骤".into()),
+                answer_richtext: Some("[{\"type\":\"text\"}]".into()),
+                tags: Some(vec!["账号".into()]),
+            },
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_create_faq_builders_and_helpers() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/helpdesk/v1/faqs"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "id": "faq_001", "question": "如何重置密码？" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let builder = CreateFaqRequestBuilder::new(config.clone())
+            .category_id("cat")
+            .question("如何重置密码？")
+            .answer("步骤")
+            .answer_richtext("[{\"type\":\"text\"}]")
+            .tags(vec!["账号".into()]);
+        assert_eq!(builder.body().expect("body").faq.question, "如何重置密码？");
+        builder.execute().await.expect("builder execute");
+        CreateFaqRequest::new(config.clone())
+            .execute_with_options(body(), RequestOption::default())
+            .await
+            .expect("request options");
+        create_faq(&config, body()).await.expect("helper");
+        create_faq_with_options(&config, body(), RequestOption::default())
+            .await
+            .expect("helper options");
+        assert!(CreateFaqRequestBuilder::new(config).body().is_err());
+        assert!(
+            CreateFaqRequestBuilder::new(Config::builder().app_id("a").app_secret("b").build())
+                .execute()
+                .await
+                .is_err()
+        );
+    }
+}

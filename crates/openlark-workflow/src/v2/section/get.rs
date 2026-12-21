@@ -82,3 +82,45 @@ mod tests {
         assert_eq!(request.section_guid, "section_456");
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_first_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_section_get() {
+        let local = Arc::new(Config::builder().app_id("ci").app_secret("ci").build());
+        assert!(
+            GetSectionRequest::new(local, " ".to_string())
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/task/v2/sections/s1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "section_guid": "s1", "summary": "分组", "created_at": "1", "updated_at": "1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        GetSectionRequest::new(config.clone(), "s1".to_string())
+            .execute()
+            .await
+            .expect("ok");
+        GetSectionRequest::new(config, "s1".to_string())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

@@ -291,3 +291,133 @@ mod tests {
         assert_eq!(ListFilesResponse::data_format(), ResponseFormat::Data);
     }
 }
+
+#[cfg(test)]
+mod offline_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_list_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/drive/v1/files"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "files": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ListFilesRequest::new(config.clone())
+            .folder_token("fld")
+            .page_size(20)
+            .page_token("tok")
+            .order_by("CreatedTime")
+            .direction("ASC")
+            .user_id_type("union_id")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("list");
+        ListFilesRequest::new(config)
+            .folder_token("fld")
+            .execute()
+            .await
+            .expect("list execute");
+        let blank = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            ListFilesRequest::new(blank.clone())
+                .page_size(1)
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ListFilesRequest::new(blank.clone())
+                .page_token("t")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ListFilesRequest::new(blank.clone())
+                .folder_token("fld")
+                .page_size(0)
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ListFilesRequest::new(blank.clone())
+                .folder_token("fld")
+                .order_by("Name")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ListFilesRequest::new(blank.clone())
+                .folder_token("fld")
+                .direction("UP")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ListFilesRequest::new(blank)
+                .folder_token("fld")
+                .user_id_type("chat_id")
+                .execute()
+                .await
+                .is_err()
+        );
+    }
+}
+
+#[cfg(test)]
+mod unit85_file_list_root_without_pagination {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit85_file_list_root_without_pagination() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/drive/v1/files"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "files": [{ "token": "fld085", "name": "根目录", "type": "folder" }],
+                    "has_more": false
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = ListFilesRequest::new(config)
+            .execute()
+            .await
+            .expect("root list without pagination");
+        assert_eq!(resp.files[0].token, "fld085");
+        assert_eq!(resp.files[0].name, "根目录");
+        assert!(!resp.has_more);
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("folder_token="), "{query}");
+        assert!(!query.contains("page_size="), "{query}");
+        assert!(!query.contains("page_token="), "{query}");
+    }
+}

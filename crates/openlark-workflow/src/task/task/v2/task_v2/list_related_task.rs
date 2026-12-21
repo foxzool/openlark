@@ -157,3 +157,44 @@ mod tests {
         assert_eq!(request.user_id_type.as_deref(), Some("open_id"));
     }
 }
+
+#[cfg(test)]
+mod offline_twentieth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_list_related_task_execute_and_filters() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(r"^/open-apis/task/v2/task_v2/list_related_task"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "items": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        ListRelatedTaskRequest::new(config.clone())
+            .page_size(10)
+            .page_token("tok")
+            .completed(false)
+            .user_id_type("open_id")
+            .execute()
+            .await
+            .expect("list");
+        ListRelatedTaskRequest::new(config)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("list options");
+        assert_eq!(ListRelatedTaskResponse::data_format(), ResponseFormat::Data);
+    }
+}

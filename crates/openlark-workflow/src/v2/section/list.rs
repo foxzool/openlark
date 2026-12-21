@@ -143,3 +143,55 @@ mod tests {
         assert_eq!(request.page_size, Some(20));
     }
 }
+
+#[cfg(test)]
+mod offline_twelfth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_list_sections_filters_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/task/v2/sections"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "has_more": false, "items": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        ListSectionsRequest::new(config.clone())
+            .resource_type("tasklist")
+            .resource_id("tl_1")
+            .user_id_type("open_id")
+            .page_size(10)
+            .page_token("tok")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("list options");
+        ListSectionsRequest::new(config)
+            .resource_type("my_tasks")
+            .execute()
+            .await
+            .expect("list execute");
+        assert!(
+            ListSectionsRequest::new(Arc::new(
+                Config::builder().app_id("a").app_secret("b").build()
+            ))
+            .resource_type(" ")
+            .execute()
+            .await
+            .is_err()
+        );
+        assert_eq!(ListSectionsResponse::data_format(), ResponseFormat::Data);
+    }
+}

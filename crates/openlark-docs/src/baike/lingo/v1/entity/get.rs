@@ -141,3 +141,84 @@ mod tests {
         assert_eq!(GetEntityResp::data_format(), ResponseFormat::Data);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_first_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_lingo_entity_get() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/lingo/v1/entities/ent1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "entity": null }
+            })))
+            .mount(&server)
+            .await;
+
+        GetEntityRequest::new(offline_mock_config(server.uri()), "ent1")
+            .provider("sys")
+            .outer_id("outer")
+            .user_id_type(UserIdType::OpenId)
+            .execute()
+            .await
+            .expect("get");
+        GetEntityRequest::new(offline_mock_config(server.uri()), "ent1")
+            .provider("sys2")
+            .outer_id("outer2")
+            .user_id_type(UserIdType::UserId)
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}
+
+#[cfg(test)]
+mod unit81_lingo_entity_get_without_optional_query {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit81_entity_get_without_optional_query() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/lingo/v1/entities/ent081"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "entity": { "id": "ent081", "main_keys": [] } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = GetEntityRequest::new(config, "ent081")
+            .execute()
+            .await
+            .expect("entity get without optional query");
+        let entity = resp.entity.expect("entity");
+        assert_eq!(entity.id.as_deref(), Some("ent081"));
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("provider="), "{query}");
+        assert!(!query.contains("outer_id="), "{query}");
+        assert!(!query.contains("user_id_type="), "{query}");
+    }
+}

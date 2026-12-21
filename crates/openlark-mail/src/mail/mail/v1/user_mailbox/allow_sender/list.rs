@@ -155,6 +155,9 @@ mod tests {
             .execute_with_options(user_option())
             .await
             .expect("请求应成功");
+        let _ = ListAllowSenderRequest::new(config(&server), "me")
+            .execute()
+            .await;
         assert_eq!(response.has_more, Some(true));
         assert_eq!(response.page_token.as_deref(), Some("next2"));
         assert_eq!(

@@ -81,8 +81,8 @@ impl MultipartBuilder {
         form_obj: &serde_json::Map<String, Value>,
     ) -> Result<multipart::Form, CoreError> {
         for (key, value) in form_obj.iter() {
-            // 跳过 __file_name 字段和 null 值
-            if key == "__file_name" || value == &Value::Null {
+            // 跳过 __file_name（仅 multipart 文件名）；null 在 match 中 continue。
+            if key == "__file_name" {
                 continue;
             }
 
@@ -158,10 +158,7 @@ mod tests {
             MultipartBuilder::build_multipart(req_builder, invalid_body, file_data, "file");
 
         assert!(result.is_err());
-        match result {
-            Err(CoreError::Serialization { .. }) => {}
-            _ => panic!("Expected DeserializeError"),
-        }
+        assert!(matches!(result, Err(CoreError::Serialization { .. })));
     }
 
     #[test]
@@ -174,11 +171,10 @@ mod tests {
         let result = MultipartBuilder::build_multipart(req_builder, &body, file_data, "file");
 
         assert!(result.is_err());
-        if let Err(CoreError::Validation { message, .. }) = result {
-            assert!(message.contains("Invalid form data"));
-        } else {
-            panic!("Expected BadRequest error");
-        }
+        assert!(matches!(
+            result,
+            Err(CoreError::Validation { ref message, .. }) if message.contains("Invalid form data")
+        ));
     }
 
     #[test]
@@ -307,8 +303,19 @@ mod tests {
         let result = MultipartBuilder::add_file_part(form, &form_data, file_data, "file");
         assert!(result.is_err());
 
-        if let Err(CoreError::Validation { message, .. }) = result {
-            assert!(message.contains("file_name must be a string"));
+        let mut ok_data = serde_json::Map::new();
+        ok_data.insert("file_name".to_string(), json!("a.txt"));
+        let ok = MultipartBuilder::add_file_part(
+            reqwest::multipart::Form::new(),
+            &ok_data,
+            file_data,
+            "file",
+        );
+        assert!(ok.is_ok());
+        for result in [result, ok] {
+            if let Err(CoreError::Validation { message, .. }) = result {
+                assert!(message.contains("file_name must be a string"));
+            }
         }
     }
 
@@ -343,6 +350,16 @@ mod tests {
     }
 
     #[test]
+    fn unit129_add_form_fields_skips_hidden_file_name() {
+        let mut form_data = serde_json::Map::new();
+        form_data.insert("__file_name".to_string(), json!("hidden.txt"));
+        form_data.insert("visible".to_string(), json!("yes"));
+        let form = reqwest::multipart::Form::new();
+        let result = MultipartBuilder::add_form_fields(form, &form_data);
+        assert!(result.is_ok());
+    }
+
+    #[test]
     fn test_add_form_fields_only_null_values() {
         let mut form_data = serde_json::Map::new();
         form_data.insert("field1".to_string(), json!(null));
@@ -353,6 +370,16 @@ mod tests {
         let result = MultipartBuilder::add_form_fields(form, &form_data);
 
         assert!(result.is_ok());
+    }
+
+    #[test]
+    fn unit53_add_file_part_rejects_non_string_hidden_name() {
+        let mut form_data = serde_json::Map::new();
+        form_data.insert("__file_name".to_string(), json!(7));
+        let form = reqwest::multipart::Form::new();
+        let result = MultipartBuilder::add_file_part(form, &form_data, b"file", "file");
+        let err = result.expect_err("hidden name");
+        assert!(err.to_string().contains("__file_name") || err.to_string().contains("string"));
     }
 
     #[test]
@@ -444,5 +471,61 @@ mod tests {
         // We can't easily inspect the multipart form without building the request,
         // but we can verify it's still a valid RequestBuilder
         assert!(format!("{request_builder:?}").contains("RequestBuilder"));
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+    use reqwest::Client;
+    use serde_json::json;
+
+    #[test]
+    fn rejects_non_string_underscore_file_name() {
+        let body = serde_json::to_vec(&json!({ "__file_name": 7 })).expect("json");
+        let result = MultipartBuilder::build_multipart(
+            Client::new().post("http://127.0.0.1/upload"),
+            &body,
+            b"bytes",
+            "file",
+        );
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn skips_null_fields_and_accepts_string_file_name() {
+        let body = serde_json::to_vec(&json!({
+            "file_name": "a.txt",
+            "skip": null,
+            "flag": true,
+            "count": 2,
+            "items": [1],
+            "meta": { "k": "v" }
+        }))
+        .expect("json");
+        let result = MultipartBuilder::build_multipart(
+            Client::new().post("http://127.0.0.1/upload"),
+            &body,
+            b"bytes",
+            "file",
+        );
+        assert!(result.is_ok());
+    }
+}
+
+#[cfg(test)]
+mod offline_seventy_second_unit {
+    use super::*;
+
+    #[test]
+    fn unit72_hidden_file_name_sets_multipart_filename() {
+        let mut form_data = serde_json::Map::new();
+        form_data.insert(
+            "__file_name".to_string(),
+            serde_json::Value::String("unit72.txt".to_string()),
+        );
+        let form = reqwest::multipart::Form::new();
+        let result = MultipartBuilder::add_file_part(form, &form_data, b"bytes", "file");
+        assert!(result.is_ok());
     }
 }

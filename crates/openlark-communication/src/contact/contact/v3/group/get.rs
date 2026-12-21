@@ -148,3 +148,84 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_sixth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_group_get() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(GetGroupRequest::new(config).execute().await.is_err());
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/contact/v3/group/group_123"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "group": { "id": "group_123", "name": "g" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        GetGroupRequest::new(config.clone())
+            .group_id("group_123")
+            .user_id_type(UserIdType::OpenId)
+            .department_id_type(DepartmentIdType::OpenDepartmentId)
+            .execute()
+            .await
+            .expect("get");
+        GetGroupRequest::new(config)
+            .group_id("group_123")
+            .user_id_type(UserIdType::OpenId)
+            .department_id_type(DepartmentIdType::OpenDepartmentId)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}
+
+#[cfg(test)]
+mod unit83_group_get_without_optional_query {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit83_group_get_without_optional_query() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/contact/v3/group/group083"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "group": { "id": "group083", "name": "无类型用户组" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = GetGroupRequest::new(config)
+            .group_id("group083")
+            .execute()
+            .await
+            .expect("group get without optional query");
+        assert_eq!(resp.group.id, "group083");
+        assert_eq!(resp.group.name.as_deref(), Some("无类型用户组"));
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("user_id_type="), "{query}");
+        assert!(!query.contains("department_id_type="), "{query}");
+    }
+}

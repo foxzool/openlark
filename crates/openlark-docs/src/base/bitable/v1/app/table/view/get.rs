@@ -185,3 +185,47 @@ mod tests {
         assert_eq!(request.view_id, "view_id");
     }
 }
+
+#[cfg(test)]
+mod offline_forty_sixth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_view_get_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/bitable/v1/apps/app46/tables/tbl46/views/vew46"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "view": { "view_id": "vew46", "view_name": "表格", "view_type": "grid" } }
+            })))
+            .mount(&server)
+            .await;
+
+        GetViewRequest::new(offline_mock_config(server.uri()))
+            .app_token("app46".into())
+            .table_id("tbl46".into())
+            .view_id("vew46".into())
+            .execute()
+            .await
+            .expect("get");
+        GetViewRequest::new(offline_mock_config(server.uri()))
+            .app_token("app46".into())
+            .table_id("tbl46".into())
+            .view_id("vew46".into())
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+        assert_eq!(GetViewResponse::data_format(), ResponseFormat::Data);
+    }
+}

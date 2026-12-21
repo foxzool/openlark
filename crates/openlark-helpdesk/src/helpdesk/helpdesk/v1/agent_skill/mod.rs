@@ -58,3 +58,24 @@ pub use delete::{DeleteAgentSkillRequest, DeleteAgentSkillRequestBuilder};
 pub use get::{GetAgentSkillRequest, GetAgentSkillRequestBuilder};
 pub use list::{ListAgentSkillRequest, ListAgentSkillRequestBuilder};
 pub use patch::{PatchAgentSkillRequest, PatchAgentSkillRequestBuilder};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn offline_accessor_coverage() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let r = AgentSkill::new(config);
+        let _ = r.list();
+        let _ = r.create();
+        let _ = r.get("id_1");
+        let _ = r.patch("id_1");
+        let _ = r.delete("id_1");
+    }
+}

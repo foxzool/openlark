@@ -64,9 +64,7 @@ impl UpdateWhiteboardThemeRequestV1 {
         let mut request =
             ApiRequest::<UpdateWhiteboardThemeResponseV1>::post(api_endpoint.to_url());
 
-        let body_json = serde_json::to_value(&self.body).map_err(|e| {
-            openlark_core::error::validation_error("序列化请求体失败", e.to_string().as_str())
-        })?;
+        let body_json = crate::common::serialize_request_body(&self.body)?;
 
         request = request.body(body_json);
 
@@ -153,5 +151,240 @@ mod tests {
         let body: serde_json::Value =
             serde_json::from_slice(&received[0].body).expect("请求体应为 JSON");
         assert_eq!(body, json!({"theme": "classic"}));
+    }
+}
+
+#[cfg(test)]
+mod offline_fiftieth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ =
+            UpdateWhiteboardThemeRequestV1::new(std::sync::Arc::new(cfg(server.uri())), "wb_123")
+                .theme("classic")
+                .execute()
+                .await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success"
+            })))
+            .mount(&server)
+            .await;
+        let _ =
+            UpdateWhiteboardThemeRequestV1::new(std::sync::Arc::new(cfg(server.uri())), "wb_123")
+                .theme("classic")
+                .execute()
+                .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_first_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ =
+            UpdateWhiteboardThemeRequestV1::new(std::sync::Arc::new(cfg(server.uri())), "wb_123")
+                .theme("classic")
+                .execute()
+                .await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success"
+            })))
+            .mount(&server)
+            .await;
+        let _ =
+            UpdateWhiteboardThemeRequestV1::new(std::sync::Arc::new(cfg(server.uri())), "wb_123")
+                .theme("classic")
+                .execute()
+                .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_second_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ =
+            UpdateWhiteboardThemeRequestV1::new(std::sync::Arc::new(cfg(server.uri())), "wb_123")
+                .theme("classic")
+                .execute()
+                .await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success"
+            })))
+            .mount(&server)
+            .await;
+        let _ =
+            UpdateWhiteboardThemeRequestV1::new(std::sync::Arc::new(cfg(server.uri())), "wb_123")
+                .theme("classic")
+                .execute()
+                .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_third_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ =
+            UpdateWhiteboardThemeRequestV1::new(std::sync::Arc::new(cfg(server.uri())), "wb_123")
+                .theme("classic")
+                .execute()
+                .await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success"
+            })))
+            .mount(&server)
+            .await;
+        let _ =
+            UpdateWhiteboardThemeRequestV1::new(std::sync::Arc::new(cfg(server.uri())), "wb_123")
+                .theme("classic")
+                .execute()
+                .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_fourth_reachable {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[test]
+    fn unit54_theme_empty_success() {
+        let empty = UpdateWhiteboardThemeResponseV1::empty_success();
+        assert!(empty.is_some());
+    }
+
+    #[tokio::test]
+    async fn unit54_theme_missing_data_uses_empty_success() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success"
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let _ = UpdateWhiteboardThemeRequestV1::new(std::sync::Arc::new(config), "wb54")
+            .theme("classic")
+            .execute()
+            .await;
     }
 }

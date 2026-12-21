@@ -170,3 +170,64 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_forty_first_unit {
+    use super::*;
+    use std::sync::Arc;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_arc_config() -> Arc<Config> {
+        Arc::new(Config::builder().app_id("ci").app_secret("ci").build())
+    }
+
+    fn offline_arc_mock(base: String) -> Arc<Config> {
+        Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(base)
+                .enable_token_cache(false)
+                .build(),
+        )
+    }
+
+    #[tokio::test]
+    async fn offline_app_version_list_remaining() {
+        assert!(
+            ListApplicationVersionsRequest::new(offline_arc_config(), "cli_test_app")
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path(
+                "/open-apis/application/v6/applications/cli_test_app/app_versions",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "data": { "items": [] } }
+            })))
+            .mount(&server)
+            .await;
+
+        ListApplicationVersionsRequest::new(offline_arc_mock(server.uri()), "cli_test_app")
+            .lang("zh_cn")
+            .page_token("tok")
+            .order(1)
+            .user_id_type("open_id")
+            .execute()
+            .await
+            .expect("list");
+        ListApplicationVersionsRequest::new(offline_arc_mock(server.uri()), "cli_test_app")
+            .lang("en_us")
+            .page_token("tok2")
+            .order(0)
+            .user_id_type("user_id")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

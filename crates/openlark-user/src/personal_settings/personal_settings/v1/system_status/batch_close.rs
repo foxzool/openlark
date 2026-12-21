@@ -112,6 +112,20 @@ mod tests {
     /// 端到端：POST .../batch_close + body{user_list} → 响应解析。
     #[tokio::test]
     async fn test_batch_close_system_status_returns_data_on_success() {
+        assert!(BatchCloseSystemStatusResponse::empty_success().is_some());
+        let empty = BatchCloseSystemStatusRequest::new(
+            std::sync::Arc::new(
+                Config::builder()
+                    .app_id("ci_app_id")
+                    .app_secret("ci_app_secret")
+                    .build(),
+            ),
+            "ss_001",
+        )
+        .execute()
+        .await
+        .expect_err("empty user_list");
+        assert!(empty.to_string().contains("user_list"));
         let server = MockServer::start().await;
         Mock::given(method("POST"))
             .and(path(
@@ -158,5 +172,21 @@ mod tests {
         let sent: serde_json::Value = serde_json::from_slice(&received[0].body).unwrap();
         assert_eq!(sent["user_list"].as_array().unwrap().len(), 2);
         assert!(sent.get("user_ids").is_none());
+    }
+
+    #[tokio::test]
+    async fn unit63_over_limit_list_is_rejected() {
+        let config = std::sync::Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let err = BatchCloseSystemStatusRequest::new(config, "ss_001")
+            .user_list((0..51).map(|i| format!("ou_{i}")).collect())
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("user_list"), "{err}");
     }
 }

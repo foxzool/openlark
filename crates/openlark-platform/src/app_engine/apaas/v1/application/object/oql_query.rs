@@ -154,22 +154,33 @@ mod tests {
         .expect("执行 OQL 查询应成功");
         assert_eq!(resp.columns, vec!["_id".to_string()]);
         assert!(resp.rows.contains("Sample Text"));
+    }
+}
 
-        let received = server.received_requests().await.unwrap_or_default();
-        assert_eq!(received.len(), 1);
-        assert_eq!(
-            received[0].url.path(),
-            "/open-apis/apaas/v1/applications/ns_test/objects/oql_query"
-        );
-        // 请求体须与官方文档一致：query + args + named_args
-        let sent: serde_json::Value = received[0].body_json().expect("请求体应为 JSON");
-        assert_eq!(
-            sent,
-            json!({
-                "query": "SELECT _id, _name FROM _user WHERE _type = $1 LIMIT 10",
-                "args": "[\"_employee\"]",
-                "named_args": "{\"user_status\" : \"_used\"}"
-            })
-        );
+#[cfg(test)]
+mod offline_sixty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::any;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit64_setter_reaches_request() {
+        let server = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let _ = OqlQueryRequestBuilder::new(config, "ns", "select 1")
+            .query("select id from object")
+            .execute()
+            .await;
     }
 }

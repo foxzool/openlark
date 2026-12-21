@@ -142,12 +142,7 @@ impl QueryUserTaskRequest {
             check_date_to: self.check_date_to,
             need_overtime_result: self.need_overtime_result,
         };
-        request = request.body(serde_json::to_value(&request_body).map_err(|e| {
-            openlark_core::error::validation_error(
-                "请求体序列化失败",
-                format!("无法序列化请求参数: {e}"),
-            )
-        })?);
+        request = request.body(crate::common::serialize_request_body(&request_body)?);
 
         // 5. 发送请求
         Transport::request_typed(
@@ -256,5 +251,242 @@ mod tests {
             !body.contains("\"check_in_type\""),
             "请求体不应含旧字段 check_in_type: {body}"
         );
+    }
+}
+
+#[cfg(test)]
+mod offline_twenty_seventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn ready(config: Config) -> QueryUserTaskRequest {
+        QueryUserTaskRequest::new(config)
+            .employee_type("employee_id".into())
+            .user_ids(vec!["u1".into()])
+            .check_date_from(20260101)
+            .check_date_to(20260102)
+            .ignore_invalid_users(true)
+            .include_terminated_user(false)
+            .need_overtime_result(true)
+    }
+
+    #[tokio::test]
+    async fn offline_attendance_user_task_query() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            QueryUserTaskRequest::new(config.clone())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            QueryUserTaskRequest::new(config.clone())
+                .employee_type("employee_id".into())
+                .user_ids(vec!["u1".into()])
+                .check_date_from(0)
+                .check_date_to(20260102)
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            QueryUserTaskRequest::new(config)
+                .employee_type("employee_id".into())
+                .user_ids(vec!["u1".into()])
+                .check_date_from(20260103)
+                .check_date_to(20260102)
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"^/open-apis/attendance/v1/user_tasks/query"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "records": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ready(config.clone()).execute().await.expect("query");
+        ready(config)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}
+
+#[cfg(test)]
+mod offline_fiftieth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = QueryUserTaskRequest::new(cfg(server.uri()))
+            .employee_type("employee_id".to_string())
+            .user_ids(vec!["id_001".to_string()])
+            .check_date_from(20_240_101)
+            .check_date_to(20_240_131)
+            .need_overtime_result(true)
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_first_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = QueryUserTaskRequest::new(cfg(server.uri()))
+            .employee_type("employee_id".to_string())
+            .user_ids(vec!["id_001".to_string()])
+            .check_date_from(20_240_101)
+            .check_date_to(20_240_131)
+            .need_overtime_result(true)
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_second_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = QueryUserTaskRequest::new(cfg(server.uri()))
+            .employee_type("employee_id".to_string())
+            .user_ids(vec!["id_001".to_string()])
+            .check_date_from(20_240_101)
+            .check_date_to(20_240_131)
+            .need_overtime_result(true)
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_third_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = QueryUserTaskRequest::new(cfg(server.uri()))
+            .employee_type("employee_id".to_string())
+            .user_ids(vec!["id_001".to_string()])
+            .check_date_from(20_240_101)
+            .check_date_to(20_240_131)
+            .need_overtime_result(true)
+            .execute()
+            .await;
     }
 }

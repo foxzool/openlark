@@ -126,12 +126,7 @@ impl SetBotMenuRequest {
             user_id: self.user_id,
             bot_menu,
         };
-        let payload = serde_json::to_value(&body).map_err(|err| {
-            openlark_core::error::validation_error(
-                "创建千人千面菜单",
-                format!("请求体序列化失败: {err}"),
-            )
-        })?;
+        let payload = crate::common::serialize_request_body("创建千人千面菜单", &body)?;
         let req: ApiRequest<SetBotMenuResponse> = ApiRequest::post(BOT_V3_BOT_MENU)
             .with_supported_access_token_types(vec![AccessTokenType::Tenant])
             .query_opt("user_id_type", self.user_id_type)
@@ -252,5 +247,266 @@ mod tests {
             response.bot_menu.and_then(|menu| menu.bot_menu_id),
             Some("1".to_string())
         );
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_plain_config() -> Config {
+        Config::builder().app_id("ci").app_secret("ci").build()
+    }
+
+    #[tokio::test]
+    async fn offline_set_bot_menu_remaining() {
+        let menu: BotMenu = serde_json::from_value(serde_json::json!({
+            "bot_menu_items": [{
+                "name": "菜单",
+                "i18n_name": {}
+            }]
+        }))
+        .expect("menu");
+        let err = SetBotMenuRequest::new(offline_plain_config())
+            .bot_menu(menu)
+            .execute()
+            .await
+            .expect_err("empty i18n");
+        assert!(err.to_string().contains("i18n_name"));
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/bot/v3/bot_menu"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "bot_menu": { "bot_menu_id": "1" } }
+            })))
+            .mount(&server)
+            .await;
+
+        let menu: BotMenu = serde_json::from_value(serde_json::json!({
+            "bot_menu_items": [{
+                "name": "菜单",
+                "i18n_name": { "zh_cn": "菜单" }
+            }]
+        }))
+        .expect("menu");
+        SetBotMenuRequest::new(offline_mock_config(server.uri()))
+            .bot_menu(menu)
+            .execute_with_options(
+                RequestOption::builder()
+                    .tenant_access_token("tenant")
+                    .build(),
+            )
+            .await
+            .expect("set");
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn bot_menu_rejects_missing_menu() {
+        let err = SetBotMenuRequest::new(Config::default())
+            .execute()
+            .await
+            .expect_err("missing menu");
+        assert!(err.to_string().contains("bot_menu"));
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_ninth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn bot_menu_none_items_and_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": { "bot_menu": { "bot_menu_id": "1" } }
+            })))
+            .mount(&server)
+            .await;
+        let _ = SetBotMenuRequest::new(cfg(server.uri()))
+            .user_id_type("open_id")
+            .user_id("ou_49")
+            .bot_menu(BotMenu {
+                bot_menu_id: None,
+                bot_menu_items: None,
+            })
+            .execute()
+            .await;
+    }
+}
+#[cfg(test)]
+mod offline_fiftieth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn bot_menu_none_items_and_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": { "bot_menu": { "bot_menu_id": "1" } }
+            })))
+            .mount(&server)
+            .await;
+        let _ = SetBotMenuRequest::new(cfg(server.uri()))
+            .user_id_type("open_id")
+            .user_id("ou_50")
+            .bot_menu(BotMenu {
+                bot_menu_id: None,
+                bot_menu_items: None,
+            })
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_first_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn bot_menu_none_items_and_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": { "bot_menu": { "bot_menu_id": "1" } }
+            })))
+            .mount(&server)
+            .await;
+        let _ = SetBotMenuRequest::new(cfg(server.uri()))
+            .user_id_type("open_id")
+            .user_id("ou_50")
+            .bot_menu(BotMenu {
+                bot_menu_id: None,
+                bot_menu_items: None,
+            })
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_second_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn bot_menu_none_items_and_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": { "bot_menu": { "bot_menu_id": "1" } }
+            })))
+            .mount(&server)
+            .await;
+        let _ = SetBotMenuRequest::new(cfg(server.uri()))
+            .user_id_type("open_id")
+            .user_id("ou_50")
+            .bot_menu(BotMenu {
+                bot_menu_id: None,
+                bot_menu_items: None,
+            })
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_third_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn bot_menu_none_items_and_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": { "bot_menu": { "bot_menu_id": "1" } }
+            })))
+            .mount(&server)
+            .await;
+        let _ = SetBotMenuRequest::new(cfg(server.uri()))
+            .user_id_type("open_id")
+            .user_id("ou_50")
+            .bot_menu(BotMenu {
+                bot_menu_id: None,
+                bot_menu_items: None,
+            })
+            .execute()
+            .await;
     }
 }

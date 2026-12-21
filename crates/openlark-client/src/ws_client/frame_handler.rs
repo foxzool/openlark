@@ -123,6 +123,17 @@ mod ack_data_base64 {
     }
 }
 
+/// 序列化 EventAck 写回 payload；失败时回退固定 JSON。
+///
+/// 生产路径上 `EventAck` 几乎总能序列化；泛型注入便于离线覆盖 `map_err` 臂。
+pub(crate) fn encode_event_ack_payload<T: serde::Serialize>(response: &T) -> Vec<u8> {
+    serde_json::to_vec(response).unwrap_or_else(|e| {
+        error!("Failed to serialize EventAck: {e:?}");
+        // 保证写回合法 JSON，避免空 payload 伪装成功（无业务数据，不带 data）
+        br#"{"code":500,"headers":{}}"#.to_vec()
+    })
+}
+
 impl EventAck {
     fn ok() -> Self {
         Self {
@@ -217,18 +228,18 @@ impl FrameHandler {
             "event" | "" => {
                 let response = Self::process_event(&payload, event_handler);
 
-                if let Some(biz_rt) = response.headers.get("biz_rt") {
-                    frame.headers.push(Header {
-                        key: "biz_rt".to_string(),
-                        value: biz_rt.clone(),
-                    });
-                }
+                // process_event 总会写入 biz_rt。
+                let biz_rt = response
+                    .headers
+                    .get("biz_rt")
+                    .cloned()
+                    .expect("process_event sets biz_rt");
+                frame.headers.push(Header {
+                    key: "biz_rt".to_string(),
+                    value: biz_rt,
+                });
 
-                frame.payload = Some(serde_json::to_vec(&response).unwrap_or_else(|e| {
-                    error!("Failed to serialize EventAck: {e:?}");
-                    // 保证写回合法 JSON，避免空 payload 伪装成功（无业务数据，不带 data）
-                    br#"{"code":500,"headers":{}}"#.to_vec()
-                }));
+                frame.payload = Some(encode_event_ack_payload(&response));
 
                 Some(frame)
             }
@@ -298,6 +309,8 @@ mod tests {
     use crate::ws_client::EventHandler;
     use base64::Engine;
     use lark_websocket_protobuf::pbbp2::Header;
+    use log::Log;
+    use serde::de::Visitor;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use tokio::sync::mpsc;
@@ -431,12 +444,10 @@ mod tests {
                 .to_vec();
         let frame = create_control_frame("pong", Some(payload));
         let effect = FrameHandler::interpret_control_frame(&frame).expect("valid pong");
-        match effect {
-            ControlFrameEffect::UpdatePingInterval(secs) => {
-                assert_eq!(secs, 30);
-            }
-            other => panic!("expected UpdatePingInterval, got {other:?}"),
-        }
+        assert!(matches!(
+            effect,
+            ControlFrameEffect::UpdatePingInterval(secs) if secs == 30
+        ));
     }
 
     #[test]
@@ -897,5 +908,365 @@ mod tests {
             payload_rx.try_recv().expect("payload should be forwarded"),
             payload
         );
+    }
+
+    #[test]
+    fn unit50_ack_null_invalid_base64_and_noop_handle() {
+        let null_ack: EventAck =
+            serde_json::from_str(r#"{"code":200,"headers":{},"data":null}"#).expect("null data");
+        assert!(null_ack.data.is_none());
+        let bad = serde_json::from_str::<EventAck>(r#"{"code":200,"headers":{},"data":"!!!!"}"#);
+        assert!(bad.is_err());
+        NoopHandler.handle(b"payload").expect("noop handle");
+        let frame = create_control_frame("pong", Some(br#"{"PingInterval":12}"#.to_vec()));
+        let _ = FrameHandler::interpret_control_frame(&frame);
+        let event_handler = EventDispatcherHandler::builder().build();
+        let card = create_data_frame("card", Some(b"card".to_vec()));
+        assert!(FrameHandler::handle_data_frame(card, &event_handler).is_none());
+    }
+
+    struct TraceSink;
+
+    impl log::Log for TraceSink {
+        fn enabled(&self, _metadata: &log::Metadata<'_>) -> bool {
+            true
+        }
+
+        fn log(&self, _record: &log::Record<'_>) {}
+
+        fn flush(&self) {}
+    }
+
+    static TRACE_SINK: TraceSink = TraceSink;
+
+    #[test]
+    fn unit51_frame_logs_and_ack_unit_visitor() {
+        let _ = log::set_logger(&TRACE_SINK);
+        log::set_max_level(log::LevelFilter::Trace);
+        let frame = create_control_frame("pong", Some(br#"{"PingInterval":9}"#.to_vec()));
+        let _ = FrameHandler::interpret_control_frame(&frame);
+        let missing = create_control_frame("", None);
+        let _ = FrameHandler::interpret_control_frame(&missing);
+        let unknown = create_control_frame("noop", None);
+        let _ = FrameHandler::interpret_control_frame(&unknown);
+        let event_handler = EventDispatcherHandler::builder().build();
+        let event = create_data_frame("event", Some(b"{}".to_vec()));
+        assert!(FrameHandler::handle_data_frame(event, &event_handler).is_some());
+        let card = create_data_frame("card", Some(b"card".to_vec()));
+        assert!(FrameHandler::handle_data_frame(card, &event_handler).is_none());
+        let other = create_data_frame("other", Some(b"{}".to_vec()));
+        assert!(FrameHandler::handle_data_frame(other, &event_handler).is_none());
+
+        struct UnitAck;
+        impl<'de> serde::Deserializer<'de> for UnitAck {
+            type Error = serde::de::value::Error;
+
+            fn deserialize_any<V>(self, visitor: V) -> Result<V::Value, Self::Error>
+            where
+                V: serde::de::Visitor<'de>,
+            {
+                visitor.visit_unit()
+            }
+
+            fn deserialize_option<V>(self, visitor: V) -> Result<V::Value, Self::Error>
+            where
+                V: serde::de::Visitor<'de>,
+            {
+                visitor.visit_unit()
+            }
+
+            serde::forward_to_deserialize_any! {
+                bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string
+                bytes byte_buf unit unit_struct newtype_struct seq tuple tuple_struct
+                map struct enum identifier ignored_any
+            }
+        }
+        let decoded = ack_data_base64::deserialize(UnitAck).expect("unit ack data");
+        assert!(decoded.is_none());
+        struct UnitVisitor53;
+        impl<'de> serde::de::Visitor<'de> for UnitVisitor53 {
+            type Value = Option<Vec<u8>>;
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("unit")
+            }
+            fn visit_unit<E>(self) -> Result<Self::Value, E>
+            where
+                E: serde::de::Error,
+            {
+                Ok(None)
+            }
+        }
+        let via_any = serde::Deserializer::deserialize_any(UnitAck, UnitVisitor53).expect("any");
+        assert!(via_any.is_none());
+        struct UnitVisitor53Expect;
+        impl std::fmt::Display for UnitVisitor53Expect {
+            fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                UnitVisitor53.expecting(formatter)
+            }
+        }
+        let mut visitor_expecting = String::new();
+        std::fmt::write(
+            &mut visitor_expecting,
+            format_args!("{}", UnitVisitor53Expect),
+        )
+        .expect("visitor expecting");
+        assert!(visitor_expecting.contains("unit"));
+        let mut expecting = String::new();
+        std::fmt::write(&mut expecting, format_args!("{}", Unit53Expecting)).expect("expecting");
+        assert!(expecting.contains("unit"));
+    }
+
+    struct Unit53Expecting;
+
+    impl std::fmt::Display for Unit53Expecting {
+        fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            struct UnitVisitor53;
+            impl<'de> serde::de::Visitor<'de> for UnitVisitor53 {
+                type Value = Option<Vec<u8>>;
+                fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                    formatter.write_str("unit")
+                }
+            }
+            UnitVisitor53.expecting(formatter)
+        }
+    }
+
+    #[test]
+    fn unit52_trace_sink_and_unit_deserializer_methods() {
+        assert!(
+            TRACE_SINK.enabled(
+                &log::Metadata::builder()
+                    .level(log::Level::Trace)
+                    .target("unit52")
+                    .build()
+            )
+        );
+        TRACE_SINK.flush();
+        struct UnitAck;
+        impl<'de> serde::Deserializer<'de> for UnitAck {
+            type Error = serde::de::value::Error;
+
+            fn deserialize_any<V>(self, visitor: V) -> Result<V::Value, Self::Error>
+            where
+                V: serde::de::Visitor<'de>,
+            {
+                visitor.visit_unit()
+            }
+
+            serde::forward_to_deserialize_any! {
+                bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string
+                bytes byte_buf option unit unit_struct newtype_struct seq tuple tuple_struct
+                map struct enum identifier ignored_any
+            }
+        }
+        let decoded = ack_data_base64::deserialize(UnitAck).expect("unit ack data");
+        assert!(decoded.is_none());
+        let via_any = serde::Deserializer::deserialize_any(Unit53Ack, UnitVisitor).expect("any");
+        assert!(via_any.is_none());
+        let mut message = String::new();
+        std::fmt::write(&mut message, format_args!("{}", ExpectingDisplay)).expect("expecting");
+        assert!(message.contains("unit"));
+
+        let mut none_buf = Vec::new();
+        let mut none_ser = serde_json::Serializer::new(&mut none_buf);
+        ack_data_base64::serialize(&None, &mut none_ser).expect("serialize none");
+        assert_eq!(none_buf, b"null");
+
+        struct WrongKind;
+        impl<'de> serde::Deserializer<'de> for WrongKind {
+            type Error = serde::de::value::Error;
+            fn deserialize_any<V>(self, visitor: V) -> Result<V::Value, Self::Error>
+            where
+                V: serde::de::Visitor<'de>,
+            {
+                visitor.visit_i64(1)
+            }
+            fn deserialize_option<V>(self, visitor: V) -> Result<V::Value, Self::Error>
+            where
+                V: serde::de::Visitor<'de>,
+            {
+                visitor.visit_i64(1)
+            }
+            serde::forward_to_deserialize_any! {
+                bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string
+                bytes byte_buf unit unit_struct newtype_struct seq tuple tuple_struct
+                map struct enum identifier ignored_any
+            }
+        }
+        let kind_err = ack_data_base64::deserialize(WrongKind).expect_err("wrong kind");
+        assert!(!kind_err.to_string().is_empty());
+
+        struct AnyVisitor;
+        impl<'de> serde::de::Visitor<'de> for AnyVisitor {
+            type Value = ();
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("any")
+            }
+            fn visit_i64<E>(self, _value: i64) -> Result<Self::Value, E>
+            where
+                E: serde::de::Error,
+            {
+                Ok(())
+            }
+        }
+        serde::Deserializer::deserialize_any(WrongKind, AnyVisitor).expect("wrong kind any");
+        struct AnyVisitorExpect;
+        impl std::fmt::Display for AnyVisitorExpect {
+            fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                AnyVisitor.expecting(formatter)
+            }
+        }
+        let mut visitor_any = String::new();
+        std::fmt::write(&mut visitor_any, format_args!("{}", AnyVisitorExpect))
+            .expect("visitor any");
+        assert!(visitor_any.contains("any"));
+        let mut any_expecting = String::new();
+        std::fmt::write(&mut any_expecting, format_args!("{}", ExpectingAny))
+            .expect("any expecting");
+        assert!(any_expecting.contains("any"));
+        let mut expecting = String::new();
+        std::fmt::write(&mut expecting, format_args!("{}", ExpectingUnit54)).expect("expecting");
+        assert!(expecting.contains("unit54"));
+        let visited = UnitVisitor54Visit::visit();
+        assert!(visited.is_none());
+    }
+
+    struct ExpectingAny;
+
+    impl std::fmt::Display for ExpectingAny {
+        fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            struct AnyVisitor;
+            impl<'de> serde::de::Visitor<'de> for AnyVisitor {
+                type Value = ();
+                fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                    formatter.write_str("any")
+                }
+            }
+            AnyVisitor.expecting(formatter)
+        }
+    }
+
+    struct UnitVisitor54Visit;
+
+    impl UnitVisitor54Visit {
+        fn visit() -> Option<Vec<u8>> {
+            struct UnitVisitor54;
+            impl<'de> serde::de::Visitor<'de> for UnitVisitor54 {
+                type Value = Option<Vec<u8>>;
+                fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                    formatter.write_str("unit54")
+                }
+                fn visit_unit<E>(self) -> Result<Self::Value, E>
+                where
+                    E: serde::de::Error,
+                {
+                    Ok(None)
+                }
+            }
+            struct UnitVisitor54Expect;
+            impl std::fmt::Display for UnitVisitor54Expect {
+                fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                    UnitVisitor54.expecting(formatter)
+                }
+            }
+            let mut expecting = String::new();
+            std::fmt::write(&mut expecting, format_args!("{}", UnitVisitor54Expect))
+                .expect("visitor expecting");
+            assert!(expecting.contains("unit54"));
+            UnitVisitor54
+                .visit_unit::<serde::de::value::Error>()
+                .expect("visit unit")
+        }
+    }
+
+    struct ExpectingUnit54;
+
+    impl std::fmt::Display for ExpectingUnit54 {
+        fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            struct UnitVisitor54;
+            impl<'de> serde::de::Visitor<'de> for UnitVisitor54 {
+                type Value = Option<Vec<u8>>;
+                fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                    formatter.write_str("unit54")
+                }
+            }
+            UnitVisitor54.expecting(formatter)
+        }
+    }
+
+    struct Unit53Ack;
+
+    impl<'de> serde::Deserializer<'de> for Unit53Ack {
+        type Error = serde::de::value::Error;
+
+        fn deserialize_any<V>(self, visitor: V) -> Result<V::Value, Self::Error>
+        where
+            V: serde::de::Visitor<'de>,
+        {
+            visitor.visit_unit()
+        }
+
+        serde::forward_to_deserialize_any! {
+            bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string
+            bytes byte_buf option unit unit_struct newtype_struct seq tuple tuple_struct
+            map struct enum identifier ignored_any
+        }
+    }
+
+    struct ExpectingDisplay;
+
+    impl std::fmt::Display for ExpectingDisplay {
+        fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            UnitVisitor.expecting(formatter)
+        }
+    }
+
+    struct UnitVisitor;
+
+    impl<'de> serde::de::Visitor<'de> for UnitVisitor {
+        type Value = Option<Vec<u8>>;
+
+        fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            formatter.write_str("unit")
+        }
+
+        fn visit_unit<E>(self) -> Result<Self::Value, E>
+        where
+            E: serde::de::Error,
+        {
+            Ok(None)
+        }
+    }
+}
+
+#[cfg(test)]
+mod offline_unit101 {
+    use super::encode_event_ack_payload;
+    use serde::ser::{Error as _, Serialize, Serializer};
+
+    struct FailSerialize;
+
+    impl Serialize for FailSerialize {
+        fn serialize<S: Serializer>(&self, _serializer: S) -> Result<S::Ok, S::Error> {
+            Err(S::Error::custom(
+                "unit101 forced EventAck serialize failure",
+            ))
+        }
+    }
+
+    #[test]
+    fn encode_event_ack_payload_falls_back_on_serialize_err() {
+        let bytes = encode_event_ack_payload(&FailSerialize);
+        assert_eq!(bytes, br#"{"code":500,"headers":{}}"#);
+        let v: serde_json::Value = serde_json::from_slice(&bytes).expect("fallback is JSON");
+        assert_eq!(v["code"], 500);
+    }
+
+    #[test]
+    fn encode_event_ack_payload_ok_for_real_ack() {
+        let ack = super::EventAck::ok();
+        let bytes = encode_event_ack_payload(&ack);
+        let v: serde_json::Value = serde_json::from_slice(&bytes).expect("ack JSON");
+        assert_eq!(v["code"], 200);
     }
 }

@@ -216,3 +216,44 @@ mod tests {
         assert!(result.is_err());
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_third_reachable {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit53_reachable_setters_and_execute() {
+        let server = MockServer::start().await;
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(&server)
+                .await;
+        }
+        let err = ListRequest::new(cfg(server.uri()))
+            .page_size(0)
+            .execute()
+            .await
+            .expect_err("page size");
+        assert!(err.to_string().contains("page_size") || err.to_string().contains("分页"));
+        let _ = ListRequest::new(cfg(server.uri()))
+            .page_size(10)
+            .page_token("tok53".to_string())
+            .execute()
+            .await;
+    }
+}

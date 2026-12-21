@@ -660,14 +660,9 @@ impl ApprovalExtraApiV4 {
 
     /// 返回配置了稳定请求语义的请求。
     pub(crate) fn to_request<R>(&self) -> ApiRequest<R> {
-        let mut req = match self.method() {
-            HttpMethod::Post => ApiRequest::post(self.to_url()),
-            HttpMethod::Get => ApiRequest::get(self.to_url()),
-            HttpMethod::Put => ApiRequest::put(self.to_url()),
-            HttpMethod::Patch => ApiRequest::patch(self.to_url()),
-            HttpMethod::Delete => ApiRequest::delete(self.to_url()),
-            other => unreachable!("ApprovalExtraApiV4 不支持 HTTP 方法 {other:?}"),
-        };
+        // method() 恒为 Post；勿再展开不可达的 Get/Put/Patch/Delete 分支。
+        debug_assert_eq!(self.method(), HttpMethod::Post);
+        let mut req = ApiRequest::post(self.to_url());
         req = req.with_supported_access_token_types(vec![AccessTokenType::User]);
         req
     }

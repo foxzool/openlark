@@ -148,3 +148,60 @@ pub struct ExchangeBindingInfo {
     /// 绑定状态
     pub status: String,
 }
+
+#[cfg(test)]
+mod offline_next_unit {
+    use super::*;
+    use openlark_core::api::{ApiResponseTrait, ResponseFormat};
+
+    #[test]
+    fn offline_model_round_trip() {
+        let created: CreateCalendarResponse =
+            serde_json::from_str(r#"{"calendar_id":"cal"}"#).unwrap();
+        assert_eq!(created.calendar_id, "cal");
+        assert_eq!(CreateCalendarResponse::data_format(), ResponseFormat::Data);
+        let list: ListCalendarResponse = serde_json::from_value(serde_json::json!({
+            "calendars": [{"calendar_id":"cal","name":"日历","calendar_type":"primary","description":"说明"}],
+            "has_more": false,
+            "page_token": null
+        })).unwrap();
+        assert_eq!(list.calendars[0].name, "日历");
+        assert_eq!(ListCalendarResponse::data_format(), ResponseFormat::Data);
+        let _: DeleteCalendarResponse = serde_json::from_str("{}").unwrap();
+        assert_eq!(DeleteCalendarResponse::data_format(), ResponseFormat::Data);
+        let busy: ListFreebusyResponse = serde_json::from_value(serde_json::json!({
+            "data": [{"user_id":"u","time_ranges":[{"start":"1","end":"2"}]}]
+        }))
+        .unwrap();
+        assert_eq!(busy.data[0].time_ranges[0].end, "2");
+        assert_eq!(ListFreebusyResponse::data_format(), ResponseFormat::Data);
+        let batch: BatchGetFreebusyResponse =
+            serde_json::from_value(serde_json::json!({"data":[]})).unwrap();
+        assert!(batch.data.is_empty());
+        assert_eq!(
+            BatchGetFreebusyResponse::data_format(),
+            ResponseFormat::Data
+        );
+        let bind: CreateExchangeBindingResponse =
+            serde_json::from_str(r#"{"binding_id":"b"}"#).unwrap();
+        assert_eq!(bind.binding_id, "b");
+        assert_eq!(
+            CreateExchangeBindingResponse::data_format(),
+            ResponseFormat::Data
+        );
+        let _: DeleteExchangeBindingResponse = serde_json::from_str("{}").unwrap();
+        assert_eq!(
+            DeleteExchangeBindingResponse::data_format(),
+            ResponseFormat::Data
+        );
+        let got: GetExchangeBindingResponse = serde_json::from_value(serde_json::json!({
+            "binding": {"binding_id":"b","email":"a@example.com","status":"active"}
+        }))
+        .unwrap();
+        assert_eq!(got.binding.email, "a@example.com");
+        assert_eq!(
+            GetExchangeBindingResponse::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

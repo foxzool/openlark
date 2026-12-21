@@ -160,3 +160,40 @@ mod tests {
         assert_eq!(request.uuid, None);
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_second_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_chat_create() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"^/open-apis/im/v1/chats"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "chat_id": "oc1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let body = serde_json::json!({"name": "群", "user_id_list": ["ou1"]});
+        CreateChatRequest::new(config.clone())
+            .user_id_type(UserIdType::OpenId)
+            .set_bot_manager(true)
+            .uuid("u1")
+            .execute(body.clone())
+            .await
+            .expect("create");
+        CreateChatRequest::new(config)
+            .execute_with_options(body, openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

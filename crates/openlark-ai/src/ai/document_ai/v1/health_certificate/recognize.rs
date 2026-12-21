@@ -291,3 +291,73 @@ mod tests {
         assert_eq!(value, Some("张三"));
     }
 }
+
+#[cfg(test)]
+mod offline_tenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn body() -> HealthCertificateRecognizeBody {
+        HealthCertificateRecognizeBody {
+            file: b"file content".to_vec(),
+            file_name: Some("file.jpg".into()),
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_health_certificate_recognize_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(DOCUMENT_AI_HEALTH_CERTIFICATE_RECOGNIZE))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        HealthCertificateRecognizeRequest::new(config.clone())
+            .execute(body())
+            .await
+            .expect("execute");
+        HealthCertificateRecognizeRequest::new(config.clone())
+            .execute_with_options(body(), RequestOption::default())
+            .await
+            .expect("options");
+        HealthCertificateRecognizeRequestBuilder::new(config.clone())
+            .file(b"file content".to_vec())
+            .file_name("file.jpg")
+            .execute()
+            .await
+            .expect("builder");
+        HealthCertificateRecognizeRequestBuilder::new(config.clone())
+            .file(b"file content".to_vec())
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("builder options");
+        health_certificate_recognize(&config, body())
+            .await
+            .expect("helper");
+        health_certificate_recognize_with_options(&config, body(), RequestOption::default())
+            .await
+            .expect("helper options");
+        assert!(
+            HealthCertificateRecognizeRequest::new(config)
+                .execute(HealthCertificateRecognizeBody {
+                    file: Vec::new(),
+                    file_name: None,
+                })
+                .await
+                .is_err()
+        );
+        assert_eq!(
+            DOCUMENT_AI_HEALTH_CERTIFICATE_RECOGNIZE,
+            "/open-apis/document_ai/v1/health_certificate/recognize"
+        );
+    }
+}

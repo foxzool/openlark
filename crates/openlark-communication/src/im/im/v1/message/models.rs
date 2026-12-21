@@ -92,3 +92,18 @@ impl SortType {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn message_id_and_sort_literals() {
+        assert_eq!(ReceiveIdType::OpenId.as_str(), "open_id");
+        assert_eq!(ReceiveIdType::UnionId.as_str(), "union_id");
+        assert_eq!(UserIdType::OpenId.as_str(), "open_id");
+        assert_eq!(UserIdType::UnionId.as_str(), "union_id");
+        assert_eq!(SortType::ByCreateTimeAsc.as_str(), "ByCreateTimeAsc");
+        assert_eq!(SortType::ByCreateTimeDesc.as_str(), "ByCreateTimeDesc");
+    }
+}

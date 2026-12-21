@@ -191,3 +191,90 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_remove_dependencies_execute_and_validation() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        assert!(
+            RemoveDependenciesRequest::new(config.clone(), "  ")
+                .remove_dependency("dep")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            RemoveDependenciesRequest::new(config, "task_123")
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/task/v2/tasks/task_123/remove_dependencies",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "task_guid": "task_123", "removed_dependencies": ["dep"] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        RemoveDependenciesRequest::new(config.clone(), "task_123")
+            .remove_dependency("dep")
+            .execute()
+            .await
+            .expect("remove");
+        RemoveDependenciesRequest::new(config, "task_123")
+            .dependencies(vec![TaskDependencyInput {
+                task_guid: "dep".into(),
+            }])
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("remove options");
+        assert_eq!(
+            RemoveDependenciesResponse::data_format(),
+            ResponseFormat::Data
+        );
+    }
+
+    #[tokio::test]
+    async fn unit63_over_limit_list_is_rejected() {
+        let config = std::sync::Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let deps = (0..51)
+            .map(|i| TaskDependencyInput {
+                task_guid: format!("dep{i}"),
+            })
+            .collect();
+        let err = RemoveDependenciesRequest::new(config, "task_123")
+            .dependencies(deps)
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("依赖列表"), "{err}");
+    }
+}

@@ -221,9 +221,10 @@ impl EventDispatcherHandler {
                     .handle(payload)
                     .map_err(|err| format!("处理回调事件 {event_type} 失败: {err}"))?;
                 return match value {
-                    Some(v) => serde_json::to_vec(&v)
-                        .map(Some)
-                        .map_err(|e| format!("序列化回调响应失败: {e}")),
+                    // serde_json::Value 序列化不会失败；保留 expect 而非不可达 map_err。
+                    Some(v) => Ok(Some(
+                        serde_json::to_vec(&v).expect("callback Value serialize"),
+                    )),
                     None => Ok(None),
                 };
             }
@@ -268,5 +269,111 @@ mod tests {
                 br#"{"header":{"event_type":"test.event"},"unknown":[{},{},{}]}"#,
             )
             .expect("dispatch");
+    }
+
+    #[test]
+    #[should_panic(expected = "分发器不应预先物化完整 JSON 树")]
+    fn direct_handler_from_value_panics() {
+        let _ = DirectHandler.handle_from_value(&serde_json::json!({}), b"{}");
+    }
+}
+
+#[cfg(test)]
+mod offline_twenty_seventh_unit {
+    use super::*;
+
+    struct Noop;
+    impl EventHandler for Noop {
+        fn handle(&self, _payload: &[u8]) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+            Ok(())
+        }
+    }
+
+    struct NoopCallback;
+    impl CallbackEventHandler for NoopCallback {
+        fn handle(
+            &self,
+            _payload: &[u8],
+        ) -> Result<Option<serde_json::Value>, Box<dyn std::error::Error + Send + Sync>> {
+            Ok(None)
+        }
+    }
+
+    #[test]
+    fn offline_dispatcher_debug_empty_keys_and_default_handlers() {
+        assert!(
+            EventDispatcherHandler::builder()
+                .register_raw("  ", Noop)
+                .is_err()
+        );
+        assert!(
+            EventDispatcherHandler::builder()
+                .register_callback("", NoopCallback)
+                .is_err()
+        );
+        let handler = EventDispatcherHandler::builder()
+            .register_raw("im.message.receive_v1", Noop)
+            .expect("raw")
+            .register_callback("card.action.trigger", NoopCallback)
+            .expect("callback")
+            .build();
+        let debug = format!("{handler:?}");
+        assert!(debug.contains("EventDispatcherHandler"));
+        let payload = br#"{"header":{"event_type":"im.message.receive_v1"}}"#;
+        Noop.handle_from_value(&serde_json::json!({}), payload)
+            .expect("raw default");
+        NoopCallback
+            .handle_from_value(&serde_json::json!({}), payload)
+            .expect("callback default");
+    }
+
+    #[test]
+    fn unit69_duplicate_processor_registration_is_rejected() {
+        let raw = EventDispatcherHandler::builder()
+            .register_raw("unit69.raw", Noop)
+            .expect("raw");
+        let raw_err = raw
+            .register_raw("unit69.raw", Noop)
+            .expect_err("duplicate raw");
+        assert!(raw_err.contains("already registered"), "{raw_err}");
+
+        let callback = EventDispatcherHandler::builder()
+            .register_callback("unit69.callback", NoopCallback)
+            .expect("callback");
+        let callback_err = callback
+            .register_callback("unit69.callback", NoopCallback)
+            .expect_err("duplicate callback");
+        assert!(
+            callback_err.contains("already registered"),
+            "{callback_err}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::{EventHandler, EventHandlerResult};
+
+    struct PanicHandler;
+
+    impl EventHandler for PanicHandler {
+        fn handle(&self, _payload: &[u8]) -> EventHandlerResult {
+            Ok(())
+        }
+
+        fn handle_from_value(
+            &self,
+            _value: &serde_json::Value,
+            _payload: &[u8],
+        ) -> EventHandlerResult {
+            panic!("分发器不应预先物化完整 JSON 树");
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "分发器不应预先物化完整 JSON 树")]
+    fn handle_from_value_panics_when_called() {
+        PanicHandler.handle(b"{}").expect("handle");
+        let _ = PanicHandler.handle_from_value(&serde_json::json!({}), b"{}");
     }
 }

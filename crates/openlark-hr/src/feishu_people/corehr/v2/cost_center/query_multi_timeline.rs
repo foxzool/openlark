@@ -47,3 +47,48 @@ mod tests {
         let _request = CostCenterQueryMultiTimelineRequest::new(config);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_first_unit {
+    use super::*;
+    use std::sync::Arc;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_arc_mock(base: String) -> Arc<Config> {
+        Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(base)
+                .enable_token_cache(false)
+                .build(),
+        )
+    }
+
+    #[tokio::test]
+    async fn offline_cost_center_multi_timeline() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/corehr/v2/cost_centers/query_multi_timeline",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "ok": true }
+            })))
+            .mount(&server)
+            .await;
+
+        CostCenterQueryMultiTimelineRequest::new(offline_arc_mock(server.uri()))
+            .execute(serde_json::json!({ "cost_center_ids": ["c1"] }))
+            .await
+            .expect("query");
+        CostCenterQueryMultiTimelineRequest::new(offline_arc_mock(server.uri()))
+            .execute_with_options(
+                serde_json::json!({ "cost_center_ids": ["c1"] }),
+                RequestOption::default(),
+            )
+            .await
+            .expect("options");
+    }
+}

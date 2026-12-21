@@ -99,6 +99,7 @@ mod tests {
         let config = create_test_config();
         let task_v2 = TaskV2::new(config);
         let _task = task_v2.task();
+        let _task_v2_resource = task_v2.task_v2();
     }
 
     #[test]

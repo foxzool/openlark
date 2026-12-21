@@ -220,3 +220,42 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod unit84_note_get_without_user_id_type {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit84_note_get_without_user_id_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/vc/v1/notes/note084"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "note": { "creator_id": "ou_084", "note_display_type": 1 } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let resp = NoteGetRequest::new(config)
+            .note_id("note084")
+            .execute()
+            .await
+            .expect("note get without user_id_type");
+        assert_eq!(resp.note.creator_id.as_deref(), Some("ou_084"));
+        assert_eq!(resp.note.note_display_type, Some(1));
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("user_id_type="), "{query}");
+    }
+}

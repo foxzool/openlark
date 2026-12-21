@@ -381,3 +381,56 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_ninth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_location_query_multi_timeline() {
+        let config = Arc::new(Config::builder().app_id("ci").app_secret("ci").build());
+        assert!(
+            QueryMultiTimelineRequest::new(config)
+                .location_ids((0..11).map(|i| i.to_string()).collect())
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v2/locations/query_multi_timeline"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        QueryMultiTimelineRequest::new(config.clone())
+            .body(QueryMultiTimelineBody {
+                location_ids: vec!["loc1".to_string()],
+                start_date: Some("2020-01-01".to_string()),
+                end_date: Some("2020-12-31".to_string()),
+                fields: Some(vec!["code".to_string()]),
+            })
+            .execute()
+            .await
+            .expect("query");
+        QueryMultiTimelineRequest::new(config)
+            .location_ids(vec!["loc1".to_string()])
+            .start_date("2020-01-01")
+            .end_date("2020-12-31")
+            .fields(vec!["code".to_string()])
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

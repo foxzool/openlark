@@ -274,3 +274,123 @@ mod tests {
         assert!(req.rich_text.is_none());
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_second_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn term(key: &str) -> Term {
+        Term {
+            key: key.into(),
+            display_status: crate::baike::baike::v1::models::DisplayStatus {
+                allow_highlight: true,
+                allow_search: true,
+            },
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_baike_draft_create() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            CreateDraftRequest::new(
+                config.clone(),
+                CreateDraftReq {
+                    main_keys: vec![term(" ")],
+                    description: Some("释义".into()),
+                    ..Default::default()
+                }
+            )
+            .execute()
+            .await
+            .is_err()
+        );
+        assert!(
+            CreateDraftRequest::new(
+                config.clone(),
+                CreateDraftReq {
+                    main_keys: vec![term("词条")],
+                    aliases: Some(vec![term(" ")]),
+                    description: Some("释义".into()),
+                    ..Default::default()
+                }
+            )
+            .execute()
+            .await
+            .is_err()
+        );
+        assert!(
+            CreateDraftRequest::new(
+                config,
+                CreateDraftReq {
+                    main_keys: vec![term("词条")],
+                    ..Default::default()
+                }
+            )
+            .execute()
+            .await
+            .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"^/open-apis/baike/v1/drafts"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let req = CreateDraftReq {
+            main_keys: vec![term("词条")],
+            description: Some("释义".into()),
+            ..Default::default()
+        };
+        CreateDraftRequest::new(config.clone(), req.clone())
+            .user_id_type(UserIdType::OpenId)
+            .execute()
+            .await
+            .expect("create");
+        CreateDraftRequest::new(config, req)
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+
+    #[tokio::test]
+    async fn unit88_create_draft_with_non_empty_alias() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"^/open-apis/baike/v1/drafts"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "draft": null }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let response = CreateDraftRequest::new(
+            config,
+            CreateDraftReq {
+                main_keys: vec![term("词条")],
+                aliases: Some(vec![term("别名")]),
+                description: Some("释义".into()),
+                ..Default::default()
+            },
+        )
+        .execute()
+        .await
+        .expect("create draft with alias");
+        assert!(response.draft.is_none());
+    }
+}

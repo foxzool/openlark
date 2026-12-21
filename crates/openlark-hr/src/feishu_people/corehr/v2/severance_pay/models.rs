@@ -343,3 +343,58 @@ pub(crate) fn require_enum(value: &EnumValue) -> SDKResult<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+
+    #[test]
+    fn offline_severance_model_validation() {
+        assert!(take_bounded_text(Some("abcdef".into()), 3, "过长").is_err());
+        assert!(optional_text(&Some("   ".into()), 8, "空白").is_err());
+        assert!(optional_text(&Some("abcdef".into()), 3, "过长").is_err());
+        assert!(
+            require_object_fields(&[ObjectFieldData {
+                field_name: None,
+                value: Some("v".into()),
+            }])
+            .is_err()
+        );
+        assert!(
+            require_object_fields(&[ObjectFieldData {
+                field_name: Some("name".into()),
+                value: None,
+            }])
+            .is_err()
+        );
+        assert!(require_enum(&EnumValue::default()).is_err());
+        assert!(
+            require_enum(&EnumValue {
+                enum_name: Some("kind".into()),
+                display: Some(vec![LangText {
+                    lang: None,
+                    value: Some("名".into()),
+                }]),
+            })
+            .is_err()
+        );
+        assert!(
+            require_enum(&EnumValue {
+                enum_name: Some("kind".into()),
+                display: Some(vec![LangText {
+                    lang: Some("zh-CN".into()),
+                    value: None,
+                }]),
+            })
+            .is_err()
+        );
+        require_enum(&EnumValue {
+            enum_name: Some("kind".into()),
+            display: Some(vec![LangText {
+                lang: Some("zh-CN".into()),
+                value: Some("名".into()),
+            }]),
+        })
+        .expect("enum");
+    }
+}

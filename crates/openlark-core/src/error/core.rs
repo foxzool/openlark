@@ -1546,18 +1546,18 @@ mod tests {
         let err = timeout_error(Duration::from_secs(30), Some("old_op".to_string()))
             .with_operation("new_op", "client");
 
-        match err {
+        assert!(matches!(
+            &err,
             CoreError::Timeout {
-                operation, ref ctx, ..
-            } => {
-                assert_eq!(operation.as_deref(), Some("new_op"));
-                assert_eq!(ctx.operation(), Some("new_op"));
-                assert_eq!(ctx.component(), Some("client"));
-                assert_eq!(ctx.get_context("operation"), Some("new_op"));
-                assert_eq!(ctx.get_context("component"), Some("client"));
-            }
-            other => panic!("expected timeout error, got {:?}", other.error_type()),
-        }
+                operation,
+                ctx,
+                ..
+            } if operation.as_deref() == Some("new_op")
+                && ctx.operation() == Some("new_op")
+                && ctx.component() == Some("client")
+                && ctx.get_context("operation") == Some("new_op")
+                && ctx.get_context("component") == Some("client")
+        ));
     }
 
     #[test]
@@ -1613,5 +1613,238 @@ mod tests {
         let bad = api_error(400, "/api", "bad request", None::<String>);
         assert!(!bad.is_retryable());
         assert!(bad.retry_delay(0).is_none());
+    }
+
+    #[test]
+    fn error_builder_covers_every_kind_and_optional_field() {
+        let source = std::io::Error::other("builder-source");
+        let network = CoreError::network_builder()
+            .message("net")
+            .source(source)
+            .policy(RetryPolicy::default())
+            .request_id("req-n")
+            .operation("op")
+            .component("core")
+            .user_message("网络异常")
+            .context("k", "v")
+            .build();
+        assert!(matches!(network, CoreError::Network(_)));
+        assert_eq!(
+            ErrorTrait::user_message(&network),
+            Some("网络连接异常，请稍后重试")
+        );
+        assert_eq!(ErrorTrait::error_type(&network), ErrorType::Network);
+
+        let auth = CoreError::authentication_builder()
+            .message("auth")
+            .code(ErrorCode::AuthenticationFailed)
+            .build();
+        assert_eq!(auth.code(), ErrorCode::AuthenticationFailed);
+
+        let api = CoreError::api_builder()
+            .message("api")
+            .raw_code(404)
+            .endpoint("/v1")
+            .code(ErrorCode::NotFound)
+            .build();
+        assert!(api.is_api_error());
+
+        let validation = CoreError::validation_builder()
+            .message("bad field")
+            .field("name")
+            .build();
+        assert_eq!(ErrorTrait::error_type(&validation), ErrorType::Validation);
+
+        let configuration = CoreError::builder(BuilderKind::Configuration)
+            .message("cfg")
+            .build();
+        assert_eq!(configuration.code(), ErrorCode::ConfigurationError);
+
+        let serialization = CoreError::builder(BuilderKind::Serialization)
+            .message("json")
+            .build();
+        assert_eq!(serialization.code(), ErrorCode::SerializationError);
+
+        let business = CoreError::business_builder().message("biz").build();
+        assert_eq!(ErrorTrait::error_type(&business), ErrorType::Business);
+
+        let timeout = CoreError::builder(BuilderKind::Timeout)
+            .message("slow")
+            .duration(Duration::from_secs(3))
+            .operation("fetch")
+            .build();
+        assert_eq!(
+            ErrorTrait::user_message(&timeout),
+            Some("请求超时，请稍后重试")
+        );
+
+        let rate = CoreError::builder(BuilderKind::RateLimit)
+            .message("limit")
+            .limit(10)
+            .window(Duration::from_secs(1))
+            .reset_after(Duration::from_secs(2))
+            .build();
+        assert_eq!(ErrorTrait::error_type(&rate), ErrorType::RateLimit);
+
+        let unavailable = CoreError::builder(BuilderKind::ServiceUnavailable)
+            .message("down")
+            .service("im")
+            .retry_after(Duration::from_secs(5))
+            .build();
+        assert_eq!(
+            ErrorTrait::user_message(&unavailable),
+            Some("服务暂不可用，请稍后重试")
+        );
+
+        let internal = CoreError::builder(BuilderKind::Internal)
+            .message("boom")
+            .build();
+        assert_eq!(ErrorTrait::user_message(&internal), Some("boom"));
+
+        for err in [
+            network,
+            auth,
+            api,
+            validation,
+            configuration,
+            serialization,
+            business,
+            timeout,
+            rate,
+            unavailable,
+            internal,
+            CoreError::validation("field", "msg"),
+            CoreError::api_data_error("empty"),
+            CoreError::network_msg("plain"),
+            CoreError::authentication("plain"),
+            timeout_error(Duration::from_secs(1), Some("op".into())),
+            rate_limit_error(1, Duration::from_secs(1), Some(Duration::from_secs(2))),
+            service_unavailable_error("svc", Some(Duration::from_secs(1))),
+        ] {
+            let cloned = err.clone();
+            assert_eq!(cloned.error_type(), err.error_type());
+            assert!(!cloned.message().is_empty());
+            let _ = cloned.kind();
+            let _ = ErrorTrait::context(&cloned);
+        }
+
+        let json_err = serde_json::from_str::<serde_json::Value>("{").unwrap_err();
+        let ser: CoreError = json_err.into();
+        assert_eq!(ErrorTrait::error_type(&ser), ErrorType::Serialization);
+        assert!(ErrorTrait::user_message(&ser).is_some());
+    }
+}
+
+#[cfg(test)]
+mod offline_twenty_sixth_unit {
+    use super::*;
+    use crate::error::traits::ErrorTrait;
+    use std::time::Duration;
+
+    #[test]
+    fn offline_response_too_large_and_retry_helpers() {
+        let err = CoreError::response_too_large(10, 20);
+        let cloned = err.clone();
+        assert_eq!(cloned.code(), ErrorCode::ResponseTooLarge);
+        assert!(cloned.retry_delay(0).is_none());
+        assert_eq!(
+            ErrorTrait::user_message(&cloned),
+            Some("响应数据过大，请减小请求范围")
+        );
+        assert_eq!(ErrorTrait::error_type(&cloned), ErrorType::ResponseTooLarge);
+        assert_eq!(ErrorTrait::severity(&cloned), cloned.severity());
+        assert_eq!(ErrorTrait::is_retryable(&cloned), cloned.is_retryable());
+        assert_eq!(ErrorTrait::retry_delay(&cloned, 1), cloned.retry_delay(1));
+
+        let unavailable = service_unavailable_error("svc", Some(Duration::from_secs(3)));
+        assert_eq!(unavailable.retry_delay(0), Some(Duration::from_secs(3)));
+        let unavailable_none = service_unavailable_error("svc", None);
+        assert_eq!(unavailable_none.retry_delay(0), None);
+
+        let internal = CoreError::builder(BuilderKind::Internal)
+            .message("boom")
+            .build();
+        assert_eq!(internal.code(), ErrorCode::InternalError);
+        let api = CoreError::api_builder().raw_code(500).build();
+        assert!(matches!(api, CoreError::Api(_)));
+        let detailed = network_error_with_details("down", Some("/ep".into()), Some("rid".into()));
+        assert_eq!(detailed.error_type(), ErrorType::Network);
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+    use crate::error::traits::ErrorTrait;
+
+    #[test]
+    fn offline_error_remaining_branches() {
+        let business = business_error("biz-44");
+        assert_eq!(ErrorTrait::user_message(&business), Some("biz-44"));
+        let skipped = validation_error("field", "invalid")
+            .with_standard_context("op", "core", "resource", None);
+        assert!(skipped.context().request_id().is_none());
+        let blank = validation_error("field", "invalid").with_standard_context(
+            "op",
+            "core",
+            "resource",
+            Some("   ".into()),
+        );
+        assert!(blank.context().request_id().is_none());
+        let detailed = network_error_with_details("down", Some("/ep".into()), Some("rid".into()));
+        assert_eq!(detailed.context().get_context("endpoint"), Some("/ep"));
+        assert_eq!(detailed.context().request_id(), Some("rid"));
+        let plain = network_error_with_details("down", None, None);
+        assert!(plain.context().get_context("endpoint").is_none());
+    }
+}
+
+#[cfg(test)]
+mod offline_seventy_second_unit {
+    use super::*;
+    use crate::error::traits::ErrorTrait;
+
+    #[test]
+    fn unit72_error_messages_records_and_builder_fallbacks() {
+        let api = api_error(404, "/api", "missing", None::<String>);
+        assert_eq!(ErrorTrait::user_message(&api), Some("missing"));
+        let validation = validation_error("name", "bad name");
+        assert_eq!(ErrorTrait::user_message(&validation), Some("bad name"));
+
+        let fallback_validation = CoreError::validation_builder().message("bad").build();
+        assert!(matches!(
+            fallback_validation,
+            CoreError::Validation { ref field, .. } if field.as_ref() == "field"
+        ));
+        let fallback_unavailable = CoreError::builder(BuilderKind::ServiceUnavailable)
+            .message("down")
+            .build();
+        assert!(matches!(
+            fallback_unavailable,
+            CoreError::ServiceUnavailable { ref service, .. } if service.as_ref() == "service"
+        ));
+
+        let serialized = serialization_error("serde", Some(std::io::Error::other("bad json")));
+        assert_eq!(serialized.code(), ErrorCode::SerializationError);
+
+        let mut ctx = ErrorContext::new();
+        ctx.set_request_id("req-72");
+        ctx.set_component("core");
+        let recorded = CoreError::network(std::io::Error::other("boom"), ctx).record();
+        assert_eq!(recorded.request_id.as_deref(), Some("req-72"));
+        assert_eq!(recorded.component.as_deref(), Some("core"));
+    }
+}
+
+#[cfg(test)]
+mod offline_seventy_fifth_unit {
+    use super::*;
+
+    #[test]
+    fn unit75_error_record_keeps_operation() {
+        let err = validation_error("name", "bad").with_operation("unit75", "core");
+        let record = ErrorRecord::from(&err);
+        assert_eq!(record.operation.as_deref(), Some("unit75"));
+        assert_eq!(record.message, err.to_string());
     }
 }

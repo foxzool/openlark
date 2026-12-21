@@ -220,3 +220,50 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_thirtieth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn offline_oauth_old_index() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            AuthorizationRequestBuilder::new(config.clone())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            AuthorizationRequestBuilder::new(config.clone())
+                .app_id("app")
+                .execute()
+                .await
+                .is_err()
+        );
+        let resp = AuthorizationRequestBuilder::new(config.clone())
+            .app_id("app")
+            .redirect_uri("https://example.com/cb")
+            .scope("contact")
+            .state("s1")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("url");
+        assert!(resp.data.authorization_url.contains("scope="));
+        assert!(resp.data.authorization_url.contains("state="));
+        let url = AuthorizationRequestBuilder::new(config.clone())
+            .app_id("app")
+            .redirect_uri("https://example.com/cb")
+            .build_url();
+        assert!(url.contains("app_id="));
+        assert!(
+            AuthorizationRequestBuilder::new(config.clone())
+                .send()
+                .await
+                .is_err()
+        );
+        let service = OAuthServiceOld::new(config);
+        let _ = service.authorization();
+        let _ = service.index();
+    }
+}

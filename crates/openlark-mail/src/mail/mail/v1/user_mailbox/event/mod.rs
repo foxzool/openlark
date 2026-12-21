@@ -36,3 +36,22 @@ impl Event {
     }
 }
 pub mod subscription;
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+    use std::sync::Arc;
+
+    #[test]
+    fn event_builds_subscribe_and_unsubscribe_requests() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let event = Event::new(config, "mb47");
+        let _subscribe = event.subscribe();
+        let _unsubscribe = event.unsubscribe();
+    }
+}

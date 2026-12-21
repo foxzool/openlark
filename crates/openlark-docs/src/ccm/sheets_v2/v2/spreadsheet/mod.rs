@@ -219,3 +219,127 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_ninth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_spreadsheet_create_update_and_options() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/sheets/v3/spreadsheets/token001"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/sheets/v3/spreadsheets"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/sheets/v3/spreadsheets/token001"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let api = SpreadsheetApi::new(config.clone());
+        assert_eq!(api.config().app_id(), config.app_id());
+        get_spreadsheet_with_options(
+            &config,
+            "token001",
+            GetSpreadsheetParams {
+                include_sheet: Some(true),
+            },
+            RequestOption::default(),
+        )
+        .await
+        .expect("get options");
+        create_spreadsheet(
+            &config,
+            CreateSpreadsheetParams {
+                title: "表".into(),
+                folder_token: Some("fld".into()),
+            },
+        )
+        .await
+        .expect("create");
+        create_spreadsheet_with_options(
+            &config,
+            CreateSpreadsheetParams {
+                title: "表".into(),
+                folder_token: None,
+            },
+            RequestOption::default(),
+        )
+        .await
+        .expect("create options");
+        update_spreadsheet(
+            &config,
+            "token001",
+            UpdateSpreadsheetParams {
+                title: Some("新标题".into()),
+            },
+        )
+        .await
+        .expect("update");
+        update_spreadsheet_with_options(
+            &config,
+            "token001",
+            UpdateSpreadsheetParams { title: None },
+            RequestOption::default(),
+        )
+        .await
+        .expect("update options");
+        let blank = Config::builder().app_id("a").app_secret("b").build();
+        assert!(
+            get_spreadsheet(
+                &blank,
+                " ",
+                GetSpreadsheetParams {
+                    include_sheet: None,
+                },
+            )
+            .await
+            .is_err()
+        );
+        assert!(
+            create_spreadsheet(
+                &blank,
+                CreateSpreadsheetParams {
+                    title: " ".into(),
+                    folder_token: None,
+                },
+            )
+            .await
+            .is_err()
+        );
+        assert!(
+            update_spreadsheet(&blank, " ", UpdateSpreadsheetParams { title: None },)
+                .await
+                .is_err()
+        );
+        assert_eq!(GetSpreadsheetResponse::data_format(), ResponseFormat::Data);
+        assert_eq!(
+            CreateSpreadsheetResponse::data_format(),
+            ResponseFormat::Data
+        );
+        assert_eq!(
+            UpdateSpreadsheetResponse::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

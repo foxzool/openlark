@@ -221,3 +221,114 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn ready(config: Config) -> PatchViewRequest {
+        PatchViewRequest::new(config)
+            .app_token("app001".into())
+            .table_id("tbl001".into())
+            .view_id("vw001".into())
+    }
+
+    #[tokio::test]
+    async fn offline_bitable_view_patch() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(ready(config.clone()).execute().await.is_err());
+        assert!(
+            ready(config.clone())
+                .payload(PatchViewData::new(" "))
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ready(config.clone())
+                .payload(PatchViewData::new("a".repeat(101)))
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ready(config)
+                .payload(PatchViewData::new("bad["))
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path(
+                "/open-apis/bitable/v1/apps/app001/tables/tbl001/views/vw001",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "view": { "view_id": "vw001", "view_name": "视图", "view_type": "grid" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ready(config)
+            .payload(PatchViewData::new("视图").with_property(serde_json::json!({ "filter": [] })))
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("patch");
+    }
+}
+
+#[cfg(test)]
+mod unit85_view_patch_property_only {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit85_view_patch_property_only() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path(
+                "/open-apis/bitable/v1/apps/app085/tables/tbl085/views/vw085",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "view": { "view_id": "vw085", "view_name": "视图", "view_type": "grid" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = PatchViewRequest::new(config)
+            .app_token("app085".into())
+            .table_id("tbl085".into())
+            .view_id("vw085".into())
+            .payload(PatchViewData {
+                view_name: None,
+                property: Some(serde_json::json!({ "filter": [] })),
+            })
+            .execute()
+            .await
+            .expect("view patch property only");
+        assert_eq!(resp.view.view_id, "vw085");
+        assert_eq!(resp.view.view_name, "视图");
+        let received = server.received_requests().await.unwrap_or_default();
+        let sent: serde_json::Value =
+            serde_json::from_slice(&received[0].body).expect("request body");
+        assert_eq!(sent["property"]["filter"], serde_json::json!([]));
+        assert!(sent.get("view_name").is_none(), "{sent}");
+    }
+}

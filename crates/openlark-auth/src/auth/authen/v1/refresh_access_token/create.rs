@@ -199,3 +199,55 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_eighth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_refresh_access_token() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/authen/v1/refresh_access_token"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "access_token": "new-u-token",
+                    "refresh_token": "new-refresh-token",
+                    "token_type": "Bearer",
+                    "expires_in": 7140,
+                    "refresh_expires_in": 2591999
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let option = RequestOption::builder()
+            .app_access_token("app_token")
+            .build();
+        RefreshUserAccessTokenV1RequestBuilder::new(config.clone())
+            .refresh_token("old")
+            .grant_type("refresh_token")
+            .app_id("ci")
+            .app_secret("secret")
+            .execute()
+            .await
+            .ok();
+        RefreshUserAccessTokenV1RequestBuilder::new(config)
+            .refresh_token("old")
+            .grant_type("refresh_token")
+            .app_id("ci")
+            .app_secret("secret")
+            .execute_with_options(option)
+            .await
+            .expect("refresh");
+    }
+}

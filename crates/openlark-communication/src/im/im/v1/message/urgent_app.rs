@@ -201,3 +201,87 @@ mod tests {
         assert_eq!(request2.user_id_type, Some(UserIdType::UserId));
     }
 }
+
+#[cfg(test)]
+mod offline_twentieth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_urgent_app_execute_and_validation() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(
+            UrgentAppRequest::new(config.clone())
+                .execute(UrgentAppBody::new().user_id_list(vec!["ou_1".to_string()]))
+                .await
+                .is_err()
+        );
+        assert!(
+            UrgentAppRequest::new(config.clone())
+                .message_id("msg_1")
+                .execute(UrgentAppBody::new())
+                .await
+                .is_err()
+        );
+        assert!(
+            UrgentAppRequest::new(config)
+                .message_id("msg_1")
+                .execute(UrgentAppBody::new().user_id_list(vec!["ou_1".to_string()]))
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path_regex(r"^/open-apis/im/v1/messages/msg_1/urgent_app"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "invalid_user_id_list": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        UrgentAppRequest::new(config.clone())
+            .message_id("msg_1")
+            .user_id_type(UserIdType::OpenId)
+            .execute(UrgentAppBody::new().user_id_list(vec!["ou_1".to_string()]))
+            .await
+            .expect("app");
+        UrgentAppRequest::new(config)
+            .message_id("msg_1")
+            .user_id_type(UserIdType::OpenId)
+            .execute_with_options(
+                UrgentAppBody::new().user_id_list(vec!["ou_1".to_string()]),
+                openlark_core::req_option::RequestOption::default(),
+            )
+            .await
+            .expect("app options");
+        let _ = UrgentAppBody::default();
+        assert_eq!(UrgentAppResponse::data_format(), ResponseFormat::Data);
+    }
+
+    #[tokio::test]
+    async fn unit63_over_limit_list_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = UrgentAppRequest::new(config)
+            .message_id("msg_63")
+            .user_id_type(UserIdType::OpenId)
+            .execute(
+                UrgentAppBody::new().user_id_list((0..201).map(|i| format!("ou_{i}")).collect()),
+            )
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("user_id_list"), "{err}");
+    }
+}

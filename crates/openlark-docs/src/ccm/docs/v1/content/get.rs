@@ -139,3 +139,60 @@ mod tests {
         assert_eq!(GetDocsContentResponse::data_format(), ResponseFormat::Data);
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_sixth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_docs_content_get() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            get_docs_content(
+                GetDocsContentRequest::new("", "docx", "markdown"),
+                &config,
+                None,
+            )
+            .await
+            .is_err()
+        );
+        assert!(
+            get_docs_content(
+                GetDocsContentRequest::new("tok", "", "markdown"),
+                &config,
+                None,
+            )
+            .await
+            .is_err()
+        );
+        assert!(
+            get_docs_content(GetDocsContentRequest::new("tok", "docx", ""), &config, None,)
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/docs/v1/content"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "content": "hello" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = get_docs_content(
+            GetDocsContentRequest::new("tok", "docx", "markdown").lang("zh"),
+            &config,
+            Some(openlark_core::req_option::RequestOption::default()),
+        )
+        .await
+        .expect("content");
+        assert_eq!(resp.content, "hello");
+    }
+}

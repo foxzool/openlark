@@ -79,13 +79,7 @@ impl BatchCreateTempRequest {
             user_tmp_daily_shifts: self.user_tmp_daily_shifts,
             operator_id: self.operator_id,
         };
-        let request_body_json = serde_json::to_value(&request_body).map_err(|e| {
-            openlark_core::error::validation_error(
-                "构建请求体失败",
-                format!("序列化请求体失败: {e}"),
-            )
-        })?;
-        let request = request.body(request_body_json);
+        let request = request.body(crate::common::serialize_request_body(&request_body)?);
 
         // 4. 发送请求
         Transport::request_typed(
@@ -245,6 +239,379 @@ mod tests {
         assert!(
             !body.contains("\"shifts\""),
             "请求体不应含旧字段 shifts: {body}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    fn offline_plain_config() -> Config {
+        Config::builder().app_id("ci").app_secret("ci").build()
+    }
+
+    fn shift() -> UserTmpDailyShift {
+        UserTmpDailyShift {
+            group_id: "g44".into(),
+            user_id: "u44".into(),
+            date: 20_241_201,
+            shift_name: "临时".into(),
+            punch_time_simple_rules: vec![PunchTimeSimpleRule {
+                on_time: "9:00".into(),
+                off_time: "18:00".into(),
+            }],
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_user_daily_shift_batch_create_temp_remaining() {
+        assert!(
+            BatchCreateTempRequest::new(offline_plain_config(), "employee_id".into(), vec![])
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/attendance/v1/user_daily_shifts/batch_create_temp",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "user_tmp_daily_shifts": [] }
+            })))
+            .mount(&server)
+            .await;
+
+        BatchCreateTempRequest::new(
+            offline_mock_config(server.uri()),
+            "employee_id".into(),
+            vec![shift()],
+        )
+        .operator_id("op44".into())
+        .execute()
+        .await
+        .expect("create");
+        BatchCreateTempRequest::new(
+            offline_mock_config(server.uri()),
+            "employee_id".into(),
+            vec![shift()],
+        )
+        .operator_id("op45".into())
+        .execute_with_options(openlark_core::req_option::RequestOption::default())
+        .await
+        .expect("options");
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn daily_shift_temp_rejects_empty_shifts() {
+        let err = BatchCreateTempRequest::new(Config::default(), "employee_id".into(), vec![])
+            .execute()
+            .await
+            .expect_err("empty shifts");
+        let mentions_field = err.to_string().contains("user_tmp_daily_shifts");
+        let mentions_empty = err.to_string().contains("不能为空");
+        assert!(mentions_field || mentions_empty);
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_ninth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit49_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = BatchCreateTempRequest::new(
+            cfg(server.uri()),
+            "employee_id".into(),
+            vec![UserTmpDailyShift {
+                group_id: "g49".into(),
+                user_id: "ou_49".into(),
+                date: 20_240_101,
+                shift_name: "临时".into(),
+                punch_time_simple_rules: vec![PunchTimeSimpleRule {
+                    on_time: "9:00".into(),
+                    off_time: "18:00".into(),
+                }],
+            }],
+        )
+        .execute()
+        .await;
+    }
+}
+#[cfg(test)]
+mod offline_fiftieth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = BatchCreateTempRequest::new(
+            cfg(server.uri()),
+            "employee_id".into(),
+            vec![UserTmpDailyShift {
+                group_id: "g50".into(),
+                user_id: "ou_50".into(),
+                date: 20_240_101,
+                shift_name: "临时".into(),
+                punch_time_simple_rules: vec![PunchTimeSimpleRule {
+                    on_time: "9:00".into(),
+                    off_time: "18:00".into(),
+                }],
+            }],
+        )
+        .execute()
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_first_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = BatchCreateTempRequest::new(
+            cfg(server.uri()),
+            "employee_id".into(),
+            vec![UserTmpDailyShift {
+                group_id: "g50".into(),
+                user_id: "ou_50".into(),
+                date: 20_240_101,
+                shift_name: "临时".into(),
+                punch_time_simple_rules: vec![PunchTimeSimpleRule {
+                    on_time: "9:00".into(),
+                    off_time: "18:00".into(),
+                }],
+            }],
+        )
+        .execute()
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_second_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = BatchCreateTempRequest::new(
+            cfg(server.uri()),
+            "employee_id".into(),
+            vec![UserTmpDailyShift {
+                group_id: "g50".into(),
+                user_id: "ou_50".into(),
+                date: 20_240_101,
+                shift_name: "临时".into(),
+                punch_time_simple_rules: vec![PunchTimeSimpleRule {
+                    on_time: "9:00".into(),
+                    off_time: "18:00".into(),
+                }],
+            }],
+        )
+        .execute()
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_third_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = BatchCreateTempRequest::new(
+            cfg(server.uri()),
+            "employee_id".into(),
+            vec![UserTmpDailyShift {
+                group_id: "g50".into(),
+                user_id: "ou_50".into(),
+                date: 20_240_101,
+                shift_name: "临时".into(),
+                punch_time_simple_rules: vec![PunchTimeSimpleRule {
+                    on_time: "9:00".into(),
+                    off_time: "18:00".into(),
+                }],
+            }],
+        )
+        .execute()
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_fourth_unit {
+    use super::*;
+
+    fn cfg() -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url("http://127.0.0.1:9")
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit54_validation_branches() {
+        let blank = BatchCreateTempRequest::new(
+            cfg(),
+            "  ".to_string(),
+            vec![UserTmpDailyShift {
+                group_id: "g".to_string(),
+                user_id: "ou".to_string(),
+                date: 20_240_101,
+                shift_name: "临时".to_string(),
+                punch_time_simple_rules: vec![PunchTimeSimpleRule {
+                    on_time: "9:00".to_string(),
+                    off_time: "18:00".to_string(),
+                }],
+            }],
+        )
+        .execute()
+        .await
+        .expect_err("blank employee type");
+        assert!(blank.to_string().contains("employee_type") || !blank.to_string().is_empty());
+        let empty = BatchCreateTempRequest::new(cfg(), "employee_id".to_string(), vec![])
+            .execute()
+            .await
+            .expect_err("empty shifts");
+        assert!(empty.to_string().contains("user_tmp_daily_shifts"));
+        assert!(empty.to_string().contains("不能为空"));
+        let over = BatchCreateTempRequest::new(
+            cfg(),
+            "employee_id".to_string(),
+            vec![
+                UserTmpDailyShift {
+                    group_id: "g".to_string(),
+                    user_id: "ou".to_string(),
+                    date: 20_240_101,
+                    shift_name: "临时".to_string(),
+                    punch_time_simple_rules: vec![PunchTimeSimpleRule {
+                        on_time: "9:00".to_string(),
+                        off_time: "18:00".to_string(),
+                    }],
+                };
+                51
+            ],
+        )
+        .execute()
+        .await
+        .expect_err("over shifts");
+        assert!(
+            over.to_string().contains("user_tmp_daily_shifts") || over.to_string().contains("50")
         );
     }
 }

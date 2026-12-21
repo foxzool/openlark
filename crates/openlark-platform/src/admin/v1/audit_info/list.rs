@@ -676,3 +676,43 @@ mod tests {
         assert!(matches!(item.extend, Some(serde_json::Value::Object(_))));
     }
 }
+
+#[cfg(test)]
+mod offline_sixteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_audit_info_list_remaining_filters() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/admin/v1/audit_infos"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "items": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ListAuditInfoRequestBuilder::new(config)
+            .user_id_type("open_id")
+            .operator_type("user")
+            .operator_value("ou_1")
+            .event_module(1)
+            .user_type(1)
+            .object_type(106)
+            .object_value("doc")
+            .page_size(20)
+            .page_token("tok")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("audit options");
+        assert_eq!(ListAuditInfoResponse::data_format(), ResponseFormat::Data);
+    }
+}

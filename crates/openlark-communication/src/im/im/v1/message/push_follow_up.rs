@@ -208,3 +208,61 @@ mod tests {
         assert_eq!(i18n.language, "en_US");
     }
 }
+
+#[cfg(test)]
+mod offline_thirtieth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn body() -> PushFollowUpBody {
+        PushFollowUpBody {
+            follow_ups: vec![FollowUp {
+                content: "查看详情".into(),
+                i18n_contents: None,
+            }],
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_push_follow_up() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            PushFollowUpRequest::new(config.clone())
+                .execute(body())
+                .await
+                .is_err()
+        );
+        assert!(
+            PushFollowUpRequest::new(config)
+                .message_id("m1")
+                .execute(PushFollowUpBody { follow_ups: vec![] })
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/im/v1/messages/m1/push_follow_up"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        PushFollowUpRequest::new(config.clone())
+            .message_id("m1")
+            .execute(body())
+            .await
+            .expect("push");
+        PushFollowUpRequest::new(config)
+            .message_id("m1")
+            .execute_with_options(body(), openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

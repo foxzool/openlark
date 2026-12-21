@@ -214,3 +214,19 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_fifth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn unit55_extract_rejects_long_text() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        let text = "字".repeat(129);
+        let err = ExtractEntityRequest::new(config, text)
+            .execute()
+            .await
+            .expect_err("long text");
+        assert!(err.to_string().contains("128"));
+    }
+}

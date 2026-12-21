@@ -196,3 +196,41 @@ mod tests {
         assert_eq!(ListEntityResp::data_format(), ResponseFormat::Data);
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_third_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_lingo_entity_list() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(r"^/open-apis/lingo/v1/entities"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "entities": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ListEntityRequest::new(config.clone())
+            .page_size(10)
+            .page_token("tok")
+            .provider("sys")
+            .repo_id("repo")
+            .user_id_type(UserIdType::OpenId)
+            .execute()
+            .await
+            .expect("list");
+        ListEntityRequest::new(config)
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

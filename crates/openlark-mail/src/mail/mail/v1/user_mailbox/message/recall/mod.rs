@@ -46,3 +46,21 @@ impl Recall {
         )
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn offline_accessor_coverage() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let api = Recall::new(config, "mb_1", "msg_1");
+        let _ = api.recall();
+        let _ = api.get_recall_detail();
+    }
+}

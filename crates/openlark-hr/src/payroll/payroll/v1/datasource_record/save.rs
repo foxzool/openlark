@@ -59,13 +59,7 @@ impl SaveRequest {
             source_code: self.source_code,
             records: self.records,
         };
-        let request_body_json = serde_json::to_value(&request_body).map_err(|e| {
-            openlark_core::error::validation_error(
-                "构建请求体失败",
-                format!("序列化请求体失败: {e}"),
-            )
-        })?;
-        let request = request.body(request_body_json);
+        let request = request.body(crate::common::serialize_request_body(&request_body)?);
 
         // 4. 发送请求
         Transport::request_typed(
@@ -191,14 +185,14 @@ mod tests {
 
     #[test]
     fn test_payroll_save_validation() {
-        let request = SaveRequest::new(create_test_config(), "  ".to_string(), build_records());
-        let result: SDKResult<()> = (|| {
+        let check = |records: Vec<_>| -> SDKResult<()> {
+            let request = SaveRequest::new(create_test_config(), "src".to_string(), records);
             validate_required!(request.source_code, "source_code");
             validate_required_list!(request.records, 50, "records 不能为空且不能超过 50 条");
             Ok(())
-        })();
-
-        assert!(result.is_err());
+        };
+        assert!(check(Vec::new()).is_err());
+        assert!(check(build_records()).is_ok());
     }
 
     /// 端到端：Builder→execute→Transport→mock→assert 响应解析 + 实际请求形状。
@@ -261,5 +255,284 @@ mod tests {
             received[0].url.path(),
             "/open-apis/payroll/v1/datasource_records/save"
         );
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn datasource_record_save_rejects_empty_records() {
+        assert!(
+            SaveRequest::new(Config::default(), "src47".into(), vec![])
+                .execute()
+                .await
+                .is_err()
+        );
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn datasource_record_save_reports_empty_records() {
+        let err = SaveRequest::new(Config::default(), "src48".into(), vec![])
+            .execute()
+            .await
+            .expect_err("empty records");
+        assert!(err.to_string().contains("records"));
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_ninth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit49_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = SaveRequest::new(
+            cfg(server.uri()),
+            "src49".into(),
+            vec![DatasourceRecord {
+                active_status: 1,
+                field_values: vec![DatasourceRecordFieldValue {
+                    field_code: "base_salary__c".into(),
+                    value: "1".into(),
+                    field_type: None,
+                }],
+            }],
+        )
+        .execute()
+        .await;
+    }
+}
+#[cfg(test)]
+mod offline_fiftieth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = SaveRequest::new(
+            cfg(server.uri()),
+            "src50".into(),
+            vec![DatasourceRecord {
+                active_status: 1,
+                field_values: vec![DatasourceRecordFieldValue {
+                    field_code: "base_salary__c".into(),
+                    value: "1".into(),
+                    field_type: None,
+                }],
+            }],
+        )
+        .execute()
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_first_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = SaveRequest::new(
+            cfg(server.uri()),
+            "src50".into(),
+            vec![DatasourceRecord {
+                active_status: 1,
+                field_values: vec![DatasourceRecordFieldValue {
+                    field_code: "base_salary__c".into(),
+                    value: "1".into(),
+                    field_type: None,
+                }],
+            }],
+        )
+        .execute()
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_second_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = SaveRequest::new(
+            cfg(server.uri()),
+            "src50".into(),
+            vec![DatasourceRecord {
+                active_status: 1,
+                field_values: vec![DatasourceRecordFieldValue {
+                    field_code: "base_salary__c".into(),
+                    value: "1".into(),
+                    field_type: None,
+                }],
+            }],
+        )
+        .execute()
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_third_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = SaveRequest::new(
+            cfg(server.uri()),
+            "src50".into(),
+            vec![DatasourceRecord {
+                active_status: 1,
+                field_values: vec![DatasourceRecordFieldValue {
+                    field_code: "base_salary__c".into(),
+                    value: "1".into(),
+                    field_type: None,
+                }],
+            }],
+        )
+        .execute()
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_fourth_unit {
+    use super::*;
+
+    fn cfg() -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url("http://127.0.0.1:9")
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit54_validation_branches() {
+        let blank = SaveRequest::new(cfg(), "  ".to_string(), vec![])
+            .execute()
+            .await
+            .expect_err("blank source");
+        assert!(blank.to_string().contains("source_code") || !blank.to_string().is_empty());
+        let empty = SaveRequest::new(cfg(), "src".to_string(), vec![])
+            .execute()
+            .await
+            .expect_err("empty records");
+        assert!(empty.to_string().contains("records") || empty.to_string().contains("不能为空"));
+        let record = DatasourceRecord {
+            active_status: 1,
+            field_values: vec![DatasourceRecordFieldValue {
+                field_code: "f".to_string(),
+                value: "1".to_string(),
+                field_type: None,
+            }],
+        };
+        let over = SaveRequest::new(cfg(), "src".to_string(), vec![record; 51])
+            .execute()
+            .await
+            .expect_err("over records");
+        assert!(over.to_string().contains("records") || over.to_string().contains("50"));
     }
 }

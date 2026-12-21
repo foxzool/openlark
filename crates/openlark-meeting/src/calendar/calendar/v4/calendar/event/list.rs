@@ -78,3 +78,55 @@ mod tests {
         let _ = request;
     }
 }
+
+#[cfg(test)]
+mod offline_forty_first_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_plain_config() -> Config {
+        Config::builder().app_id("ci").app_secret("ci").build()
+    }
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_calendar_event_list() {
+        assert!(
+            ListCalendarEventRequest::new(offline_plain_config())
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/calendar/v4/calendars/cal1/events"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "ok": true }
+            })))
+            .mount(&server)
+            .await;
+
+        ListCalendarEventRequest::new(offline_mock_config(server.uri()))
+            .calendar_id("cal1")
+            .query_param("page_size", "10")
+            .execute()
+            .await
+            .expect("list");
+        ListCalendarEventRequest::new(offline_mock_config(server.uri()))
+            .calendar_id("cal1")
+            .query_param("page_token", "tok")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

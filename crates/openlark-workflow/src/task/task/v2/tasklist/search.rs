@@ -114,3 +114,48 @@ mod tests {
         assert_eq!(url, "/open-apis/task/v2/tasklists/search");
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_tasklist_search() {
+        let config = Arc::new(Config::builder().app_id("ci").app_secret("ci").build());
+        assert!(
+            SearchTasklistRequest::new(config)
+                .execute(serde_json::Value::Null)
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"^/open-apis/task/v2/tasklists/search"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "items": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        SearchTasklistRequest::new(config.clone())
+            .page_size(10)
+            .page_token("tok")
+            .user_id_type("open_id")
+            .execute(serde_json::json!({ "query": "q" }))
+            .await
+            .expect("search");
+        SearchTasklistRequest::new(config)
+            .execute_with_options(serde_json::json!({}), RequestOption::default())
+            .await
+            .expect("search options");
+    }
+}

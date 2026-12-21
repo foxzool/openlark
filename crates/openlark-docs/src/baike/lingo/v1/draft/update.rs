@@ -83,9 +83,7 @@ impl UpdateDraftRequest {
         }
 
         // ===== 构建请求 =====
-        let body = serde_json::to_value(&self.body).map_err(|e| {
-            openlark_core::error::serialization_error("序列化更新草稿请求体失败", Some(e))
-        })?;
+        let body = crate::common::serialize_request_body("序列化更新草稿请求体失败", &self.body)?;
 
         let mut api_request: ApiRequest<UpdateDraftResp> = LingoApiV1::DraftUpdate(self.draft_id)
             .to_request()
@@ -227,5 +225,87 @@ mod tests {
         let request = UpdateDraftRequest::new(config, "draft_xyz", body);
 
         assert_eq!(request.body.main_keys.len(), 2);
+    }
+}
+
+#[cfg(test)]
+mod offline_eighteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn body() -> DraftUpdateEntityBody {
+        DraftUpdateEntityBody {
+            main_keys: vec![crate::baike::lingo::v1::models::Term {
+                key: "词".to_string(),
+                display_status: crate::baike::lingo::v1::models::DisplayStatus {
+                    allow_highlight: true,
+                    allow_search: true,
+                },
+            }],
+            description: Some("描述".to_string()),
+            rich_text: None,
+            ..Default::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_draft_update_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path("/open-apis/lingo/v1/drafts/d1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        UpdateDraftRequest::new(config.clone(), "d1", body())
+            .user_id_type(UserIdType::OpenId)
+            .execute()
+            .await
+            .expect("update");
+        UpdateDraftRequest::new(config, "d1", body())
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("update options");
+        let blank = Config::builder().app_id("a").app_secret("b").build();
+        assert!(
+            UpdateDraftRequest::new(blank.clone(), " ", body())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            UpdateDraftRequest::new(
+                blank.clone(),
+                "d1",
+                DraftUpdateEntityBody {
+                    description: Some("描述".to_string()),
+                    ..Default::default()
+                },
+            )
+            .execute()
+            .await
+            .is_err()
+        );
+        assert!(
+            UpdateDraftRequest::new(
+                blank,
+                "d1",
+                DraftUpdateEntityBody {
+                    main_keys: body().main_keys,
+                    ..Default::default()
+                },
+            )
+            .execute()
+            .await
+            .is_err()
+        );
     }
 }

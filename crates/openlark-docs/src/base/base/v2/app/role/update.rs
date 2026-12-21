@@ -221,3 +221,100 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_eighth_unit {
+    use super::*;
+    use std::collections::HashMap;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn table_roles() -> Vec<TableRole> {
+        vec![TableRole {
+            table_perm: 1,
+            table_id: Some("tbl001".into()),
+            ..Default::default()
+        }]
+    }
+
+    #[tokio::test]
+    async fn offline_base_role_update() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            Update::new(config)
+                .app_token("app001")
+                .role_id("role001")
+                .role_name("x".repeat(101))
+                .table_roles(table_roles())
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path("/open-apis/base/v2/apps/app001/roles/role001"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let mut rules = HashMap::new();
+        rules.insert("copy".to_string(), 1);
+        Update::new(config.clone())
+            .app_token("app001")
+            .role_id("role001")
+            .role_name("角色")
+            .table_roles(table_roles())
+            .block_roles(vec![BlockRole {
+                block_id: "blk1".to_string(),
+                block_perm: 1,
+            }])
+            .base_rule(rules.clone())
+            .execute()
+            .await
+            .expect("update");
+        Update::new(config)
+            .app_token("app001")
+            .role_id("role001")
+            .role_name("角色")
+            .table_roles(table_roles())
+            .block_roles(vec![BlockRole {
+                block_id: "blk1".to_string(),
+                block_perm: 1,
+            }])
+            .base_rule(rules)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+
+    #[tokio::test]
+    async fn unit63_over_limit_list_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let roles = (0..101)
+            .map(|i| TableRole {
+                table_perm: 1,
+                table_id: Some(format!("tbl{i}")),
+                ..Default::default()
+            })
+            .collect();
+        let err = Update::new(config)
+            .app_token("app001")
+            .role_id("role001")
+            .role_name("角色")
+            .table_roles(roles)
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("table_roles"), "{err}");
+    }
+}

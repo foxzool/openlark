@@ -123,3 +123,24 @@ impl PassportApiV1 {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::PassportApiV1;
+
+    #[test]
+    fn unit69_passport_paths_include_password_update() {
+        assert_eq!(
+            PassportApiV1::PasswordUpdate.path(),
+            "/open-apis/passport/v1/password"
+        );
+        assert_eq!(
+            PassportApiV1::SessionQuery.path(),
+            "/open-apis/passport/v1/sessions/query"
+        );
+        assert_eq!(
+            PassportApiV1::SessionLogout.path(),
+            "/open-apis/passport/v1/sessions/logout"
+        );
+    }
+}

@@ -11,8 +11,6 @@ use openlark_core::{
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-use crate::common::api_utils::request_serialization_error;
-
 /// 撤回审批实例请求体（v4）
 #[derive(Debug, Clone, Serialize, Default)]
 pub struct CancelInstanceBodyV4 {
@@ -94,8 +92,7 @@ impl CancelInstanceRequestV4 {
             request = request.query("user_id_type", user_id_type);
         }
 
-        let body_json = serde_json::to_value(&self.body)
-            .map_err(|e| request_serialization_error("撤回审批实例", e))?;
+        let body_json = crate::common::serialize_request_body_as("撤回审批实例", &self.body)?;
 
         request = request.body(body_json);
 
@@ -153,5 +150,87 @@ mod tests {
             "81D31358-93AF-92D6-7425-01A5D67C4E71"
         );
         assert_eq!(request.body.user_id, "f7cb567e");
+    }
+}
+
+#[cfg(test)]
+mod offline_sixteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn ready(config: Arc<Config>) -> CancelInstanceRequestV4 {
+        CancelInstanceRequestV4::new(config)
+            .approval_code("appr")
+            .instance_code("ins")
+            .user_id("ou")
+            .user_id_type("open_id")
+    }
+
+    #[tokio::test]
+    async fn offline_instance_cancel_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/approval/v4/instances/cancel"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        ready(config.clone()).execute().await.expect("cancel");
+        ready(config)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("cancel options");
+        assert!(
+            CancelInstanceRequestV4::new(Arc::new(
+                Config::builder().app_id("a").app_secret("b").build()
+            ))
+            .execute()
+            .await
+            .is_err()
+        );
+        assert!(CancelInstanceResponseV4::empty_success().is_some());
+        assert_eq!(
+            CancelInstanceResponseV4::data_format(),
+            ResponseFormat::Data
+        );
+    }
+
+    #[tokio::test]
+    async fn unit87_cancel_without_user_id_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/approval/v4/instances/cancel"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let response = CancelInstanceRequestV4::new(config)
+            .approval_code("appr")
+            .instance_code("ins")
+            .user_id("ou")
+            .execute()
+            .await
+            .expect("cancel without user id type");
+        let _ = response;
+        assert!(CancelInstanceResponseV4::empty_success().is_some());
     }
 }

@@ -166,3 +166,90 @@ mod tests {
         assert_eq!(body["end_index"], 1);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn batch_delete_execute_with_revision() {
+        let server = MockServer::start().await;
+        Mock::given(method("DELETE"))
+            .and(path(
+                "/open-apis/docx/v1/documents/doc47/blocks/blk47/children/batch_delete",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "document_revision_id": 3, "client_token": "ct" }
+            })))
+            .mount(&server)
+            .await;
+        BatchDeleteDocumentBlockChildrenRequest::new(cfg(server.uri()))
+            .execute(BatchDeleteDocumentBlockChildrenParams {
+                document_id: "doc47".into(),
+                block_id: "blk47".into(),
+                document_revision_id: Some(-1),
+                start_index: 0,
+                end_index: 1,
+            })
+            .await
+            .expect("batch delete");
+    }
+}
+
+#[cfg(test)]
+mod unit85_batch_delete_without_revision {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit85_batch_delete_without_revision() {
+        let server = MockServer::start().await;
+        Mock::given(method("DELETE"))
+            .and(path(
+                "/open-apis/docx/v1/documents/doc085/blocks/blk085/children/batch_delete",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "document_revision_id": 4, "client_token": "ct085" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = BatchDeleteDocumentBlockChildrenRequest::new(config)
+            .execute(BatchDeleteDocumentBlockChildrenParams {
+                document_id: "doc085".into(),
+                block_id: "blk085".into(),
+                document_revision_id: None,
+                start_index: 0,
+                end_index: 1,
+            })
+            .await
+            .expect("batch delete without revision");
+        assert_eq!(resp.document_revision_id, 4);
+        assert_eq!(resp.client_token, "ct085");
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("document_revision_id="), "{query}");
+    }
+}

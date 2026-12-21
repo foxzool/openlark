@@ -28,3 +28,21 @@ impl ApiResponseTrait for DocsContent {
         ResponseFormat::Data
     }
 }
+
+#[cfg(test)]
+mod offline_next_unit {
+    use super::*;
+    use openlark_core::api::{ApiResponseTrait, ResponseFormat};
+
+    #[test]
+    fn offline_model_round_trip() {
+        let doc: DocsContent = serde_json::from_value(serde_json::json!({
+            "document_token": "tok", "title": "文档", "content": "正文",
+            "document_type": "doc", "create_time": "1", "update_time": "2",
+            "creator_id": "ou", "url": "https://example.com"
+        }))
+        .unwrap();
+        assert_eq!(doc.title, "文档");
+        assert_eq!(DocsContent::data_format(), ResponseFormat::Data);
+    }
+}

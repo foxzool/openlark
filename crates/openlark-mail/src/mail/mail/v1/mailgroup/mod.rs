@@ -74,3 +74,24 @@ pub use models::{
     CreateMailGroupBody, CreateMailGroupResponse, DeleteMailGroupResponse, GetMailGroupResponse,
     MailGroupItem, MailGroupListResponse, UpdateMailGroupBody, UpdateMailGroupResponse,
 };
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn offline_accessor_coverage() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let api = MailGroup::new(config.clone());
+        let _ = api.create();
+        let _ = api.get("mg_1");
+        let _ = api.update("mg_1");
+        let _ = api.delete("mg_1");
+        let _ = api.list();
+    }
+}

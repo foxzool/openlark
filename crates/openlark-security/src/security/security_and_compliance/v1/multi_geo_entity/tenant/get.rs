@@ -95,6 +95,7 @@ mod tests {
 
         let data = ListMultiGeoEntityTenantsRequest::new(config)
             .page_size(10)
+            .page_token("next")
             .execute()
             .await
             .expect("获取地理位置列表应成功");

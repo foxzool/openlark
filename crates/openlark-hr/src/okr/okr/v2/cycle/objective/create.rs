@@ -57,9 +57,7 @@ impl Request {
             ));
         }
         let path = OkrApiV2::CycleObjectiveCreate(self.cycle_id).to_url();
-        let body_val = serde_json::to_value(&body).map_err(|e| {
-            openlark_core::error::validation_error("请求体序列化失败", format!("无法序列化: {e}"))
-        })?;
+        let body_val = crate::common::serialize_request_body(&body)?;
         let req: ApiRequest<CreateCycleObjectiveResponse> = ApiRequest::post(path).body(body_val);
         Transport::request_typed(req, &self.config, Some(option), "创建 OKR 目标").await
     }
@@ -148,5 +146,21 @@ mod tests {
             received[0].url.path(),
             "/open-apis/okr/v2/cycles/cycle_001/objectives"
         );
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn okr_rejects_null_body() {
+        let config = std::sync::Arc::new(Config::default());
+        let err = Request::new(config)
+            .cycle_id("cycle48")
+            .execute(serde_json::Value::Null)
+            .await
+            .expect_err("null body");
+        assert!(err.to_string().contains("请求体"));
     }
 }

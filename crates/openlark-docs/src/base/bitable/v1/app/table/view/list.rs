@@ -256,3 +256,56 @@ mod tests {
         assert_eq!(request.page_size, Some(100)); // 应该被限制为100
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_first_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_bitable_view_list() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            ListViewsRequest::new(config)
+                .app_token("app".into())
+                .table_id("tbl".into())
+                .page_size(0)
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(
+                r"^/open-apis/bitable/v1/apps/app/tables/tbl/views",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "items": [], "has_more": false, "total": 0 }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ListViewsRequest::new(config.clone())
+            .app_token("app".into())
+            .table_id("tbl".into())
+            .user_id_type("open_id".into())
+            .page_token("tok".into())
+            .page_size(10)
+            .execute()
+            .await
+            .expect("list");
+        ListViewsRequest::new(config)
+            .app_token("app".into())
+            .table_id("tbl".into())
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

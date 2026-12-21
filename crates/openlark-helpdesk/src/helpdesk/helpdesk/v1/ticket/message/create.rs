@@ -244,3 +244,67 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_fifteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn body() -> CreateTicketMessageBody {
+        CreateTicketMessageBody {
+            content: "您好".into(),
+            msg_type: "text".into(),
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_create_ticket_message_builders_and_helpers() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/helpdesk/v1/tickets/tk_001/messages"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "id": "msg_001" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let builder = CreateTicketMessageRequestBuilder::new(config.clone(), "tk_001".into())
+            .content("您好")
+            .msg_type("text");
+        assert_eq!(builder.body().expect("body").msg_type, "text");
+        builder.execute().await.expect("builder");
+        CreateTicketMessageRequest::new(config.clone(), "tk_001".into())
+            .execute_with_options(body(), RequestOption::default())
+            .await
+            .expect("request options");
+        create_ticket_message(&config, "tk_001".into(), body())
+            .await
+            .expect("helper");
+        create_ticket_message_with_options(
+            &config,
+            "tk_001".into(),
+            body(),
+            RequestOption::default(),
+        )
+        .await
+        .expect("helper options");
+        assert!(
+            CreateTicketMessageRequestBuilder::new(config.clone(), "tk_001".into())
+                .body()
+                .is_err()
+        );
+        assert!(
+            CreateTicketMessageRequestBuilder::new(config, "tk_001".into())
+                .content("您好")
+                .execute()
+                .await
+                .is_err()
+        );
+    }
+}

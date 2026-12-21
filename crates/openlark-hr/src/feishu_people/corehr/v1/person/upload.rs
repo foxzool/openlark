@@ -185,4 +185,20 @@ mod tests {
             .expect_err("空文件应被拒绝");
         assert!(err.to_string().contains("不能为空"), "实际: {err}");
     }
+
+    #[tokio::test]
+    async fn unit60_oversized_file_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = UploadRequest::new(config)
+            .execute(UploadBody {
+                file_content: vec![0u8; MAX_FILE_SIZE_BYTES + 1],
+                file_name: "个人信息.xlsx".to_string(),
+            })
+            .await
+            .expect_err("oversized file");
+        assert!(err.to_string().contains("50"), "{err}");
+    }
 }

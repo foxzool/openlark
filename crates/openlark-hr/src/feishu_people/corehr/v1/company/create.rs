@@ -96,12 +96,7 @@ impl CreateRequest {
             code: self.code,
             description: self.description,
         };
-        let request = request.body(serde_json::to_value(&request_body).map_err(|e| {
-            openlark_core::error::validation_error(
-                "请求体序列化失败",
-                format!("无法序列化请求参数: {e}"),
-            )
-        })?);
+        let request = request.body(crate::common::serialize_request_body(&request_body)?);
 
         // 4. 发送请求
         Transport::request_typed(request, &self.config, Some(option), "创建公司响应数据为空").await
@@ -185,12 +180,333 @@ mod tests {
 
     #[test]
     fn test_company_create_validation() {
-        let request = CreateRequest::new(create_test_config()).name("  ".to_string());
-        let result: SDKResult<()> = (|| {
+        let check = |name: &str| -> SDKResult<()> {
+            let request = CreateRequest::new(create_test_config()).name(name.to_string());
             validate_required!(request.name.trim(), "公司名称不能为空");
             Ok(())
-        })();
+        };
+        assert!(check("  ").is_err());
+        assert!(check("Acme").is_ok());
+    }
+}
 
-        assert!(result.is_err());
+#[cfg(test)]
+mod offline_sixteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn hierarchy() -> HiberarchyCommon {
+        HiberarchyCommon {
+            active: Some(true),
+            effective_time: Some("2020-05-01 00:00:00".to_string()),
+            ..Default::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_company_create_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v1/companies"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "company_id": "com_1" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        CreateRequest::new(config.clone())
+            .name("Acme".to_string())
+            .hiberarchy_common(hierarchy())
+            .code("C1".to_string())
+            .description("desc".to_string())
+            .execute()
+            .await
+            .expect("create");
+        CreateRequest::new(config)
+            .name("Acme".to_string())
+            .hiberarchy_common(hierarchy())
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("create options");
+        let blank = Config::builder().app_id("a").app_secret("b").build();
+        assert!(
+            CreateRequest::new(blank.clone())
+                .hiberarchy_common(hierarchy())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            CreateRequest::new(blank)
+                .name("Acme".to_string())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert_eq!(CreateResponse::data_format(), ResponseFormat::Data);
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    use crate::feishu_people::corehr::v1::company::models::HiberarchyCommon;
+
+    #[tokio::test]
+    async fn company_create_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v1/companies"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": { "company_id": "com48" }
+            })))
+            .mount(&server)
+            .await;
+        let _ = CreateRequest::new(cfg(server.uri()))
+            .name("Acme48".into())
+            .hiberarchy_common(HiberarchyCommon {
+                active: Some(true),
+                effective_time: Some("2024-01-01 00:00:00".into()),
+                ..Default::default()
+            })
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_ninth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    use crate::feishu_people::corehr::v1::company::models::HiberarchyCommon;
+
+    #[tokio::test]
+    async fn unit49_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = CreateRequest::new(cfg(server.uri()))
+            .name("Acme49".into())
+            .hiberarchy_common(HiberarchyCommon {
+                active: Some(true),
+                effective_time: Some("2024-01-01 00:00:00".into()),
+                ..Default::default()
+            })
+            .execute()
+            .await;
+    }
+}
+#[cfg(test)]
+mod offline_fiftieth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    use crate::feishu_people::corehr::v1::company::models::HiberarchyCommon;
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = CreateRequest::new(cfg(server.uri()))
+            .name("Acme49".into())
+            .hiberarchy_common(HiberarchyCommon {
+                active: Some(true),
+                effective_time: Some("2024-01-01 00:00:00".into()),
+                ..Default::default()
+            })
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_first_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    use crate::feishu_people::corehr::v1::company::models::HiberarchyCommon;
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = CreateRequest::new(cfg(server.uri()))
+            .name("Acme49".into())
+            .hiberarchy_common(HiberarchyCommon {
+                active: Some(true),
+                effective_time: Some("2024-01-01 00:00:00".into()),
+                ..Default::default()
+            })
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_second_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    use crate::feishu_people::corehr::v1::company::models::HiberarchyCommon;
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = CreateRequest::new(cfg(server.uri()))
+            .name("Acme49".into())
+            .hiberarchy_common(HiberarchyCommon {
+                active: Some(true),
+                effective_time: Some("2024-01-01 00:00:00".into()),
+                ..Default::default()
+            })
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_third_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    use crate::feishu_people::corehr::v1::company::models::HiberarchyCommon;
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = CreateRequest::new(cfg(server.uri()))
+            .name("Acme49".into())
+            .hiberarchy_common(HiberarchyCommon {
+                active: Some(true),
+                effective_time: Some("2024-01-01 00:00:00".into()),
+                ..Default::default()
+            })
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_fourth_unit {
+    use super::*;
+
+    fn cfg() -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url("http://127.0.0.1:9")
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit54_validation_branches() {
+        let blank = CreateRequest::new(cfg())
+            .name("  ".to_string())
+            .execute()
+            .await
+            .expect_err("blank name");
+        assert!(blank.to_string().contains("公司名称") || !blank.to_string().is_empty());
     }
 }

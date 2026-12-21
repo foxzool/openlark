@@ -124,3 +124,26 @@ mod tests {
         assert!(received[0].url.query().unwrap_or("").contains("type=doc"));
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn public_permission_get_rejects_empty_token_and_type() {
+        let token_err = get_permission_public(
+            GetPermissionPublicRequest::new("", "docx"),
+            &Config::default(),
+        )
+        .await
+        .expect_err("token");
+        assert!(token_err.to_string().contains("token"));
+        let type_err = get_permission_public(
+            GetPermissionPublicRequest::new("tok48", ""),
+            &Config::default(),
+        )
+        .await
+        .expect_err("type");
+        assert!(type_err.to_string().contains("type"));
+    }
+}

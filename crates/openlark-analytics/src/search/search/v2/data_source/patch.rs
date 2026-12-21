@@ -190,3 +190,38 @@ mod tests {
         assert_eq!(serde_json::to_value(&body).unwrap(), json!({}));
     }
 }
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn data_source_patch_i18n_fields() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/search/v2/data_sources/ds48"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = std::sync::Arc::new(cfg(server.uri()));
+        let _ = PatchDataSourceRequest::new(config, "ds48")
+            .i18n_name(json!({"zh_cn": "名"}))
+            .i18n_description(json!({"zh_cn": "描"}))
+            .execute()
+            .await;
+    }
+}

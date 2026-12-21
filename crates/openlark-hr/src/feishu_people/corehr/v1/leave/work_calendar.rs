@@ -291,4 +291,14 @@ mod tests {
         let body: serde_json::Value = serde_json::from_slice(&received[0].body).unwrap();
         assert_eq!(body["wk_calendar_ids"], json!([]));
     }
+
+    #[test]
+    fn unit60_calendar_id_gt_setter() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let req = WorkCalendarRequest::new(config).wk_calendar_id_gt("cal-1");
+        assert_eq!(req.body.wk_calendar_id_gt.as_deref(), Some("cal-1"));
+    }
 }

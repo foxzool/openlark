@@ -211,3 +211,53 @@ mod tests {
         assert!(result.is_err());
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_sixth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_mail_contact_patch() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path(
+                "/open-apis/mail/v1/user_mailboxes/umb_001/mail_contacts/mc_001",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "data": { "mail_contact_id": "mc_001" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        PatchMailContactRequest::new(config.clone(), "umb_001", "mc_001")
+            .name("张三")
+            .company("Acme")
+            .phone("13800000000")
+            .mail_address("a@example.com")
+            .tag("vip")
+            .remark("note")
+            .position("CEO")
+            .execute()
+            .await
+            .expect("patch");
+        PatchMailContactRequest::new(config, "umb_001", "mc_001")
+            .name("张三")
+            .company("Acme")
+            .phone("13800000000")
+            .mail_address("a@example.com")
+            .tag("vip")
+            .remark("note")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

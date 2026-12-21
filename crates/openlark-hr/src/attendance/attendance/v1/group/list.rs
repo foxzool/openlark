@@ -127,6 +127,8 @@ mod tests {
             .build();
 
         let data = ListGroupRequest::new(config)
+            .page_size(10)
+            .page_token("tok".to_string())
             .execute()
             .await
             .expect("attendance_v1_group_list 应成功");

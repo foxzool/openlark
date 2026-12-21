@@ -6,8 +6,8 @@
 //! body 为 `{"user_ids": [...]}`（必填，1~500 个）；查询参数 `user_id_type` 必填（默认 `open_id`）。
 
 use openlark_core::{
-    SDKResult, api::ApiRequest, config::Config, constants::AccessTokenType,
-    error::validation_error, http::Transport, req_option::RequestOption, validate_required_list,
+    SDKResult, api::ApiRequest, config::Config, constants::AccessTokenType, http::Transport,
+    req_option::RequestOption, validate_required_list,
 };
 use serde::{Deserialize, Serialize};
 
@@ -69,9 +69,10 @@ impl SearchUserMigrationsRequest {
         let req: ApiRequest<serde_json::Value> =
             ApiRequest::post("/open-apis/security_and_compliance/v1/user_migrations/search")
                 .query("user_id_type", &self.user_id_type)
-                .body(serde_json::to_value(&self.body).map_err(|e| {
-                    validation_error("批量获取用户迁移状态", format!("序列化失败: {e}"))
-                })?)
+                .body(crate::common::serialize_request_body(
+                    "批量获取用户迁移状态",
+                    &self.body,
+                )?)
                 .with_supported_access_token_types(vec![
                     AccessTokenType::Tenant,
                     AccessTokenType::User,
@@ -145,5 +146,52 @@ mod tests {
         assert!(query.contains("user_id_type=user_id"));
         let sent: serde_json::Value = serde_json::from_slice(&received[0].body).unwrap();
         assert_eq!(sent["user_ids"].as_array().unwrap().len(), 2);
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_third_reachable {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit53_reachable_setters_and_execute() {
+        let server = MockServer::start().await;
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(&server)
+                .await;
+        }
+        let _ = SearchUserMigrationsRequest::new(cfg(server.uri()))
+            .execute()
+            .await;
+    }
+
+    #[tokio::test]
+    async fn unit63_over_limit_list_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = SearchUserMigrationsRequest::new(config)
+            .user_ids((0..501).map(|i| format!("u{i}")).collect())
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("user_ids"), "{err}");
     }
 }

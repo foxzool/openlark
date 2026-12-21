@@ -153,3 +153,49 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_fortieth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_faq_image() {
+        let config = Arc::new(Config::builder().app_id("ci").app_secret("ci").build());
+        assert!(
+            GetFaqImageRequestBuilder::new(config.clone(), String::new(), "img".into())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            get_faq_image(&config, "faq".into(), String::new())
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path(
+                "/open-apis/helpdesk/v1/faqs/faq_001/image/img_key_001",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(b"PNG".to_vec()))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        GetFaqImageRequestBuilder::new(config.clone(), "faq_001".into(), "img_key_001".into())
+            .execute()
+            .await
+            .expect("image");
+        get_faq_image(&config, "faq_001".into(), "img_key_001".into())
+            .await
+            .expect("helper");
+    }
+}

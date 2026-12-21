@@ -624,16 +624,17 @@ mod tests {
         let contextual_result = with_operation_context(result, "new_operation", "ClientLayer");
         assert!(contextual_result.is_err());
 
-        match contextual_result.unwrap_err() {
+        let err = contextual_result.unwrap_err();
+        assert!(matches!(
+            &err,
             CoreError::Timeout {
-                operation, ref ctx, ..
-            } => {
-                assert_eq!(operation.as_deref(), Some("new_operation"));
-                assert_eq!(ctx.operation(), Some("new_operation"));
-                assert_eq!(ctx.component(), Some("ClientLayer"));
-            }
-            other => panic!("expected timeout error, got {:?}", other.error_type()),
-        }
+                operation,
+                ctx,
+                ..
+            } if operation.as_deref() == Some("new_operation")
+                && ctx.operation() == Some("new_operation")
+                && ctx.component() == Some("ClientLayer")
+        ));
     }
 
     #[test]
@@ -691,5 +692,53 @@ mod tests {
                 error.error_type()
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_first_unit {
+    use super::*;
+    use openlark_core::error::{BuilderKind, CoreError};
+
+    #[test]
+    fn unit51_internal_and_too_large_suggestions() {
+        let internal = CoreError::builder(BuilderKind::Internal)
+            .message("unit51")
+            .build();
+        assert_eq!(internal.suggestion(), "联系技术支持，提供错误详情");
+        assert!(
+            internal
+                .recovery_steps()
+                .iter()
+                .any(|step| step.contains("系统日志"))
+        );
+
+        let too_large = CoreError::response_too_large(10, 20);
+        assert_eq!(
+            too_large.suggestion(),
+            "减小请求数据量或增大 max_response_size 配置"
+        );
+        assert!(
+            too_large
+                .recovery_steps()
+                .iter()
+                .any(|step| step.contains("max_response_size"))
+        );
+
+        let contextual = validation_error("email", "邮箱格式不正确");
+        let report = ErrorAnalyzer::new(&contextual).detailed_report();
+        assert!(report.contains("上下文信息"));
+        assert!(report.contains("发生时间"));
+    }
+
+    #[test]
+    fn unit96_detailed_report_omits_missing_timestamp() {
+        let error = validation_error("email", "邮箱格式不正确").map_context(|ctx| {
+            ctx.clear_timestamp();
+        });
+        assert!(error.context().timestamp().is_none());
+        let report = ErrorAnalyzer::new(&error).detailed_report();
+        assert!(report.contains("错误分析报告"));
+        assert!(!report.contains("发生时间"));
     }
 }

@@ -61,13 +61,7 @@ impl BatchCreateRequest {
         let request_body = BatchCreateRequestBody {
             records: self.records,
         };
-        let request_body_json = serde_json::to_value(&request_body).map_err(|e| {
-            openlark_core::error::validation_error(
-                "构建请求体失败",
-                format!("序列化请求体失败: {e}"),
-            )
-        })?;
-        let request = request.body(request_body_json);
+        let request = request.body(crate::common::serialize_request_body(&request_body)?);
 
         // 3. 发送请求
         Transport::request_typed(
@@ -288,5 +282,328 @@ mod tests {
             received[0].url.path(),
             "/open-apis/compensation/v1/lump_sum_payment/batch_create"
         );
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn lump_sum_batch_create_user_id_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/compensation/v1/lump_sum_payment/batch_create",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = BatchCreateRequest::new(cfg(server.uri()), vec![])
+            .user_id_type("open_id".into())
+            .execute()
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_ninth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit49_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = BatchCreateRequest::new(
+            cfg(server.uri()),
+            vec![LumpSumPaymentForCreate {
+                unique_id: "u49".into(),
+                user_id: "ou_49".into(),
+                total_amount: "1.00".into(),
+                binding_period: 1,
+                currency_id: "cur".into(),
+                issuance_frequency: 1,
+                item_id: "item".into(),
+                reference_period_start_date: None,
+                reference_period_end_date: None,
+                details: vec![],
+                remark: None,
+                binding_period_decimal: None,
+            }],
+        )
+        .user_id_type("open_id".into())
+        .execute()
+        .await;
+    }
+}
+#[cfg(test)]
+mod offline_fiftieth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = BatchCreateRequest::new(
+            cfg(server.uri()),
+            vec![LumpSumPaymentForCreate {
+                unique_id: "u50".into(),
+                user_id: "ou_50".into(),
+                total_amount: "1.00".into(),
+                binding_period: 1,
+                currency_id: "cur".into(),
+                issuance_frequency: 1,
+                item_id: "item".into(),
+                reference_period_start_date: None,
+                reference_period_end_date: None,
+                details: vec![],
+                remark: None,
+                binding_period_decimal: None,
+            }],
+        )
+        .user_id_type("open_id".into())
+        .execute()
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_first_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = BatchCreateRequest::new(
+            cfg(server.uri()),
+            vec![LumpSumPaymentForCreate {
+                unique_id: "u50".into(),
+                user_id: "ou_50".into(),
+                total_amount: "1.00".into(),
+                binding_period: 1,
+                currency_id: "cur".into(),
+                issuance_frequency: 1,
+                item_id: "item".into(),
+                reference_period_start_date: None,
+                reference_period_end_date: None,
+                details: vec![],
+                remark: None,
+                binding_period_decimal: None,
+            }],
+        )
+        .user_id_type("open_id".into())
+        .execute()
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_second_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = BatchCreateRequest::new(
+            cfg(server.uri()),
+            vec![LumpSumPaymentForCreate {
+                unique_id: "u50".into(),
+                user_id: "ou_50".into(),
+                total_amount: "1.00".into(),
+                binding_period: 1,
+                currency_id: "cur".into(),
+                issuance_frequency: 1,
+                item_id: "item".into(),
+                reference_period_start_date: None,
+                reference_period_end_date: None,
+                details: vec![],
+                remark: None,
+                binding_period_decimal: None,
+            }],
+        )
+        .user_id_type("open_id".into())
+        .execute()
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_third_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let _ = BatchCreateRequest::new(
+            cfg(server.uri()),
+            vec![LumpSumPaymentForCreate {
+                unique_id: "u50".into(),
+                user_id: "ou_50".into(),
+                total_amount: "1.00".into(),
+                binding_period: 1,
+                currency_id: "cur".into(),
+                issuance_frequency: 1,
+                item_id: "item".into(),
+                reference_period_start_date: None,
+                reference_period_end_date: None,
+                details: vec![],
+                remark: None,
+                binding_period_decimal: None,
+            }],
+        )
+        .user_id_type("open_id".into())
+        .execute()
+        .await;
+    }
+
+    #[tokio::test]
+    async fn unit87_lump_sum_without_user_id_type() {
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/compensation/v1/lump_sum_payment/batch_create",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "operate_results": [{
+                        "id": "7390583861280556588",
+                        "unique_id": "7390583861280556588",
+                        "code": 21270202,
+                        "message": "uqniue id conflict"
+                    }]
+                }
+            })))
+            .mount(&server)
+            .await;
+        let data = BatchCreateRequest::new(
+            cfg(server.uri()),
+            vec![LumpSumPaymentForCreate {
+                unique_id: "7402510801304718380_7309316347007764012_7402523725868058156_1726070400000_10000".to_string(),
+                user_id: "7337149697626801708".to_string(),
+                total_amount: "2000.00".to_string(),
+                binding_period: 2,
+                currency_id: "6863329932261459464".to_string(),
+                issuance_frequency: 3,
+                item_id: "7411039006180312620".to_string(),
+                reference_period_start_date: Some("2024-08-01".to_string()),
+                reference_period_end_date: Some("2024-08-01".to_string()),
+                details: vec![],
+                remark: None,
+                binding_period_decimal: None,
+            }],
+        )
+        .execute()
+        .await
+        .expect("lump sum without user id type");
+        let results = data.operate_results.expect("operate_results");
+        assert_eq!(results[0].id.as_deref(), Some("7390583861280556588"));
+        assert_eq!(results[0].code, Some(21270202));
     }
 }

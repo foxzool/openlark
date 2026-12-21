@@ -105,14 +105,16 @@ fn transport_does_not_redefine_policy_helpers() {
         "http.rs must not redefine validate_authorization; call auth::policy (ADR-0002)"
     );
     // α-delegate: Transport names the policy module, does not re-encode rules.
+    let determine = http.contains("auth::policy::determine_token_type");
+    let determine_crate = http.contains("crate::auth::policy::determine_token_type");
     assert!(
-        http.contains("auth::policy::determine_token_type")
-            || http.contains("crate::auth::policy::determine_token_type"),
+        determine || determine_crate,
         "Transport must delegate determine_token_type by name to auth::policy"
     );
+    let validate = http.contains("auth::policy::validate_token_type");
+    let validate_crate = http.contains("crate::auth::policy::validate_token_type");
     assert!(
-        http.contains("auth::policy::validate_token_type")
-            || http.contains("crate::auth::policy::validate_token_type"),
+        validate || validate_crate,
         "Transport must delegate validate_token_type by name to auth::policy"
     );
 }
@@ -120,9 +122,10 @@ fn transport_does_not_redefine_policy_helpers() {
 #[test]
 fn transport_delegates_app_ticket_recovery_by_name() {
     let http = strip_rust_comments(&read(&core_src().join("http.rs")));
+    let recover = http.contains("auth::app_ticket::recover_app_ticket_if_needed");
+    let recover_crate = http.contains("crate::auth::app_ticket::recover_app_ticket_if_needed");
     assert!(
-        http.contains("auth::app_ticket::recover_app_ticket_if_needed")
-            || http.contains("crate::auth::app_ticket::recover_app_ticket_if_needed"),
+        recover || recover_crate,
         "do_request must α-delegate recover_app_ticket_if_needed (ADR-0002)"
     );
     assert!(
@@ -162,8 +165,9 @@ fn resend_uses_unified_request_builder_not_ad_hoc_client() {
     // Visibility: recovery helpers stay crate-private (no public escape hatch).
     let raw = read(&core_src().join("auth/app_ticket.rs"));
     for name in ["recover_app_ticket_if_needed", "resend_app_ticket"] {
-        let ok = raw.contains(&format!("pub(crate) async fn {name}"))
-            || raw.contains(&format!("pub(crate) fn {name}"));
+        let async_fn = raw.contains(&format!("pub(crate) async fn {name}"));
+        let sync_fn = raw.contains(&format!("pub(crate) fn {name}"));
+        let ok = async_fn || sync_fn;
         assert!(
             ok,
             "{name} must remain pub(crate) — no public resend/recovery escape hatch"
@@ -211,6 +215,15 @@ fn auth_handler_lives_under_auth_acquisition_not_request_execution() {
         re_mod.contains("auth::AuthHandler") || re_mod.contains("crate::auth::AuthHandler"),
         "UnifiedRequestBuilder must import AuthHandler from auth, not define it locally"
     );
+}
+
+#[test]
+fn unit66_strip_rust_comments_removes_line_and_block_comments() {
+    let stripped = strip_rust_comments("let a = 1; // line\n/* block */\nlet b = 2;\n");
+    assert!(stripped.contains("let a = 1;"));
+    assert!(stripped.contains("let b = 2;"));
+    assert!(!stripped.contains("line"));
+    assert!(!stripped.contains("block"));
 }
 
 #[test]

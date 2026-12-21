@@ -136,3 +136,122 @@ impl UpdatePasswordRequest {
         Transport::request_typed(req, &self.config, Some(option), "重置登录密码").await
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn passport_user_id_type_as_str_covers_open_and_union() {
+        assert_eq!(PassportUserIdType::OpenId.as_str(), "open_id");
+        assert_eq!(PassportUserIdType::UnionId.as_str(), "union_id");
+        assert_eq!(PassportUserIdType::UserId.as_str(), "user_id");
+    }
+}
+
+#[cfg(test)]
+mod unit85_password_update_without_user_id_type {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit85_password_update_without_user_id_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path("/open-apis/passport/v1/password"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let _decoded = UpdatePasswordRequest::new(config)
+            .execute_with_options(
+                UpdatePasswordBody {
+                    user_id: "u_085".to_string(),
+                    password: Some("1234abcd".to_string()),
+                    require_reset: Some(true),
+                },
+                RequestOption::builder()
+                    .tenant_access_token("tenant-token")
+                    .build(),
+            )
+            .await
+            .expect("password update without user_id_type");
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("user_id_type="), "{query}");
+    }
+}
+
+#[cfg(test)]
+mod offline_unit118_password_validate {
+    use super::*;
+
+    #[tokio::test]
+    async fn unit118_empty_user_id_rejected() {
+        let config = Config::builder().app_id("a").app_secret("b").build();
+        let err = UpdatePasswordRequest::new(config)
+            .execute(UpdatePasswordBody {
+                user_id: String::new(),
+                password: Some("Abcd1234!".into()),
+                require_reset: None,
+            })
+            .await
+            .expect_err("empty user_id");
+        assert!(err.to_string().contains("user_id"), "{err}");
+    }
+}
+
+#[cfg(test)]
+mod offline_unit120_password_user_id_type {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit120_password_with_user_id_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path("/open-apis/passport/v1/password"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        UpdatePasswordRequest::new(config)
+            .user_id_type(PassportUserIdType::OpenId)
+            .execute_with_options(
+                UpdatePasswordBody {
+                    user_id: "ou_unit120".into(),
+                    password: Some("Abcd1234!".into()),
+                    require_reset: None,
+                },
+                RequestOption::builder()
+                    .tenant_access_token("tenant-token")
+                    .build(),
+            )
+            .await
+            .expect("password with user_id_type");
+        let received = server.received_requests().await.unwrap_or_default();
+        assert_eq!(received.len(), 1);
+        let query = received[0].url.query().unwrap_or("");
+        assert!(query.contains("user_id_type=open_id"), "{query}");
+    }
+}

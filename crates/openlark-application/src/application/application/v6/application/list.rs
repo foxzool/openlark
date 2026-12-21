@@ -208,3 +208,48 @@ mod tests {
         assert!(err.to_string().contains("lang 不能为空"));
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_eighth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_application_list() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/application/v6/applications"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "data": { "items": [] } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        ListApplicationsRequest::new(config.clone())
+            .lang("zh_cn")
+            .page_token("tok")
+            .user_id_type("open_id")
+            .payment_type(0)
+            .owner_type(2)
+            .execute()
+            .await
+            .expect("list");
+        ListApplicationsRequest::new(config)
+            .lang("en_us")
+            .page_token("tok")
+            .user_id_type("user_id")
+            .payment_type(1)
+            .owner_type(1)
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

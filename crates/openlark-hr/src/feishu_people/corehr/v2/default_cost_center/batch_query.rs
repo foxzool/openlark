@@ -242,3 +242,65 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn default_cost_center_body_and_user_id_type() {
+        assert!(
+            BatchQueryRequest::new(Config::default())
+                .body(BatchQueryBody {
+                    employment_ids: vec![],
+                })
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/corehr/v2/default_cost_centers/batch_query",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        BatchQueryRequest::new(cfg(server.uri()))
+            .body(BatchQueryBody {
+                employment_ids: vec!["emp47".into()],
+            })
+            .user_id_type("open_id")
+            .execute()
+            .await
+            .ok();
+    }
+
+    #[tokio::test]
+    async fn unit62_over_limit_list_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = BatchQueryRequest::new(config)
+            .employment_ids((0..101).map(|i| format!("e{i}")).collect())
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("employment_ids"), "{err}");
+    }
+}

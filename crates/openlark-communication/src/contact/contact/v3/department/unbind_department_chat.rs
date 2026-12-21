@@ -140,3 +140,84 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_seventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_unbind_department_chat() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            UnbindDepartmentChatRequest::new(config)
+                .execute(UnbindDepartmentChatBody::new(""))
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/contact/v3/departments/unbind_department_chat",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let body = UnbindDepartmentChatBody::new("dept1");
+        UnbindDepartmentChatRequest::new(config.clone())
+            .department_id_type(DepartmentIdType::OpenDepartmentId)
+            .execute(body.clone())
+            .await
+            .expect("unbind");
+        UnbindDepartmentChatRequest::new(config)
+            .department_id_type(DepartmentIdType::OpenDepartmentId)
+            .execute_with_options(body, openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}
+
+#[cfg(test)]
+mod unit85_unbind_without_department_id_type {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit85_unbind_without_department_id_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/contact/v3/departments/unbind_department_chat",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let _decoded = UnbindDepartmentChatRequest::new(config)
+            .execute(UnbindDepartmentChatBody::new("dept085"))
+            .await
+            .expect("unbind without department_id_type");
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("department_id_type="), "{query}");
+    }
+}

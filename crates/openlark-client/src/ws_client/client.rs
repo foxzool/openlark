@@ -199,6 +199,12 @@ mod tests {
         ))
         .expect("url");
         let capture = Capture(Mutex::new(Vec::new()));
+        let metadata = log::Metadata::builder()
+            .level(log::Level::Info)
+            .target("unit58")
+            .build();
+        assert!(log::Log::enabled(&capture, &metadata));
+        log::Log::flush(&capture);
         log_connected_to(&url, &capture);
         let lines = capture.0.lock().expect("log").clone();
         assert_eq!(lines.len(), 1);
@@ -221,5 +227,30 @@ mod tests {
         assert!(!second.contains("AK_CASE"), "{second}");
         assert!(!second.contains("TK_CASE"), "{second}");
         assert!(second.contains("service_id=1"), "{second}");
+
+        let debug = log::Metadata::builder()
+            .level(log::Level::Debug)
+            .target("unit81")
+            .build();
+        assert!(!log::Log::enabled(&capture, &debug));
+        let record = log::Record::builder()
+            .metadata(debug)
+            .args(format_args!("debug record stays out of the capture"))
+            .build();
+        log::Log::log(&capture, &record);
+        let lines = capture.0.lock().expect("log").clone();
+        assert_eq!(lines.len(), 2);
+        assert!(!lines.iter().any(|line| line.contains("debug record")));
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_fifth_unit {
+    use super::*;
+
+    #[test]
+    fn unit55_redact_url_without_query() {
+        let url = Url::parse("wss://msg-frontier.feishu.cn/ws/v2").expect("url");
+        assert_eq!(redact_ws_url(&url), "wss://msg-frontier.feishu.cn/ws/v2");
     }
 }

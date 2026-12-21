@@ -104,3 +104,22 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_fifth_unit {
+    use super::*;
+    use crate::im::v1::chat::menu_tree::models::ChatMenuTopLevelIdsBody;
+
+    #[tokio::test]
+    async fn unit55_menu_sort_rejects_empty_ids() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        let err = SortChatMenuTreeRequest::new(config)
+            .chat_id("oc_55")
+            .execute(ChatMenuTopLevelIdsBody {
+                chat_menu_top_level_ids: vec![],
+            })
+            .await
+            .expect_err("empty ids");
+        assert!(err.to_string().contains("chat_menu_top_level_ids"));
+    }
+}

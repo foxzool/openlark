@@ -212,3 +212,71 @@ mod tests {
         assert!(query.contains("limit=10"), "缺 limit: {query}");
     }
 }
+
+#[cfg(test)]
+mod offline_forty_first_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_plain_config() -> Config {
+        Config::builder().app_id("ci").app_secret("ci").build()
+    }
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_okr_list_remaining() {
+        let cfg = offline_plain_config();
+        assert!(
+            ListRequest::new(cfg.clone(), "user_001".into(), -1, 10)
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ListRequest::new(cfg.clone(), "user_001".into(), 0, 11)
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ListRequest::new(cfg, "user_001".into(), 0, 10)
+                .period_ids((0..11).map(|i| format!("p{i}")).collect())
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/okr/v1/users/user_001/okrs"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "okr_list": [], "total": 0 }
+            })))
+            .mount(&server)
+            .await;
+
+        ListRequest::new(offline_mock_config(server.uri()), "user_001".into(), 0, 10)
+            .user_id_type("open_id".into())
+            .lang("zh_cn".into())
+            .period_ids(vec!["p1".into()])
+            .execute()
+            .await
+            .expect("list");
+        ListRequest::new(offline_mock_config(server.uri()), "user_001".into(), 0, 10)
+            .user_id_type("user_id".into())
+            .lang("en_us".into())
+            .period_ids(vec!["p2".into()])
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

@@ -66,3 +66,20 @@ impl SystemStatusResource {
         BatchCloseSystemStatusRequest::new(self.config.clone(), status_id)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn system_status_resource_config_clones_shared_config() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        let resource = SystemStatusResource::new(Arc::clone(&config));
+        assert!(Arc::ptr_eq(&resource.config(), &config));
+    }
+}

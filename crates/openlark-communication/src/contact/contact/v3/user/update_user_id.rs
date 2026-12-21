@@ -160,3 +160,49 @@ mod tests {
         assert_eq!(request.user_id_type, Some(UserIdType::UnionId));
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_second_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_update_user_id() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            UpdateUserIdRequest::new(config)
+                .execute(UpdateUserIdBody::new("new"))
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path_regex(
+                r"^/open-apis/contact/v3/users/u1/update_user_id",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let body = UpdateUserIdBody::new("new");
+        UpdateUserIdRequest::new(config.clone())
+            .user_id("u1")
+            .user_id_type(UserIdType::OpenId)
+            .execute(body.clone())
+            .await
+            .expect("update");
+        UpdateUserIdRequest::new(config)
+            .user_id("u1")
+            .execute_with_options(body, openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

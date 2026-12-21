@@ -105,3 +105,20 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_fifth_unit {
+    use super::*;
+    use crate::im::v1::chat::tab::models::TabIdsBody;
+
+    #[tokio::test]
+    async fn unit55_delete_tabs_rejects_empty_ids() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        let err = DeleteChatTabsRequest::new(config)
+            .chat_id("oc_55")
+            .execute(TabIdsBody { tab_ids: vec![] })
+            .await
+            .expect_err("empty ids");
+        assert!(err.to_string().contains("tab_ids"));
+    }
+}

@@ -322,16 +322,39 @@ mod tests {
                 Ok(())
             }
         }
-        let err = EventDispatcherHandler::builder()
+        assert!(crate::ws_client::EventHandler::handle(&Noop, b"{}").is_ok());
+        let handler = EventDispatcherHandler::builder()
             .register_approval_approval_updated_v4(|_event: ApprovalApprovalUpdatedV4| Ok(()))
             .expect("first")
+            .build();
+        handler
+            .do_without_validation(APPROVAL_UPDATED_FIXTURE.as_bytes())
+            .expect("dispatch updated");
+        let on_updated = |_event: ApprovalApprovalUpdatedV4| Ok(());
+        on_updated(serde_json::from_str(APPROVAL_UPDATED_FIXTURE).expect("updated"))
+            .expect("updated closure");
+        let err = EventDispatcherHandler::builder()
+            .register_approval_approval_updated_v4(on_updated)
+            .expect("first again")
             .register_raw("approval.approval.updated_v4", Noop)
             .expect_err("dup typed-then-raw");
         assert!(err.contains("already registered"));
+        let handler = EventDispatcherHandler::builder()
+            .register_approval_task_status_changed_v4(|_event: ApprovalTaskStatusChangedV4| Ok(()))
+            .expect("task register")
+            .build();
+        handler
+            .do_without_validation(TASK_STATUS_CHANGED_FIXTURE.as_bytes())
+            .expect("dispatch task");
         let err = EventDispatcherHandler::builder()
             .register_raw("approval.task.status_changed_v4", Noop)
             .expect("raw first")
-            .register_approval_task_status_changed_v4(|_event: ApprovalTaskStatusChangedV4| Ok(()))
+            .register_approval_task_status_changed_v4({
+                let on_task = |_event: ApprovalTaskStatusChangedV4| Ok(());
+                on_task(serde_json::from_str(TASK_STATUS_CHANGED_FIXTURE).expect("task"))
+                    .expect("task closure");
+                on_task
+            })
             .expect_err("dup raw-then-typed");
         assert!(err.contains("already registered"));
     }
@@ -383,5 +406,30 @@ mod tests {
             seen_op.lock().expect("lock").as_deref(),
             Some("1700000000001")
         );
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+    use crate::ws_client::{EventDispatcherHandler, EventHandler};
+
+    struct Noop;
+    impl EventHandler for Noop {
+        fn handle(&self, _payload: &[u8]) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn typed_handler_and_duplicate_closures_run() {
+        assert!(Noop.handle(b"{}").is_ok());
+        let handler = EventDispatcherHandler::builder()
+            .register_approval_approval_updated_v4(|_event: ApprovalApprovalUpdatedV4| Ok(()))
+            .expect("register")
+            .build();
+        handler
+            .do_without_validation(r#"{"schema":"2.0","header":{"event_id":"a1","event_type":"approval.approval.updated_v4","token":"t","app_id":"cli_x","tenant_key":"tk"},"event":{"object":{"approval_id":"apv_1"}}}"#.as_bytes())
+            .expect("dispatch");
     }
 }

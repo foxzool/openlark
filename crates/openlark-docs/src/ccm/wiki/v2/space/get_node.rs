@@ -119,7 +119,7 @@ mod tests {
         let resp = GetWikiSpaceNodeRequest::new(config)
             .execute(GetWikiSpaceNodeParams {
                 token: "nt001".into(),
-                obj_type: None,
+                obj_type: Some("wiki".into()),
             })
             .await
             .expect("获取知识空间节点应成功");
@@ -127,5 +127,52 @@ mod tests {
         let received = server.received_requests().await.unwrap_or_default();
         assert_eq!(received.len(), 1);
         assert_eq!(received[0].url.path(), "/open-apis/wiki/v2/spaces/get_node");
+    }
+}
+
+#[cfg(test)]
+mod unit84_wiki_get_node_without_obj_type {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit84_wiki_get_node_without_obj_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/wiki/v2/spaces/get_node"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "node": {
+                        "space_id": "wiki084",
+                        "node_token": "nt084",
+                        "title": "节点"
+                    }
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = GetWikiSpaceNodeRequest::new(config)
+            .execute(GetWikiSpaceNodeParams {
+                token: "nt084".into(),
+                obj_type: None,
+            })
+            .await
+            .expect("get node without obj_type");
+        let node = resp.node.expect("node");
+        assert_eq!(node.node_token, "nt084");
+        assert_eq!(node.title.as_deref(), Some("节点"));
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(query.contains("token=nt084"), "{query}");
+        assert!(!query.contains("obj_type="), "{query}");
     }
 }

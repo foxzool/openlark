@@ -166,3 +166,56 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_fifteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_tasklist_tasks_filters_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/task/v2/tasklists/tl_1/tasks"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "has_more": false, "items": [] }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        GetTasklistTasksRequest::new(config.clone(), "tl_1")
+            .page_size(10)
+            .page_token("tok")
+            .filter("priority = 1")
+            .sort(serde_json::json!([{ "field": "created_at" }]))
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("list options");
+        GetTasklistTasksRequest::new(config, "tl_1")
+            .execute()
+            .await
+            .expect("list execute");
+        assert!(
+            GetTasklistTasksRequest::new(
+                Arc::new(Config::builder().app_id("a").app_secret("b").build()),
+                " ",
+            )
+            .execute()
+            .await
+            .is_err()
+        );
+        assert_eq!(
+            ListTasklistTasksResponse::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

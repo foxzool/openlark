@@ -299,3 +299,55 @@ mod tests {
         assert!(sent.get("file_name").is_none());
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fourth_unit {
+    use super::*;
+
+    fn offline_plain_config() -> Config {
+        Config::builder().app_id("ci").app_secret("ci").build()
+    }
+
+    #[tokio::test]
+    async fn offline_import_task_create_remaining() {
+        assert!(
+            CreateImportTaskRequest::new(
+                offline_plain_config(),
+                "pdf",
+                "file_token_44",
+                "doc",
+                Point::new("fld"),
+            )
+            .execute()
+            .await
+            .is_err()
+        );
+        assert!(
+            CreateImportTaskRequest::new(
+                offline_plain_config(),
+                "pdf",
+                "file_token_44",
+                "docx",
+                Point {
+                    mount_type: 2,
+                    mount_key: "fld".into(),
+                },
+            )
+            .execute()
+            .await
+            .is_err()
+        );
+        assert!(
+            CreateImportTaskRequest::new(
+                offline_plain_config(),
+                "pdf",
+                "",
+                "docx",
+                Point::new("fld"),
+            )
+            .execute()
+            .await
+            .is_err()
+        );
+    }
+}

@@ -180,6 +180,7 @@ mod tests {
             .obj_token("obj001")
             .obj_type("docx")
             .parent_wiki_token("pwt001")
+            .apply(true)
             .execute()
             .await
             .expect("移动云文档至知识空间应成功");
@@ -196,7 +197,7 @@ mod tests {
         assert_eq!(body["obj_token"], "obj001");
         assert_eq!(body["obj_type"], "docx");
         assert_eq!(body["parent_wiki_token"], "pwt001");
-        assert!(body.get("apply").is_none());
+        assert_eq!(body["apply"], true);
     }
 
     /// 端到端：不设置 parent_wiki_token 时省略该字段（移动为知识空间一级节点）。

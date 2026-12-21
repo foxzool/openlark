@@ -423,7 +423,7 @@ async fn transport_oversized_known_body_returns_response_too_large() {
 /// Transfer-Encoding: chunked（无 Content-Length）且 body 超限 → 流式累计限流（#422 streamed oversized）。
 #[tokio::test]
 async fn transport_oversized_streamed_body_returns_response_too_large() {
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::io::AsyncWriteExt;
     use tokio::net::TcpListener;
 
     let listener = TcpListener::bind("127.0.0.1:0")
@@ -437,14 +437,8 @@ async fn transport_oversized_streamed_body_returns_response_too_large() {
         let (mut stream, _) = listener.accept().await.expect("accept");
         let mut buf = vec![0u8; 4096];
         // 读完请求头
-        loop {
-            let n = stream.read(&mut buf).await.expect("read req");
-            if n == 0 {
-                return;
-            }
-            if buf[..n].windows(4).any(|w| w == b"\r\n\r\n") {
-                break;
-            }
+        if !read_request_headers(&mut stream, &mut buf).await {
+            return;
         }
         // 无 Content-Length 的 chunked 响应 → content_length() 为 None，走流式累计
         let resp = format!(
@@ -818,11 +812,9 @@ async fn transport_custom_unimplemented_returns_error() {
     let err = Transport::<UnimplementedCustom>::request(req, &config, Some(no_auth_option()))
         .await
         .expect_err("unimplemented custom must not fall through to Data");
-    assert!(
-        err.to_string().to_lowercase().contains("custom")
-            || err.to_string().contains("from_custom"),
-        "got: {err}"
-    );
+    let mentions_custom = err.to_string().to_lowercase().contains("custom");
+    let mentions_from_custom = err.to_string().contains("from_custom");
+    assert!(mentions_custom || mentions_from_custom, "got: {err}");
 }
 
 /// raw 路径：HTTP 非 2xx 不得伪装为 code=0 成功（Codex #451 Spec High）。
@@ -1116,4 +1108,74 @@ async fn request_typed_feishu_business_error_classifies_and_attaches_context() {
         }
         other => panic!("expected CoreError::Api for business error, got: {other:?}"),
     }
+}
+
+async fn read_request_headers(stream: &mut tokio::net::TcpStream, buf: &mut [u8]) -> bool {
+    use tokio::io::AsyncReadExt;
+    loop {
+        let n = stream.read(buf).await.expect("read req");
+        if n == 0 {
+            return false;
+        }
+        if buf[..n].windows(4).any(|w| w == b"\r\n\r\n") {
+            return true;
+        }
+    }
+}
+
+#[tokio::test]
+async fn unit68_chunked_reader_returns_when_peer_closes_before_headers() {
+    use tokio::io::AsyncWriteExt;
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind early close");
+    let addr = listener.local_addr().expect("addr");
+    let server = tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.expect("accept");
+        let mut buf = vec![0u8; 64];
+        read_request_headers(&mut stream, &mut buf).await
+    });
+    let mut client = tokio::net::TcpStream::connect(addr).await.expect("connect");
+    client.shutdown().await.expect("close before headers");
+    let saw_headers = server.await.expect("server saw close");
+    assert!(!saw_headers);
+}
+
+#[test]
+fn unit67_contract_response_types_round_trip_serde() {
+    let text = TextBody("hello".into());
+    let encoded = serde_json::to_string(&text).expect("text json");
+    let decoded: TextBody = serde_json::from_str(&encoded).expect("text decode");
+    assert_eq!(decoded, text);
+
+    let binary = BinaryFile {
+        file_name: "a.bin".into(),
+        content: vec![1, 2],
+    };
+    let encoded = serde_json::to_value(&binary).expect("binary json");
+    assert_eq!(encoded["file_name"], "a.bin");
+    let binary_err = serde_json::from_value::<BinaryFile>(encoded).expect_err("from_binary only");
+    assert!(binary_err.to_string().contains("from_binary"));
+
+    let custom = CustomRaw(vec![9]);
+    let encoded = serde_json::to_value(&custom).expect("custom json");
+    let custom_err = serde_json::from_value::<CustomRaw>(encoded).expect_err("from_custom only");
+    assert!(custom_err.to_string().contains("from_custom"));
+}
+
+#[tokio::test]
+async fn unit128_transport_rejects_multipart_json_array_body() {
+    let config = contract_config("https://open.feishu.cn");
+    let req = ApiRequest::<ContractData>::post("https://open.feishu.cn/open-apis/unit128/upload")
+        .file_content(b"abc".to_vec())
+        .json_body(&serde_json::json!(["not", "object"]));
+    let err = Transport::<ContractData>::request(req, &config, None)
+        .await
+        .expect_err("non-object multipart");
+    assert!(
+        err.to_string().contains("Invalid form data") || format!("{err:?}").contains("form"),
+        "{err:?}"
+    );
 }

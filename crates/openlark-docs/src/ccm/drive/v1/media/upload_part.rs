@@ -256,3 +256,53 @@ mod tests {
         assert!(err.to_string().contains("一致"));
     }
 }
+
+#[cfg(test)]
+mod offline_forty_third_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_upload_part_success() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/drive/v1/medias/upload_part"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { }
+            })))
+            .mount(&server)
+            .await;
+
+        UploadPartMediaRequest::new(
+            offline_mock_config(server.uri()),
+            "up_43",
+            0,
+            4,
+            vec![1, 2, 3, 4],
+        )
+        .checksum("3248270248")
+        .execute()
+        .await
+        .expect("upload");
+        UploadPartMediaRequest::new(
+            offline_mock_config(server.uri()),
+            "up_43",
+            1,
+            4,
+            vec![5, 6, 7, 8],
+        )
+        .execute_with_options(openlark_core::req_option::RequestOption::default())
+        .await
+        .expect("options");
+    }
+}

@@ -133,21 +133,71 @@ mod tests {
                 Ok(())
             }
         }
-        let err = EventDispatcherHandler::builder()
+        assert!(crate::ws_client::EventHandler::handle(&Noop, b"{}").is_ok());
+        let handler = EventDispatcherHandler::builder()
             .register_mail_user_mailbox_event_message_received_v1(
                 |_event: MailUserMailboxEventMessageReceivedV1| Ok(()),
             )
             .expect("first")
+            .build();
+        handler
+            .do_without_validation(MESSAGE_RECEIVED_FIXTURE.as_bytes())
+            .expect("dispatch mail");
+        let on_mail = |_event: MailUserMailboxEventMessageReceivedV1| Ok(());
+        on_mail(serde_json::from_str(MESSAGE_RECEIVED_FIXTURE).expect("mail"))
+            .expect("mail closure");
+        let err = EventDispatcherHandler::builder()
+            .register_mail_user_mailbox_event_message_received_v1(on_mail)
+            .expect("first again")
             .register_raw("mail.user_mailbox.event.message_received_v1", Noop)
             .expect_err("dup typed-then-raw");
         assert!(err.contains("already registered"));
-        let err = EventDispatcherHandler::builder()
-            .register_raw("mail.user_mailbox.event.message_received_v1", Noop)
-            .expect("raw first")
+        let handler = EventDispatcherHandler::builder()
             .register_mail_user_mailbox_event_message_received_v1(
                 |_event: MailUserMailboxEventMessageReceivedV1| Ok(()),
             )
+            .expect("second register")
+            .build();
+        handler
+            .do_without_validation(MESSAGE_RECEIVED_FIXTURE.as_bytes())
+            .expect("dispatch mail again");
+        let err = EventDispatcherHandler::builder()
+            .register_raw("mail.user_mailbox.event.message_received_v1", Noop)
+            .expect("raw first")
+            .register_mail_user_mailbox_event_message_received_v1({
+                let on_mail_again = |_event: MailUserMailboxEventMessageReceivedV1| Ok(());
+                on_mail_again(serde_json::from_str(MESSAGE_RECEIVED_FIXTURE).expect("mail again"))
+                    .expect("mail closure again");
+                on_mail_again
+            })
             .expect_err("dup raw-then-typed");
         assert!(err.contains("already registered"));
+    }
+}
+
+#[cfg(test)]
+mod offline_forty_eighth_unit {
+    use super::*;
+    use crate::ws_client::{EventDispatcherHandler, EventHandler};
+
+    struct Noop;
+    impl EventHandler for Noop {
+        fn handle(&self, _payload: &[u8]) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn typed_handler_and_duplicate_closures_run() {
+        assert!(Noop.handle(b"{}").is_ok());
+        let handler = EventDispatcherHandler::builder()
+            .register_mail_user_mailbox_event_message_received_v1(
+                |_event: MailUserMailboxEventMessageReceivedV1| Ok(()),
+            )
+            .expect("register")
+            .build();
+        handler
+            .do_without_validation(r#"{"schema":"2.0","header":{"event_id":"m1","event_type":"mail.user_mailbox.event.message_received_v1","token":"t","app_id":"cli_x","tenant_key":"tk"},"event":{"message_id":"msg_1"}}"#.as_bytes())
+            .expect("dispatch");
     }
 }

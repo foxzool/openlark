@@ -6,8 +6,8 @@
 //! body 仅一个必填字段 `{is_approved: boolean}`。
 
 use openlark_core::{
-    SDKResult, api::ApiRequest, config::Config, constants::AccessTokenType,
-    error::validation_error, http::Transport, req_option::RequestOption, validate_required,
+    SDKResult, api::ApiRequest, config::Config, constants::AccessTokenType, http::Transport,
+    req_option::RequestOption, validate_required,
 };
 use serde::{Deserialize, Serialize};
 
@@ -72,10 +72,10 @@ impl ApproveDeviceApplyRecordRequest {
             self.device_apply_record_id
         );
         let req: ApiRequest<serde_json::Value> = ApiRequest::put(&path)
-            .body(
-                serde_json::to_value(self.body)
-                    .map_err(|e| validation_error("审批设备申报", format!("序列化失败: {e}")))?,
-            )
+            .body(crate::common::serialize_request_body(
+                "审批设备申报",
+                &self.body,
+            )?)
             .with_supported_access_token_types(vec![AccessTokenType::Tenant]);
 
         Transport::request_typed(req, &self.config, Some(option), "审批设备申报").await
@@ -150,5 +150,39 @@ mod tests {
         let sent: serde_json::Value = serde_json::from_slice(&received[0].body).unwrap();
         // 官方请求体仅一个必填字段 is_approved
         assert_eq!(sent, json!({ "is_approved": true }));
+    }
+}
+
+#[cfg(test)]
+mod offline_fifty_third_reachable {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn unit53_reachable_setters_and_execute() {
+        let server = MockServer::start().await;
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(&server)
+                .await;
+        }
+        let _ = ApproveDeviceApplyRecordRequest::new(cfg(server.uri()), "unit53".to_string())
+            .reject()
+            .execute()
+            .await;
     }
 }

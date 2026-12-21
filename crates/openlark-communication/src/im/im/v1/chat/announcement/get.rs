@@ -121,3 +121,102 @@ mod tests {
         assert_eq!(request.user_id_type, Some(UserIdType::UnionId));
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_ninth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_announcement_get() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            GetChatAnnouncementRequest::new(config)
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/im/v1/chats/oc_1/announcement"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {
+                    "content": "hi",
+                    "revision": "1",
+                    "create_time": "1",
+                    "update_time": "1",
+                    "owner_id_type": "open_id",
+                    "owner_id": "ou_1",
+                    "modifier_id_type": "open_id",
+                    "modifier_id": "ou_1"
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        GetChatAnnouncementRequest::new(config.clone())
+            .chat_id("oc_1")
+            .user_id_type(UserIdType::OpenId)
+            .execute()
+            .await
+            .expect("get");
+        GetChatAnnouncementRequest::new(config)
+            .chat_id("oc_1")
+            .user_id_type(UserIdType::UserId)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}
+
+#[cfg(test)]
+mod unit85_announcement_get_without_user_id_type {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit85_announcement_get_without_user_id_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/im/v1/chats/oc085/announcement"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "content": "公告",
+                    "revision": "2",
+                    "create_time": "1",
+                    "update_time": "2",
+                    "owner_id_type": "open_id",
+                    "owner_id": "ou_085",
+                    "modifier_id_type": "open_id",
+                    "modifier_id": "ou_085"
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = GetChatAnnouncementRequest::new(config)
+            .chat_id("oc085")
+            .execute()
+            .await
+            .expect("announcement without user_id_type");
+        assert_eq!(resp.content, "公告");
+        assert_eq!(resp.revision, "2");
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(!query.contains("user_id_type="), "{query}");
+    }
+}

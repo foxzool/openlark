@@ -87,9 +87,7 @@ impl CreateTaskCollaboratorRequestV1 {
         let mut request =
             ApiRequest::<CreateTaskCollaboratorResponseV1>::post(api_endpoint.to_url());
 
-        let body_json = serde_json::to_value(&self.body).map_err(|e| {
-            openlark_core::error::validation_error("序列化请求体失败", e.to_string().as_str())
-        })?;
+        let body_json = crate::common::serialize_request_body(&self.body)?;
 
         request = request.body(body_json);
 
@@ -157,6 +155,57 @@ mod tests {
         assert_eq!(
             endpoint.to_url(),
             "/open-apis/task/v1/tasks/task_123/collaborators"
+        );
+    }
+}
+
+#[cfg(test)]
+mod offline_eighteenth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_collaborator_create_execute_and_validation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/task/v1/tasks/task_123/collaborators"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "collaborator": { "id": "ou_1" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        CreateTaskCollaboratorRequestV1::new(config.clone(), "task_123")
+            .id("ou_1")
+            .execute()
+            .await
+            .expect("collaborator");
+        CreateTaskCollaboratorRequestV1::new(config, "task_123")
+            .id_list(vec!["ou_2"])
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("collaborator options");
+        assert!(
+            CreateTaskCollaboratorRequestV1::new(
+                Arc::new(Config::builder().app_id("a").app_secret("b").build()),
+                "task_123",
+            )
+            .execute()
+            .await
+            .is_err()
+        );
+        assert_eq!(
+            CreateTaskCollaboratorResponseV1::data_format(),
+            ResponseFormat::Data
         );
     }
 }

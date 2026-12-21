@@ -303,3 +303,18 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_fifth_unit {
+    use super::*;
+
+    #[tokio::test]
+    async fn unit55_oidc_access_token_default_execute_rejects_empty_code() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        let err = OidcAccessTokenRequestBuilder::new(config)
+            .execute()
+            .await
+            .expect_err("empty code");
+        assert!(err.to_string().contains("授权码"));
+    }
+}

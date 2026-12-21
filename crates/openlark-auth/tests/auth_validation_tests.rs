@@ -71,6 +71,12 @@ mod validation_tests {
     }
 
     #[test]
+    fn unit66_validation_macro_accepts_non_empty_value() {
+        let result = macro_required_check("cli_demo");
+        assert!(result.is_ok());
+    }
+
+    #[test]
     fn test_validation_api_error_response_parsing() {
         let raw: RawResponse = serde_json::from_str(
             r#"{

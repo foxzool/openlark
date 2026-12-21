@@ -159,3 +159,45 @@ mod tests {
         assert_eq!(request.query_params.len(), 2);
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_seventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_calendar_get() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(GetCalendarRequest::new(config).execute().await.is_err());
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/calendar/v4/calendars/cal1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "calendar": { "calendar_id": "cal1", "summary": "团队" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        GetCalendarRequest::new(config.clone())
+            .calendar_id("cal1")
+            .query_param("user_id_type", "open_id")
+            .execute()
+            .await
+            .expect("get");
+        GetCalendarRequest::new(config)
+            .calendar_id("cal1")
+            .query_param("user_id_type", "open_id")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+        assert_eq!(GetCalendarResponse::data_format(), ResponseFormat::Data);
+    }
+}

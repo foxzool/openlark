@@ -117,3 +117,38 @@ mod tests {
         assert_eq!(received[0].url.query_pairs().count(), 3);
     }
 }
+
+#[cfg(test)]
+mod unit85_ticket_image_without_index {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit85_ticket_image_without_index() {
+        let server = MockServer::start().await;
+        let image_bytes = vec![1, 2, 3, 4];
+        Mock::given(method("GET"))
+            .and(path("/open-apis/helpdesk/v1/ticket_images"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(image_bytes.clone()))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let bytes = GetTicketImageRequest::new(config, "tk085", "om085")
+            .execute()
+            .await
+            .expect("ticket image without index");
+        assert_eq!(bytes, image_bytes);
+        let received = server.received_requests().await.unwrap_or_default();
+        let query = received[0].url.query().unwrap_or("");
+        assert!(query.contains("ticket_id=tk085"), "{query}");
+        assert!(!query.contains("index="), "{query}");
+    }
+}

@@ -210,3 +210,99 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn update_version_body_token_and_blank_wk_id() {
+        assert!(
+            UpdateVersionRequest::new(Config::default())
+                .employment_id("emp47")
+                .cost_allocation(CostAllocationForUpdate {
+                    wk_id: String::new(),
+                    effective_time: None,
+                    expiration_time: None,
+                    job_data_cost_center_id: None,
+                    reason: None,
+                })
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v2/cost_allocations/update_version"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        UpdateVersionRequest::new(cfg(server.uri()))
+            .body(UpdateVersionBody {
+                employment_id: "emp47".into(),
+                cost_allocation: Some(CostAllocationForUpdate {
+                    wk_id: "wk47".into(),
+                    effective_time: None,
+                    expiration_time: None,
+                    job_data_cost_center_id: None,
+                    reason: None,
+                }),
+            })
+            .client_token("ct47")
+            .execute()
+            .await
+            .ok();
+    }
+}
+
+#[cfg(test)]
+mod unit85_update_version_without_cost_allocation {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit85_update_version_without_cost_allocation() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/corehr/v2/cost_allocations/update_version"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "data": { "updated": true } }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let resp = UpdateVersionRequest::new(config)
+            .employment_id("emp085")
+            .execute()
+            .await
+            .expect("update version without cost_allocation");
+        assert_eq!(resp.data.get("updated"), Some(&serde_json::json!(true)));
+        let received = server.received_requests().await.unwrap_or_default();
+        let sent: serde_json::Value =
+            serde_json::from_slice(&received[0].body).expect("request body");
+        assert_eq!(sent["employment_id"], "emp085");
+        assert!(sent.get("cost_allocation").is_none(), "{sent}");
+    }
+}

@@ -189,3 +189,79 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_fiftieth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(base: impl Into<String>) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn mock_any(server: &MockServer) {
+        for verb in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            Mock::given(method(verb))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "code": 0, "msg": "success", "data": {}
+                })))
+                .mount(server)
+                .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn unit50_mock_execute() {
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = ExpeditingRequestBuilder::new(cfg(server.uri()), "task_001")
+            .operator_user_id("u_000")
+            .expediting_user_ids(vec!["u_001".to_string(), "u_002".to_string()])
+            .opinion("请尽快处理")
+            .execute()
+            .await;
+    }
+
+    #[tokio::test]
+    async fn unit50_single_user_setter_and_empty_list() {
+        let err = ExpeditingRequestBuilder::new(
+            Config::builder().app_id("ci").app_secret("ci").build(),
+            "task_001",
+        )
+        .operator_user_id("u_000")
+        .execute()
+        .await
+        .expect_err("empty expediting users");
+        assert!(err.to_string().contains("催办") || err.to_string().contains("不能为空"));
+
+        let server = MockServer::start().await;
+        mock_any(&server).await;
+        let _ = ExpeditingRequestBuilder::new(cfg(server.uri()), "task_001")
+            .operator_user_id("u_000")
+            .expediting_user_id("u_050")
+            .execute()
+            .await;
+    }
+
+    #[tokio::test]
+    async fn unit63_over_limit_list_is_rejected() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let err = ExpeditingRequestBuilder::new(config, "task_001")
+            .operator_user_id("u_000")
+            .expediting_user_ids((0..21).map(|i| format!("u_{i}")))
+            .execute()
+            .await
+            .expect_err("over limit");
+        assert!(err.to_string().contains("催办用户ID列表"), "{err}");
+    }
+}

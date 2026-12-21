@@ -128,3 +128,48 @@ mod tests {
         assert_eq!(received.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod offline_forty_first_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> Config {
+        Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(base)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    #[tokio::test]
+    async fn offline_unit_list_department_remaining() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/contact/v3/unit/list_department"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "departmentlist": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+
+        ListUnitDepartmentsRequest::new(offline_mock_config(server.uri()))
+            .unit_id("unit1")
+            .department_id_type(DepartmentIdType::OpenDepartmentId)
+            .page_token("tok")
+            .page_size(10)
+            .execute()
+            .await
+            .expect("list");
+        ListUnitDepartmentsRequest::new(offline_mock_config(server.uri()))
+            .unit_id("unit1")
+            .department_id_type(DepartmentIdType::DepartmentId)
+            .page_token("tok2")
+            .page_size(20)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

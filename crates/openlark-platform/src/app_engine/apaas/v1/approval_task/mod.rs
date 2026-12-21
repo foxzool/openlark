@@ -49,3 +49,20 @@ impl ApprovalTaskService {
         transfer::TransferApprovalTaskRequestBuilder::new(self.config.clone(), approval_task_id)
     }
 }
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+
+    #[test]
+    fn approval_task_reject_cancel_and_add_assignee() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        let service = ApprovalTaskService::new(config);
+        let _reject = service.reject();
+        let _cancel = service.cancel();
+        let _add = service.add_assignee();
+    }
+}

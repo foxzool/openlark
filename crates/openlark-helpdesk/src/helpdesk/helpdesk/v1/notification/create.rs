@@ -440,3 +440,92 @@ mod tests {
         assert!(request_body.get("title").is_none());
     }
 }
+
+#[cfg(test)]
+mod offline_next_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_builder_and_helpers_execute() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/helpdesk/v1/notifications"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "notification_id": "ntf_002", "status": 1 }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let user = NotificationUser {
+            user_id: Some("ou_1".into()),
+            avatar_url: Some("https://example.com/a.png".into()),
+            name: Some("张三".into()),
+        };
+        let dept = NotificationDepartment {
+            department_id: Some("od_1".into()),
+            name: Some("研发".into()),
+        };
+        let chat = NotificationChat {
+            chat_id: Some("oc_1".into()),
+            name: Some("群".into()),
+        };
+        let builder = CreateNotificationRequestBuilder::new(config.clone())
+            .id("ntf")
+            .job_name("通知")
+            .status(0)
+            .create_user(user.clone())
+            .created_at("1")
+            .update_user(user.clone())
+            .updated_at("2")
+            .target_user_count(3)
+            .sent_user_count(2)
+            .read_user_count(1)
+            .send_at("3")
+            .push_content("内容")
+            .push_type(0)
+            .push_scope_type(1)
+            .new_staff_scope_type(1)
+            .new_staff_scope_department_list(vec![dept.clone()])
+            .user_list(vec![user])
+            .department_list(vec![dept])
+            .chat_list(vec![chat])
+            .ext("{}");
+        assert_eq!(builder.body().job_name.as_deref(), Some("通知"));
+        let resp = builder.execute().await.expect("builder execute");
+        assert_eq!(resp.notification_id.as_deref(), Some("ntf_002"));
+        let resp = CreateNotificationRequestBuilder::new(config.clone())
+            .job_name("通知")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("builder options");
+        assert_eq!(resp.status, Some(1));
+        let body = CreateNotificationBody {
+            job_name: Some("通知".into()),
+            ..Default::default()
+        };
+        create_notification(config.as_ref(), body.clone())
+            .await
+            .expect("helper");
+        create_notification_with_options(config.as_ref(), body, RequestOption::default())
+            .await
+            .expect("helper options");
+        let _ = CreateNotificationRequest::new(config)
+            .execute_with_options(CreateNotificationBody::default(), RequestOption::default())
+            .await
+            .expect("request options");
+        assert_eq!(
+            CreateNotificationResponse::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

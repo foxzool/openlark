@@ -99,10 +99,8 @@ fn endpoint_from_explicit(raw: &str) -> SDKResult<OauthEndpoint> {
         Some(port) => format!("{host}:{port}"),
         None => host.to_string(),
     };
+    // http/https + host 时 origin 不会序列化为 "null"（已在上方拒绝无 host / 非 http(s)）。
     let origin = url.origin().ascii_serialization();
-    if origin == "null" {
-        return Err(invalid_oauth_base());
-    }
     Ok(OauthEndpoint {
         token_url: format!("{origin}{OAUTH_TOKEN_PATH}"),
         aud,
@@ -196,4 +194,87 @@ fn string_field(value: &serde_json::Value, key: &str) -> Option<String> {
 
 fn oauth_failure(detail: String) -> openlark_core::CoreError {
     configuration_error(format!("{CLIENT_ASSERTION_OAUTH_FAILED_PREFIX}{detail}"))
+}
+
+#[cfg(test)]
+mod offline_forty_seventh_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[test]
+    fn explicit_oauth_host_without_port_sets_aud() {
+        let endpoint = resolve_oauth_endpoint(
+            "https://open.feishu.cn",
+            Some("https://accounts.example.com"),
+        )
+        .expect("explicit host");
+        assert_eq!(endpoint.aud, "accounts.example.com");
+        assert_eq!(endpoint.origin, "https://accounts.example.com");
+    }
+
+    #[test]
+    fn parse_oauth_token_covers_error_details() {
+        assert!(parse_oauth_token(400, "not-json").is_err());
+        assert!(parse_oauth_token(400, r#"{"error":"bad_grant"}"#).is_err());
+        assert!(parse_oauth_token(401, r#"{"code":1}"#).is_err());
+        let ok =
+            parse_oauth_token(200, r#"{"access_token":"tok","expires_in":60}"#).expect("token");
+        assert_eq!(ok.0, "tok");
+        assert_eq!(ok.1, 60);
+    }
+
+    #[tokio::test]
+    async fn exchange_rejects_non_utf8_body() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/oauth/v3/token"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_raw(vec![0xff, 0xfe, 0xfd], "application/json"),
+            )
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("cli_demo")
+            .app_secret("secret")
+            .base_url(server.uri())
+            .build();
+        let err = exchange_tenant_token(
+            &config,
+            &format!("{}/oauth/v3/token", server.uri()),
+            "assertion",
+        )
+        .await
+        .expect_err("non utf8");
+        assert!(err.to_string().contains("UTF-8") || err.to_string().contains("utf"));
+    }
+}
+
+#[cfg(test)]
+mod offline_unit119_oauth_endpoint {
+    use super::*;
+    use openlark_core::constants::FEISHU_BASE_URL;
+
+    #[test]
+    fn unit119_oauth_endpoint_rejects_bad_scheme_and_path() {
+        assert!(
+            resolve_oauth_endpoint(FEISHU_BASE_URL, Some("ftp://accounts.example.test")).is_err()
+        );
+        assert!(
+            resolve_oauth_endpoint(FEISHU_BASE_URL, Some("https://accounts.example.test/oauth"))
+                .is_err()
+        );
+        assert!(
+            resolve_oauth_endpoint(
+                FEISHU_BASE_URL,
+                Some("https://user:pass@accounts.example.test")
+            )
+            .is_err()
+        );
+        assert!(
+            resolve_oauth_endpoint(FEISHU_BASE_URL, Some("https://accounts.example.test?x=1"))
+                .is_err()
+        );
+        assert!(ensure_client_assertion_endpoint("https://custom.example", None).is_err());
+    }
 }

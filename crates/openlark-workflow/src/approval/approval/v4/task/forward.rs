@@ -11,8 +11,6 @@ use openlark_core::{
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-use crate::common::api_utils::request_serialization_error;
-
 /// 转交审批任务请求体（用户级，v4）
 #[derive(Debug, Clone, Serialize, Default)]
 pub struct ForwardTaskBodyV4 {
@@ -104,8 +102,8 @@ impl ForwardTaskRequestV4 {
             request = request.query("user_id_type", user_id_type);
         }
 
-        let body_json = serde_json::to_value(&self.body)
-            .map_err(|e| request_serialization_error("转交审批任务（用户级）", e))?;
+        let body_json =
+            crate::common::serialize_request_body_as("转交审批任务（用户级）", &self.body)?;
 
         request = request.body(body_json);
 
@@ -155,5 +153,76 @@ mod tests {
         assert_eq!(request.body.task_id, "task_123");
         assert_eq!(request.body.transfer_user_id, "ou_yyy");
         assert_eq!(request.body.comment.as_deref(), Some("转交原因"));
+    }
+}
+
+#[cfg(test)]
+mod offline_twentieth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_task_forward_execute_and_validation() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        assert!(
+            ForwardTaskRequestV4::new(config.clone())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ForwardTaskRequestV4::new(config.clone())
+                .instance_code("inst")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ForwardTaskRequestV4::new(config)
+                .instance_code("inst")
+                .task_id("task")
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"^/open-apis/approval/v4/tasks/forward"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        ForwardTaskRequestV4::new(config.clone())
+            .instance_code("inst")
+            .task_id("task")
+            .transfer_user_id("ou_1")
+            .comment("go")
+            .user_id_type("open_id")
+            .execute()
+            .await
+            .expect("forward");
+        ForwardTaskRequestV4::new(config)
+            .instance_code("inst")
+            .task_id("task")
+            .transfer_user_id("ou_1")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("forward options");
     }
 }

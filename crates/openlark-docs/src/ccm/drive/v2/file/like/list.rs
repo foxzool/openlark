@@ -187,3 +187,64 @@ mod tests {
         assert_eq!(ListFileLikesResponse::data_format(), ResponseFormat::Data);
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_first_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_file_like_list_execute_and_validation() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(
+            ListFileLikesRequest::new(config.clone(), "", "docx")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ListFileLikesRequest::new(config.clone(), "tok", "sheet")
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            ListFileLikesRequest::new(config, "tok", "docx")
+                .page_size(0)
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(r"^/open-apis/drive/v2/files/tok/likes"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "items": [], "has_more": false }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        ListFileLikesRequest::new(config.clone(), "tok", "docx")
+            .page_size(10)
+            .page_token("p")
+            .user_id_type("open_id")
+            .execute()
+            .await
+            .expect("likes");
+        ListFileLikesRequest::new(config, "tok", "doc")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("likes options");
+    }
+}

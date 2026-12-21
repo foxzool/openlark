@@ -176,3 +176,44 @@ mod tests {
         assert_eq!(serde_json::to_value(&body).unwrap(), json!({}));
     }
 }
+
+#[cfg(test)]
+mod unit85_schema_patch_without_display {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit85_schema_patch_without_display() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/search/v2/schemas/sch085"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": { "schema": { "schema_id": "sch085" } }
+            })))
+            .mount(&server)
+            .await;
+        let config = std::sync::Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        let resp = PatchSchemaRequest::new(config, "sch085")
+            .execute()
+            .await
+            .expect("schema patch without display");
+        assert_eq!(
+            resp.schema.and_then(|schema| schema.schema_id),
+            Some("sch085".to_string())
+        );
+        let received = server.received_requests().await.unwrap_or_default();
+        let sent: serde_json::Value =
+            serde_json::from_slice(&received[0].body).expect("request body");
+        assert!(sent.get("display").is_none(), "{sent}");
+    }
+}

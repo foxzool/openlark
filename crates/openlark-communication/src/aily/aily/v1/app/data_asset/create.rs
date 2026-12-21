@@ -507,3 +507,84 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_twenty_first_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn body() -> CreateDataAssetBody {
+        CreateDataAssetBody::new("direct", "file").import_knowledge_setting(
+            DataAssetImportKnowledgeSetting::new()
+                .file(
+                    DataAssetImportKnowledgeFile::new()
+                        .content("hello")
+                        .url("https://example.com/a.pdf"),
+                )
+                .lark_doc(
+                    DataAssetImportKnowledgeLarkDoc::new("docx", "doc_token").with_sub_docs(true),
+                )
+                .lark_wiki_space(
+                    DataAssetImportKnowledgeWiki::new("space_1").url("https://example.com/wiki"),
+                ),
+        )
+    }
+
+    #[tokio::test]
+    async fn offline_data_asset_create_execute_and_validation() {
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .build();
+        assert!(
+            CreateDataAssetRequest::new(config.clone())
+                .execute(CreateDataAssetBody::new("direct", "file"))
+                .await
+                .is_err()
+        );
+        assert!(
+            CreateDataAssetRequest::new(config.clone())
+                .app_id("app_1")
+                .execute(CreateDataAssetBody::new("", "file"))
+                .await
+                .is_err()
+        );
+        assert!(
+            CreateDataAssetRequest::new(config)
+                .app_id("app_1")
+                .execute(CreateDataAssetBody::new("direct", ""))
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/aily/v1/apps/app_1/data_assets"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "connect_type": "direct", "source_type": "file" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        CreateDataAssetRequest::new(config.clone())
+            .app_id("app_1")
+            .execute(body())
+            .await
+            .expect("create");
+        CreateDataAssetRequest::new(config)
+            .app_id("app_1")
+            .execute_with_options(
+                CreateDataAssetBody::new("direct", "file"),
+                openlark_core::req_option::RequestOption::default(),
+            )
+            .await
+            .expect("create options");
+    }
+}

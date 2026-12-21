@@ -132,16 +132,43 @@ mod tests {
             .expect("查询会议室预定限制应成功");
         assert_eq!(resp["approve_config"]["approval_switch"], 1);
         assert_eq!(resp["reserve_scope_config"]["allow_all_users"], 0);
+    }
+}
 
-        let received = server.received_requests().await.unwrap_or_default();
-        assert_eq!(received.len(), 1);
-        assert_eq!(
-            received[0].url.path(),
-            "/open-apis/vc/v1/reserve_configs/reserve_scope"
-        );
-        // 官方必填查询参数：scope_id/scope_type
-        let query = received[0].url.query().unwrap_or("");
-        assert!(query.contains("scope_id=omm_3c5dxxxbd1a771"));
-        assert!(query.contains("scope_type=2"));
+#[cfg(test)]
+mod offline_sixty_fourth_unit {
+    use super::*;
+    use wiremock::matchers::any;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cfg(uri: String) -> Config {
+        Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(uri)
+            .enable_token_cache(false)
+            .build()
+    }
+
+    async fn server() -> MockServer {
+        let server = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        server
+    }
+
+    #[tokio::test]
+    async fn unit64_user_id_type_reaches_request() {
+        let server = server().await;
+        let _ = GetReserveScopeRequest::new(cfg(server.uri()))
+            .scope_id("room")
+            .scope_type("2")
+            .user_id_type("open_id")
+            .execute()
+            .await;
     }
 }

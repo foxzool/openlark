@@ -83,9 +83,8 @@ impl UpdateEntityRequest {
         }
 
         // ===== 序列化请求体 =====
-        let body = serde_json::to_value(&self.body).map_err(|e| {
-            openlark_core::error::serialization_error("序列化更新免审词条请求体失败", Some(e))
-        })?;
+        let body =
+            crate::common::serialize_request_body("序列化更新免审词条请求体失败", &self.body)?;
 
         // ===== 构建请求 =====
         let mut api_request: ApiRequest<UpdateEntityResp> =
@@ -209,5 +208,99 @@ mod tests {
     #[test]
     fn test_response_trait() {
         assert_eq!(UpdateEntityResp::data_format(), ResponseFormat::Data);
+    }
+}
+
+#[cfg(test)]
+mod offline_thirty_ninth_unit {
+    use super::*;
+    use crate::baike::lingo::v1::models::{DisplayStatus, Term, UserIdType};
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn body() -> EntityBody {
+        EntityBody {
+            main_keys: vec![Term {
+                key: "词".to_string(),
+                display_status: DisplayStatus {
+                    allow_highlight: true,
+                    allow_search: true,
+                },
+            }],
+            description: Some("释义".to_string()),
+            ..Default::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_lingo_entity_update() {
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path("/open-apis/lingo/v1/entities/ent1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        UpdateEntityRequest::new(config.clone(), "ent1", body())
+            .user_id_type(UserIdType::OpenId)
+            .execute()
+            .await
+            .expect("update");
+        UpdateEntityRequest::new(config, "ent1", body())
+            .user_id_type(UserIdType::OpenId)
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+
+    #[tokio::test]
+    async fn unit53_update_entity_user_id_type_query() {
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let _ = UpdateEntityRequest::new(config, "ent53", body())
+            .user_id_type(UserIdType::UserId)
+            .execute()
+            .await;
+    }
+
+    #[tokio::test]
+    async fn unit87_update_entity_without_user_id_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path("/open-apis/lingo/v1/entities/ent87"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "entity": null }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let response = UpdateEntityRequest::new(config, "ent87", body())
+            .execute()
+            .await
+            .expect("update without user id type");
+        assert!(response.entity.is_none());
     }
 }

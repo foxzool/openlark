@@ -93,3 +93,55 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_thirty_eighth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_mailbox_profile() {
+        let config = Arc::new(Config::builder().app_id("ci").app_secret("ci").build());
+        assert!(
+            GetUserMailboxProfileRequest::new(config, "")
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/open-apis/mail/v1/user_mailboxes/me/profile"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0,
+                "msg": "success",
+                "data": {
+                    "code": 0,
+                    "msg": "success",
+                    "data": { "primary_email_address": "abc@abc.com" }
+                }
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        GetUserMailboxProfileRequest::new(config.clone(), "me")
+            .execute()
+            .await
+            .expect("profile");
+        GetUserMailboxProfileRequest::new(config, "me")
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+        assert_eq!(
+            GetUserMailboxProfileResponse::data_format(),
+            ResponseFormat::Data
+        );
+    }
+}

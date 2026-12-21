@@ -334,3 +334,91 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_eighth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn body() -> PatchAgentSkillBody {
+        PatchAgentSkillBody {
+            agent_skill: AgentSkill {
+                name: Some("更新后技能".into()),
+                rules: Some(vec![AgentSkillRule {
+                    id: "rule_001".into(),
+                    selected_operator: 1,
+                    operand: serde_json::json!("vip"),
+                    category: Some(1),
+                }]),
+                agent_ids: Some(vec!["agent_001".into()]),
+            },
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_patch_agent_skill_builders_and_helpers() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/open-apis/helpdesk/v1/agent_skills/skl_001"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success",
+                "data": { "id": "skl_001", "name": "更新后技能" }
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        let builder = PatchAgentSkillRequestBuilder::new(config.clone(), "skl_001".into())
+            .name("更新后技能")
+            .rules(vec![AgentSkillRule {
+                id: "rule_001".into(),
+                selected_operator: 1,
+                operand: serde_json::json!("vip"),
+                category: Some(1),
+            }])
+            .agent_ids(vec!["agent_001".into()]);
+        assert_eq!(
+            builder.body().agent_skill.name.as_deref(),
+            Some("更新后技能")
+        );
+        builder.execute().await.expect("builder execute");
+        builder
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("builder options");
+        PatchAgentSkillRequest::new(config.clone(), "skl_001".into())
+            .execute_with_options(body(), RequestOption::default())
+            .await
+            .expect("request options");
+        patch_agent_skill(&config, "skl_001".into(), body())
+            .await
+            .expect("helper");
+        patch_agent_skill_with_options(&config, "skl_001".into(), body(), RequestOption::default())
+            .await
+            .expect("helper options");
+        let bad = PatchAgentSkillBody {
+            agent_skill: AgentSkill {
+                name: None,
+                rules: Some(vec![AgentSkillRule {
+                    id: " ".into(),
+                    selected_operator: 1,
+                    operand: serde_json::json!("vip"),
+                    category: None,
+                }]),
+                agent_ids: None,
+            },
+        };
+        assert!(bad.validate().is_err());
+        assert!(
+            PatchAgentSkillRequest::new(config, "skl_001".into())
+                .execute(bad)
+                .await
+                .is_err()
+        );
+    }
+}

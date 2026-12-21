@@ -194,3 +194,58 @@ mod tests {
         assert_eq!(sent["icon_key"], "GeneralBusinessTrip");
     }
 }
+
+#[cfg(test)]
+mod offline_forty_fifth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn offline_mock_config(base: String) -> std::sync::Arc<Config> {
+        std::sync::Arc::new(
+            Config::builder()
+                .app_id("ci")
+                .app_secret("ci")
+                .base_url(base)
+                .enable_token_cache(false)
+                .build(),
+        )
+    }
+
+    #[tokio::test]
+    async fn offline_system_status_create_remaining() {
+        assert!(SystemStatusCreateResponse::empty_success().is_some());
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/open-apis/personal_settings/v1/system_statuses"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": { "system_status": { "system_status_id": "ss45" } }
+            })))
+            .mount(&server)
+            .await;
+        SystemStatusCreateRequest::new(offline_mock_config(server.uri()))
+            .title("出差")
+            .icon_key("GeneralBusinessTrip")
+            .i18n_title(SystemStatusI18nName {
+                zh_cn: Some("出差".into()),
+                en_us: Some("Trip".into()),
+                ja_jp: None,
+            })
+            .sync_setting(SystemStatusSyncSetting {
+                is_open_by_default: Some(true),
+                title: Some("同步".into()),
+                ..Default::default()
+            })
+            .execute()
+            .await
+            .expect("create");
+        SystemStatusCreateRequest::new(offline_mock_config(server.uri()))
+            .title("出差")
+            .icon_key("GeneralBusinessTrip")
+            .i18n_title(SystemStatusI18nName::default())
+            .sync_setting(SystemStatusSyncSetting::default())
+            .execute_with_options(RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

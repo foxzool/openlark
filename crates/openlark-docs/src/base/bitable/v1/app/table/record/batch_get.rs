@@ -199,3 +199,60 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod offline_fortieth_unit {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_record_batch_get() {
+        let config = Config::builder().app_id("ci").app_secret("ci").build();
+        assert!(
+            BatchGetRecordRequest::new(config)
+                .app_token("app001".into())
+                .table_id("tbl001".into())
+                .record_ids((0..101).map(|i| i.to_string()).collect())
+                .execute()
+                .await
+                .is_err()
+        );
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/open-apis/bitable/v1/apps/app001/tables/tbl001/records/batch_get",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci")
+            .app_secret("ci")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        BatchGetRecordRequest::new(config.clone())
+            .app_token("app001".into())
+            .table_id("tbl001".into())
+            .record_ids(vec!["rec001".into()])
+            .user_id_type("open_id".to_string())
+            .with_shared_url(true)
+            .automatic_fields(true)
+            .execute()
+            .await
+            .expect("get");
+        BatchGetRecordRequest::new(config)
+            .app_token("app001".into())
+            .table_id("tbl001".into())
+            .record_ids(vec!["rec001".into()])
+            .user_id_type("user_id".to_string())
+            .with_shared_url(false)
+            .automatic_fields(false)
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("options");
+    }
+}

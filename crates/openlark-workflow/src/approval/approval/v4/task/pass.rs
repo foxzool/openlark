@@ -11,8 +11,6 @@ use openlark_core::{
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-use crate::common::api_utils::request_serialization_error;
-
 /// 同意审批任务请求体（用户级，v4）
 #[derive(Debug, Clone, Serialize, Default)]
 pub struct PassTaskBodyV4 {
@@ -101,8 +99,8 @@ impl PassTaskRequestV4 {
             request = request.query("user_id_type", user_id_type);
         }
 
-        let body_json = serde_json::to_value(&self.body)
-            .map_err(|e| request_serialization_error("同意审批任务（用户级）", e))?;
+        let body_json =
+            crate::common::serialize_request_body_as("同意审批任务（用户级）", &self.body)?;
 
         request = request.body(body_json);
 
@@ -168,5 +166,68 @@ mod tests {
             value,
             json!({"instance_code": "ins", "task_id": "t1", "form": "[{}]", "comment": "同意"})
         );
+    }
+}
+
+#[cfg(test)]
+mod offline_twenty_second_unit {
+    use super::*;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn offline_task_pass_execute_and_validation() {
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .build(),
+        );
+        assert!(
+            PassTaskRequestV4::new(config.clone())
+                .execute()
+                .await
+                .is_err()
+        );
+        assert!(
+            PassTaskRequestV4::new(config)
+                .instance_code("ins")
+                .execute()
+                .await
+                .is_err()
+        );
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"^/open-apis/approval/v4/tasks/pass"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Arc::new(
+            Config::builder()
+                .app_id("ci_app_id")
+                .app_secret("ci_app_secret")
+                .base_url(server.uri())
+                .enable_token_cache(false)
+                .build(),
+        );
+        PassTaskRequestV4::new(config.clone())
+            .instance_code("ins")
+            .task_id("task_123")
+            .form(r#"[{"id":"x"}]"#)
+            .comment("同意")
+            .user_id_type("open_id")
+            .execute()
+            .await
+            .expect("pass");
+        PassTaskRequestV4::new(config)
+            .instance_code("ins")
+            .task_id("task_123")
+            .execute_with_options(openlark_core::req_option::RequestOption::default())
+            .await
+            .expect("pass options");
+        assert_eq!(PassTaskResponseV4::data_format(), ResponseFormat::Data);
     }
 }

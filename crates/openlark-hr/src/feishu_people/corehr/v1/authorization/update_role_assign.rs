@@ -191,6 +191,7 @@ mod tests {
                 org_ids: Some(vec!["1".to_string()]),
                 org_codes: Some(vec!["D01".to_string()]),
             }]])
+            .user_id_type("open_id")
             .execute()
             .await
             .expect("请求应成功");

@@ -219,3 +219,48 @@ mod tests {
         assert_eq!(sent["uuid"], "a0d69e20-1dd1-458b-k525-dfeca4015204");
     }
 }
+
+#[cfg(test)]
+mod offline_fifty_fifth_unit {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn unit55_update_card_builder_setters() {
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "code": 0, "msg": "success", "data": {}
+            })))
+            .mount(&server)
+            .await;
+        let config = Config::builder()
+            .app_id("ci_app_id")
+            .app_secret("ci_app_secret")
+            .base_url(server.uri())
+            .enable_token_cache(false)
+            .build();
+        UpdateCardRequestBuilder::new(config)
+            .card_id("card_55")
+            .card(UpdateCardPayload {
+                type_: "card_json".into(),
+                data: r#"{"schema":"2.0"}"#.into(),
+            })
+            .uuid("uuid-55")
+            .sequence(2)
+            .build()
+            .execute(UpdateCardBody {
+                card_id: String::new(),
+                card: UpdateCardPayload {
+                    type_: "card_json".into(),
+                    data: "{}".into(),
+                },
+                uuid: None,
+                sequence: 0,
+            })
+            .await
+            .expect("update");
+    }
+}
