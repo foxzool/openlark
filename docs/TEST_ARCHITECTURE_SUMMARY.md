@@ -4,6 +4,8 @@
 **版本**: v1.0  
 **作者**: Sisyphus (AI Assistant)
 
+> **文档定位：** 本文是 2026-03-07 测试架构优化的当时总结。文中 **54.27%** 等覆盖率是该次工作的快照，不是当前基线。当前测试覆盖率以 CI 为准：main `a1bcc0cd56ca161d4e6c9a11dea9d8f0c77173f9` 上 workspace `--all-features` 行覆盖率 **83.26%**（161672/194181），函数 **76.04%**，区域 **82.20%**；全局门禁仍为 **40%**。方法与 `.github/workflows/coverage.yml` 相同（cargo-llvm-cov）。
+
 ---
 
 ## 📊 执行总结
