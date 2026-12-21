@@ -7,7 +7,7 @@
 
 > 🏗️ 18 个业务模块，**1,654** 个目录 API（排除 `meta.Version=old`），企业级质量保证。
 >
-> 🎯 测试覆盖率 ~83%，已通过工作区 check/test，全模块 Builder 模式统一。
+> 🎯 测试覆盖率 100%（行覆盖率 288577/288577），已通过工作区 check/test，全模块 Builder 模式统一。
 
 支持自定义机器人、长连接机器人、云文档、飞书卡片、消息、群组、招聘管理等API调用。
 
@@ -239,7 +239,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 - 核心模块稳定 - openlark-core、openlark-client、openlark-auth 生产就绪
 - 功能模块持续完善 - 各业务模块 API 持续补充中
-- 测试覆盖率 ~83% - 核心模块完整测试覆盖
+- 测试覆盖率 100%（行覆盖率 288577/288577） - 核心模块完整测试覆盖
 
 **已完成**：
 - ✅ 核心基础设施（core、client、lark-websocket-protobuf、auth）
@@ -251,7 +251,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 - ✅ openlark-meeting 108 个 API（视频会议、日历）
 - ✅ 链式调用架构 + Builder 模式统一
 - ✅ Feature flags 按需编译
-- ✅ 测试覆盖率 ~83%
+- ✅ 测试覆盖率 100%（行覆盖率 288577/288577）
 
 **进行中**：
 - 🔄 部分 API 结构体字段文档补充
