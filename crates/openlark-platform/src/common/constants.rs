@@ -11,6 +11,11 @@ pub mod endpoints {
     /// 系统管理 API 基础路径
     pub const ADMIN_BASE: &str = "/open-apis/admin";
 
+    /// 查询 AI 用量日志
+    /// POST /open-apis/admin/v1/ai_usage_log/query_list
+    pub const ADMIN_V1_AI_USAGE_LOG_QUERY_LIST: &str =
+        "/open-apis/admin/v1/ai_usage_log/query_list";
+
     /// 妙搭平台 API 基础路径
     pub const SPARK_BASE: &str = "/open-apis/spark";
 
