@@ -77,6 +77,14 @@ jobs:
             tools.tests.test_verify_api_fields \
             tools.tests.test_verify_api_fields_ci_gates \
             tools.tests.test_check_evidence_health
+      # Pattern discovery runs every dated catalog sync test; a new
+      # test_catalog_sync_*.py needs no change to this workflow.
+      - name: Run catalog sync and crates.md unit tests
+        run: |
+          python3 -m unittest discover -s tools/tests -p 'test_catalog_sync_*.py'
+          python3 -m unittest tools.tests.test_update_crates_md
+      - name: Check crates.md is in sync
+        run: python3 tools/update_crates_md.py --check
       - name: Validate typed API endpoint contracts
         run: |
           python3 tools/validate_api_contracts.py \
