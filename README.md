@@ -5,7 +5,7 @@
 
 # 飞书开放平台非官方SDK - 企业级高覆盖率Rust实现
 
-> 🏗️ 18 个业务模块，**1,654** 个目录 API（排除 `meta.Version=old`），企业级质量保证。
+> 🏗️ 18 个业务模块，**1,656** 个目录 API（排除 `meta.Version=old`），企业级质量保证。
 >
 > 🎯 测试覆盖率 100%（行覆盖率 288577/288577），已通过工作区 check/test，全模块 Builder 模式统一。
 
@@ -183,7 +183,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 | openlark-communication | ✅ 完成 | 179 | IM 消息、联系人、群组 |
 | openlark-workflow | ✅ 完成 | 134 | 任务、审批、看板 |
 | openlark-meeting | ✅ 完成 | 108 | 视频会议、日历（会议室均为 old） |
-| openlark-platform | ✅ 完成 | 127 | 平台服务、Transport API |
+| openlark-platform | ✅ 完成 | 128 | 平台服务、Transport API |
 | openlark-mail | ✅ 完成 | 116 | 邮件服务 |
 | openlark-helpdesk | ✅ 完成 | 50 | 帮助台 |
 | openlark-application | ✅ 完成 | 35 | 应用管理 |
@@ -196,7 +196,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 | openlark-pay | ✅ 完成 | 0 | 目录仅 3 条 old，当前口径为 0 |
 | openlark-webhook | ✅ 完成 | — | 自定义机器人 HTTP 入口，**不在** `api_list_export.csv` |
 
-API 数量口径：`python3 tools/validate_apis.py --all-crates`（默认 `--skip-old`），对比 `api_list_export.csv` 与 `tools/api_coverage.toml` 映射的 17 个业务 crate。同步 2026-11-30 目录变更（#783）后为 **1,654 / 1,654（100%）**；bizTag 拆分见 [`crates.md`](crates.md)，方法见 [`docs/typed-api-coverage.md`](docs/typed-api-coverage.md)。
+API 数量口径：`python3 tools/validate_apis.py --all-crates`（默认 `--skip-old`），对比 `api_list_export.csv` 与 `tools/api_coverage.toml` 映射的 17 个业务 crate。同步 2026-12-28 目录变更（#793）后为 **1,656 / 1,656（100%）**；bizTag 拆分见 [`crates.md`](crates.md)，方法见 [`docs/typed-api-coverage.md`](docs/typed-api-coverage.md)。
 
 ### 新架构特点
 
@@ -243,7 +243,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 **已完成**：
 - ✅ 核心基础设施（core、client、lark-websocket-protobuf、auth）
-- ✅ 18 个业务模块全部实现，目录 API **1,654**（排除 old，见上表口径）
+- ✅ 18 个业务模块全部实现，目录 API **1,656**（排除 old，见上表口径）
 - ✅ openlark-hr 589 个 API（招聘、CoreHR、考勤、薪酬）
 - ✅ openlark-communication 179 个 API
 - ✅ openlark-docs 214 个 API（云文档、多维表格、知识库）
