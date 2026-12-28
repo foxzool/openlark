@@ -225,6 +225,80 @@ pub struct TableField {
     pub description: Option<FieldDescription>,
 }
 
+impl TableField {
+    /// 创建字段配置。
+    pub fn new(name: impl Into<String>, field_type: i32) -> Self {
+        Self {
+            field_name: name.into(),
+            field_type,
+            property: None,
+            description: None,
+        }
+    }
+
+    /// 创建文本字段
+    pub fn text(name: impl Into<String>) -> Self {
+        Self::new(name, 1) // 文本
+    }
+
+    /// 创建数字字段
+    pub fn number(name: impl Into<String>) -> Self {
+        Self::new(name, 2) // 数字
+    }
+
+    /// 创建单选字段
+    pub fn single_select(name: impl Into<String>, options: Vec<String>) -> Self {
+        let options_value: Vec<serde_json::Value> = options
+            .into_iter()
+            .map(|opt| serde_json::json!({"name": opt}))
+            .collect();
+
+        Self {
+            field_name: name.into(),
+            field_type: 3, // 单选
+            property: Some(serde_json::json!({"options": options_value})),
+            description: None,
+        }
+    }
+
+    /// 创建多选字段
+    pub fn multi_select(name: impl Into<String>, options: Vec<String>) -> Self {
+        let options_value: Vec<serde_json::Value> = options
+            .into_iter()
+            .map(|opt| serde_json::json!({"name": opt}))
+            .collect();
+
+        Self {
+            field_name: name.into(),
+            field_type: 4, // 多选
+            property: Some(serde_json::json!({"options": options_value})),
+            description: None,
+        }
+    }
+
+    /// 创建日期字段
+    pub fn date(name: impl Into<String>) -> Self {
+        Self::new(name, 5) // 日期
+    }
+}
+
+/// 创建数据表请求体（内部使用）
+#[derive(Serialize)]
+struct CreateTableRequestBody {
+    table: TableData,
+}
+
+/// 字段描述（用于创建数据表时的字段初始描述）
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct FieldDescription {
+    /// 是否禁止同步到表单的问题描述
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub disable_sync: Option<bool>,
+    /// 描述文本内容（支持换行）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -352,78 +426,4 @@ mod tests {
         let _ = TableField::multi_select("标签", vec!["A".into()]);
         let _ = TableField::date("日期");
     }
-}
-
-impl TableField {
-    /// 创建字段配置。
-    pub fn new(name: impl Into<String>, field_type: i32) -> Self {
-        Self {
-            field_name: name.into(),
-            field_type,
-            property: None,
-            description: None,
-        }
-    }
-
-    /// 创建文本字段
-    pub fn text(name: impl Into<String>) -> Self {
-        Self::new(name, 1) // 文本
-    }
-
-    /// 创建数字字段
-    pub fn number(name: impl Into<String>) -> Self {
-        Self::new(name, 2) // 数字
-    }
-
-    /// 创建单选字段
-    pub fn single_select(name: impl Into<String>, options: Vec<String>) -> Self {
-        let options_value: Vec<serde_json::Value> = options
-            .into_iter()
-            .map(|opt| serde_json::json!({"name": opt}))
-            .collect();
-
-        Self {
-            field_name: name.into(),
-            field_type: 3, // 单选
-            property: Some(serde_json::json!({"options": options_value})),
-            description: None,
-        }
-    }
-
-    /// 创建多选字段
-    pub fn multi_select(name: impl Into<String>, options: Vec<String>) -> Self {
-        let options_value: Vec<serde_json::Value> = options
-            .into_iter()
-            .map(|opt| serde_json::json!({"name": opt}))
-            .collect();
-
-        Self {
-            field_name: name.into(),
-            field_type: 4, // 多选
-            property: Some(serde_json::json!({"options": options_value})),
-            description: None,
-        }
-    }
-
-    /// 创建日期字段
-    pub fn date(name: impl Into<String>) -> Self {
-        Self::new(name, 5) // 日期
-    }
-}
-
-/// 创建数据表请求体（内部使用）
-#[derive(Serialize)]
-struct CreateTableRequestBody {
-    table: TableData,
-}
-
-/// 字段描述（用于创建数据表时的字段初始描述）
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct FieldDescription {
-    /// 是否禁止同步到表单的问题描述
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub disable_sync: Option<bool>,
-    /// 描述文本内容（支持换行）
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub text: Option<String>,
 }
